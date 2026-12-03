@@ -1,0 +1,114 @@
+# Leash — Part 1: Web apps, GitHub and the agent runtime
+
+**Owner:** ______ · **Tool:** Claude Pro (Claude Code) · **Partner doc:** [idea2.md](idea2.md) · **Full idea:** [IDEA.md](IDEA.md)
+
+## Why this part goes to Claude Code
+
+Part 1 is the work you run on your own machine and check by looking at it: the web pages, the GitHub App you configure on github.com, and the agent container you start with Docker. Claude Code works inside this repo on your computer, can start the dev servers and look at the pages in its built-in browser, and can run Docker and test scripts locally. Part 2 is backend and on-chain work, each module with a clear spec and tests, which suits Codex tasks that come back as pull requests.
+
+## What Part 1 owns
+
+| # | Area | What to build | Done when |
+| --- | --- | --- | --- |
+| 1 | **Participant flow** (`apps/web`) | The pages behind the setup link: sign in, consent screen for *this* agent and *this* request, "install the GitHub App on selected repos", wallet connect when a wallet check is requested, and a "what's left" view. It talks only to the Part 2 API. | A participant can go from the link to a finished request without help. Declining GitHub consent shows the one action left to take. |
+| 2 | **Organizer dashboard** (`apps/web`) | Create a request, see progress per request, see each check with its time and evidence, click refresh. | The pilot can run with only the hosted link and the dashboard, with no API integration. |
+| 3 | **Sample organizer portal** (`apps/sample-portal`) | A tiny app that plays the hackathon: receives Leash's webhook, checks the signature with Leash's public key, and "unlocks the challenge" when the checks it needs pass. | The one-sentence demo in IDEA.md works end to end. |
+| 4 | **GitHub App and operator checks** (`packages/github`, `packages/operator`) | Create the Leash GitHub App (read-only contents and metadata). Store the installation, mint short-lived tokens for the approved repo only, and record exactly which repos and permissions were granted. Check the operator's consent signature, and check team membership against an organizer-uploaded roster. `proof_of_personhood` returns `not_requested` for the pilot. | `getRepoToken`, `checkGithubAccess`, `verifyConsent` and `checkRoster` return correct `CheckOutcome`s, each with a method, a time and evidence. |
+| 5 | **Agent template and provisioning** (`packages/agent`) | One template: a GitHub research agent with a model and only read-only repo tools. It runs in a Docker container with CPU, memory, time and tool limits, and gets its own HTTP signing key. The agent's tools fetch the GitHub token at call time, so the token never enters the model's context. | `provisionAgent` returns a running agent with an endpoint and signing key. Calling it twice with the same `requestId` returns the same agent. The token never appears in prompts or logs. |
+| 6 | **Readiness and sample task** (`packages/agent`) | `checkRuntime`: ping the endpoint or container and record latency. `runSampleTask` with `repo-summary-v1`: the agent summarizes the approved repo and is scored against a known rubric, under resource limits. | `runtime` returns `reachable` or `unreachable` with its time and latency. `sample_task` returns `passed` or `failed` with the test version, run duration and cost (if the model provider reports it). |
+
+## Shared contract
+
+This section is identical in both docs. Change it only by agreement and update both files in the same commit.
+
+**Layout:** `apps/web`, `apps/sample-portal`, `packages/github`, `packages/operator`, `packages/agent` (Part 1). `apps/api`, `packages/identity`, `contracts/` (Part 2). `packages/shared` belongs to both of us. **Proposed stack:** TypeScript, Node, Postgres, Next.js for the web apps, viem for chain work, Docker for agent containers. **Testnet:** Sepolia.
+
+### Shared types (`packages/shared`)
+
+```ts
+type CheckName =
+  | "operator_consent" | "team_membership" | "proof_of_personhood" | "github_access"
+  | "agent_control" | "agent_wallet_control" | "ens_binding" | "runtime" | "sample_task";
+
+type CheckResult = "verified" | "failed" | "unavailable" | "not_requested" | "pending"
+                 | "reachable" | "unreachable" | "passed";   // runtime and sample_task use these
+
+interface CheckOutcome {
+  result: CheckResult;
+  method?: string;              // e.g. "signed_challenge", "organizer_roster"
+  observed_at: string;          // ISO 8601
+  expires_at?: string;
+  evidence?: { kind: string; ref: string }[];   // tx hash, signature, log URL, test version
+  detail?: Record<string, unknown>;
+}
+
+interface AgentRecord {
+  id: string;
+  mode: "provisioned" | "connected";
+  endpoint?: string;
+  signing_key?: string;          // agent's HTTP signing public key
+  ens?: string;
+  registry?: { chain_id: number; standard: "ERC-8004"; address: string; agent_id: string };
+  wallets: { role: "agent_wallet" | "operator_wallet" | "payment_address"; chain_id: number; address: string }[];
+}
+```
+
+### Functions Part 1 provides (called by Part 2's orchestrator)
+
+Every call is idempotent on `requestId`: a retry returns the same agent and never starts a second one.
+
+| Function | Returns |
+| --- | --- |
+| `provisionAgent({ requestId, template, repo })` | `AgentRecord` |
+| `checkRuntime({ agent })` | `CheckOutcome` for `runtime` |
+| `runSampleTask({ requestId, agent, testId })` | `CheckOutcome` for `sample_task` |
+| `getRepoToken(requestId)` | short-lived GitHub token for the approved repo only |
+| `checkGithubAccess({ requestId })` | `CheckOutcome` for `github_access` |
+| `verifyConsent({ requestId, statement, signature })` | `CheckOutcome` for `operator_consent` |
+| `checkRoster({ requestId, operator })` | `CheckOutcome` for `team_membership` |
+
+### Functions Part 2 provides (inside `packages/identity`)
+
+| Function | Returns |
+| --- | --- |
+| `startAgentControlChallenge({ requestId, endpoint, publicKey })` / `verifyAgentControl({ requestId, signature })` | challenge text / `CheckOutcome` for `agent_control` |
+| `startWalletChallenge({ requestId, address, role })` / `verifyWallet({ requestId, signature })` | challenge text / `CheckOutcome` for `agent_wallet_control` |
+| `registerIdentity({ requestId, agent, publicMetadata })` | updated `AgentRecord` + `CheckOutcome` for `ens_binding` |
+
+### HTTP API Part 2 provides (`apps/api`)
+
+| Endpoint | Used by |
+| --- | --- |
+| `POST /v1/agent-requests`, `GET /v1/agent-requests/{requestId}`, `POST /v1/agent-requests/{requestId}/refresh` | Organizers and the dashboard |
+| `GET /v1/agent-requests` | The dashboard's request list |
+| `GET /participant/{setupToken}` | Participant flow: request details and what's left |
+| `POST /participant/{setupToken}/consent` | Participant flow: signed consent statement |
+| `POST /participant/{setupToken}/github-installed` | Participant flow: GitHub App install callback |
+| `POST /participant/{setupToken}/wallet-challenge`, `POST /participant/{setupToken}/wallet-verify` | Participant flow: wallet connect |
+| `GET /.well-known/leash-keys` | Sample portal: public key for result and webhook signatures |
+
+Webhooks are `POST`ed to the organizer's URL with the signed result, `request_id` and a unique `delivery_id`.
+
+## Milestones
+
+| # | Part 1 (you) | Together |
+| --- | --- | --- |
+| **M0** | Repo skeleton for your folders. GitHub App created. Docker running locally. | Agree on the contract above and write `packages/shared`. |
+| **M1** | Participant flow and dashboard working against a mocked API. `provisionAgent`, `checkRuntime`, `runSampleTask` and the GitHub and operator checks working from a test script. | — |
+| **M2** | Sample organizer portal verifying real signed webhooks. | **Integration:** the real API calls the real functions. Run the full GitHub hackathon flow on Sepolia. |
+| **M3** | "Connect an existing agent" path in the participant UI. Declined-consent case with a clear "one action left". | The same request with an existing agent returns the same result shape. |
+| **M4** | Runtime metrics from your side: setup time, health-check latency, run duration, cost. | Demo run. |
+
+## Working with Claude Code
+
+- Open this repo in Claude Code and start a session per numbered row, so each session stays small. Claude Pro has usage limits.
+- For rows 1–3, ask Claude Code to start the dev server and check the pages in its browser, not just to write the code.
+- Hand Claude Code this file and the shared contract as the spec. The "Done when" column is the test.
+- Never paste real GitHub tokens or private keys into a chat. Keep them in a `.env` file that is git-ignored.
+
+## Rules to keep (from IDEA.md)
+
+- Return only the fields the operator consented to share with that organization.
+- Keep model and tool credentials out of the model's context.
+- Run managed agents with resource and tool limits, and rate-limit provisioning.
+- Label self-reported metrics from external agents as self-reported, and unknown values as unknown.
