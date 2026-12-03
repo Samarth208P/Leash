@@ -1,12 +1,12 @@
 # Leash — Part 2: Core API and on-chain identity
 
-**Owners:** both of us. The split only decides which tool builds which part. Either of us can review and change anything in the project.
+**Built by:** sampy · **Owners:** djay and sampy, together. The split only decides who builds which part. Either of us can review and change anything in the project.
 
-**Tool:** ChatGPT with GPT‑6 Astra (use it through Codex) · **Partner doc:** [idea1.md](idea1.md) · **Full idea:** [IDEA.md](IDEA.md)
+**Partner doc:** [idea1.md](idea1.md) (djay) · **Full idea:** [IDEA.md](IDEA.md)
 
-## Why this part goes to Codex
+## What this part covers
 
-Part 2 is backend and on-chain work with no UI: the API server, its database and orchestration, signing, and the identity library. Each row below is a self-contained module with a clear spec and tests, which fits giving Codex one task per module and reviewing the pull request it returns. On ChatGPT Plus, GPT‑6 Astra is available in Codex and ChatGPT Work but not in regular chat, so do this work in Codex. Part 1 is the web pages, GitHub App and Docker agent runtime, which are easier to build by running them locally and looking at them.
+Part 2 is backend and on-chain work with no UI: the API server, its database and orchestration, signing, and the identity library. Each row below is a self-contained module with a clear spec and tests. Part 1 (djay) is the web pages, GitHub App and Docker agent runtime.
 
 ## What Part 2 owns
 
@@ -93,7 +93,7 @@ Webhooks are `POST`ed to the organizer's URL with the signed result, `request_id
 
 ## Milestones
 
-| # | Part 2 (Codex) | Together |
+| # | Part 2 (sampy) | Together |
 | --- | --- | --- |
 | **M0** | Repo skeleton for your folders. A funded Sepolia deployer wallet. Pick or deploy the ERC‑8004 registry and pick the ENS parent name. | Agree on the contract above and write `packages/shared`. |
 | **M1** | API, state machine and orchestrator running against mocked Part 1 functions. Challenges, ERC‑8004 and ENS registration working from a test script on Sepolia. | — |
@@ -101,11 +101,11 @@ Webhooks are `POST`ed to the organizer's URL with the signed result, `request_id
 | **M3** | `connect_existing` path: agent-control challenge instead of provisioning. | The same request with an existing agent returns the same result shape. |
 | **M4** | A second requester type (a data API) using the same request and response with different checks. Track organizer touches per agent, completion rate and time to a usable result. | Demo run. |
 
-## Working with Codex
+## How to work through it
 
-- Give Codex one task per numbered row. Paste in that row, the shared contract and the "Done when" column as the acceptance tests, and review each pull request before merging.
-- Rows 5 and 6 need a Sepolia RPC. If the Codex environment you use has no internet access, run those tests from your own machine.
-- Never put the deployer wallet's private key or API secrets in a prompt or a commit. Keep them in a `.env` file that is git-ignored.
+- Take one numbered row at a time, with that row, the shared contract and the "Done when" column as the acceptance tests. Review each change before merging.
+- Rows 5 and 6 need a Sepolia RPC, so run those tests somewhere with internet access.
+- Never put the deployer wallet's private key or API secrets in a commit. Keep them in a `.env` file that is git-ignored.
 
 ## Rules to keep (from IDEA.md)
 

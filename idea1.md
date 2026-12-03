@@ -1,12 +1,12 @@
 # Leash — Part 1: Web apps, GitHub and the agent runtime
 
-**Owners:** both of us. The split only decides which tool builds which part. Either of us can review and change anything in the project.
+**Built by:** djay · **Owners:** djay and sampy, together. The split only decides who builds which part. Either of us can review and change anything in the project.
 
-**Tool:** Claude Pro (Claude Code) · **Partner doc:** [idea2.md](idea2.md) · **Full idea:** [IDEA.md](IDEA.md)
+**Partner doc:** [idea2.md](idea2.md) (sampy) · **Full idea:** [IDEA.md](IDEA.md)
 
-## Why this part goes to Claude Code
+## What this part covers
 
-Part 1 is the work you run on your own machine and check by looking at it: the web pages, the GitHub App you configure on github.com, and the agent container you start with Docker. Claude Code works inside this repo on your computer, can start the dev servers and look at the pages in its built-in browser, and can run Docker and test scripts locally. Part 2 is backend and on-chain work, each module with a clear spec and tests, which suits Codex tasks that come back as pull requests.
+Part 1 is the work you run on your own machine and check by looking at it: the web pages, the GitHub App configured on github.com, and the agent container started with Docker. Part 2 (sampy) is the backend and on-chain work, each module with a clear spec and tests.
 
 ## What Part 1 owns
 
@@ -93,7 +93,7 @@ Webhooks are `POST`ed to the organizer's URL with the signed result, `request_id
 
 ## Milestones
 
-| # | Part 1 (Claude Code) | Together |
+| # | Part 1 (djay) | Together |
 | --- | --- | --- |
 | **M0** | Repo skeleton for your folders. GitHub App created. Docker running locally. | Agree on the contract above and write `packages/shared`. |
 | **M1** | Participant flow and dashboard working against a mocked API. `provisionAgent`, `checkRuntime`, `runSampleTask` and the GitHub and operator checks working from a test script. | — |
@@ -101,12 +101,12 @@ Webhooks are `POST`ed to the organizer's URL with the signed result, `request_id
 | **M3** | "Connect an existing agent" path in the participant UI. Declined-consent case with a clear "one action left". | The same request with an existing agent returns the same result shape. |
 | **M4** | Runtime metrics from your side: setup time, health-check latency, run duration, cost. | Demo run. |
 
-## Working with Claude Code
+## How to work through it
 
-- Open this repo in Claude Code and start a session per numbered row, so each session stays small. Claude Pro has usage limits.
-- For rows 1–3, ask Claude Code to start the dev server and check the pages in its browser, not just to write the code.
-- Hand Claude Code this file and the shared contract as the spec. The "Done when" column is the test.
-- Never paste real GitHub tokens or private keys into a chat. Keep them in a `.env` file that is git-ignored.
+- Take one numbered row at a time, so each piece of work stays small.
+- For rows 1–3, start the dev server and check the pages in a browser, not just that the code builds.
+- Treat this file and the shared contract as the spec. The "Done when" column is the test.
+- Never paste real GitHub tokens or private keys anywhere outside a `.env` file, and keep `.env` git-ignored.
 
 ## Rules to keep (from IDEA.md)
 
