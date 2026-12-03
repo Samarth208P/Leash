@@ -1,6 +1,8 @@
 # Leash — Part 2: Core API and on-chain identity
 
-**Owner:** ______ · **Tool:** ChatGPT with GPT‑6 Astra (use it through Codex) · **Partner doc:** [idea1.md](idea1.md) · **Full idea:** [IDEA.md](IDEA.md)
+**Owners:** both of us. The split only decides which tool builds which part. Either of us can review and change anything in the project.
+
+**Tool:** ChatGPT with GPT‑6 Astra (use it through Codex) · **Partner doc:** [idea1.md](idea1.md) · **Full idea:** [IDEA.md](IDEA.md)
 
 ## Why this part goes to Codex
 
@@ -91,7 +93,7 @@ Webhooks are `POST`ed to the organizer's URL with the signed result, `request_id
 
 ## Milestones
 
-| # | Part 2 (friend) | Together |
+| # | Part 2 (Codex) | Together |
 | --- | --- | --- |
 | **M0** | Repo skeleton for your folders. A funded Sepolia deployer wallet. Pick or deploy the ERC‑8004 registry and pick the ENS parent name. | Agree on the contract above and write `packages/shared`. |
 | **M1** | API, state machine and orchestrator running against mocked Part 1 functions. Challenges, ERC‑8004 and ENS registration working from a test script on Sepolia. | — |

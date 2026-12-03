@@ -1,6 +1,8 @@
 # Leash — Part 1: Web apps, GitHub and the agent runtime
 
-**Owner:** ______ · **Tool:** Claude Pro (Claude Code) · **Partner doc:** [idea2.md](idea2.md) · **Full idea:** [IDEA.md](IDEA.md)
+**Owners:** both of us. The split only decides which tool builds which part. Either of us can review and change anything in the project.
+
+**Tool:** Claude Pro (Claude Code) · **Partner doc:** [idea2.md](idea2.md) · **Full idea:** [IDEA.md](IDEA.md)
 
 ## Why this part goes to Claude Code
 
@@ -91,7 +93,7 @@ Webhooks are `POST`ed to the organizer's URL with the signed result, `request_id
 
 ## Milestones
 
-| # | Part 1 (you) | Together |
+| # | Part 1 (Claude Code) | Together |
 | --- | --- | --- |
 | **M0** | Repo skeleton for your folders. GitHub App created. Docker running locally. | Agree on the contract above and write `packages/shared`. |
 | **M1** | Participant flow and dashboard working against a mocked API. `provisionAgent`, `checkRuntime`, `runSampleTask` and the GitHub and operator checks working from a test script. | — |
