@@ -7,6 +7,8 @@
 - Startup and the readiness endpoint now check the applied version and checksum. Startup refuses to open the listener or start the queues on mismatch.
 - Sam’s plan and the root project overview now distinguish the merged backend and participant UI from the hosted starter deployments and pending real adapters.
 
+- Adds the [identity and governed-account research](https://github.com/Samarth208P/Leash/blob/sam/docs/identity-and-accounts/README.md), linked from both contributor plans and the relevant module READMEs. It distinguishes observed upstream contracts from pending Leash deployments and includes a read-only verification script. This documentation follow-up adds no chain writes, dependencies or shared API changes.
+
 ## Task and scope
 
 Sam owns this change on branch `sam` against `main`. It builds on merged PRs #4 through #7 with no dependency on open peer work. Status is ready_for_review in [PR #8](https://github.com/Samarth208P/Leash/pull/8).
@@ -23,6 +25,8 @@ The database module loads the same SQL artifact for migration and runtime verifi
 - `pnpm --filter @leash/api build` and `pnpm test:smoke` passed. The compiled application exited on checksum mismatch, started after repair, reported readiness 503 and liveness 200 on a future version, then recovered without a restart. With the ledger locked, concurrent probes returned 503, liveness stayed at 200, PostgreSQL released the waiting query before unlock and readiness recovered after unlock. Driver cancellation alone did not clear the waiter during the initial local test, which motivated the separate PostgreSQL statement timeout. These mutations used only the smoke test’s disposable database.
 - Ran the compiled migration check against hosted Supabase with the configured runtime connection. Its read-only transaction and transaction-local statement timeout passed with the restricted runtime login.
 - No changes to the wire format, migration SQL, runtime credentials, dependencies or chain behavior. The root README also explains the role of Supabase and the private schema. No frontend or chain acceptance claim.
+
+- The read-only infrastructure diagnostic passed on Sepolia at safe block 12270394. ESLint and Prettier passed for the diagnostic. Local links and the matching shared-contract sections were checked.
 
 ## Setup, compatibility and risk
 

@@ -1,0 +1,50 @@
+# One discoverable agent and one governed action on Sepolia
+
+Decision proposal for sam and djay · 4 December 2026 · no runtime configuration changes
+
+Read this alongside the [implemented chain helpers and custody limits](../chain-integration.md), [partner acceptance checklist](../../PARTNER_REQUIREMENTS.md), [sam’s plan](../../sam.md) and [djay’s plan](../../djay.md). The three changes below are proposed work. No new API or signing format has been agreed.
+
+## Outcome and boundaries
+
+For one organizer request and one public GitHub research agent, the participant approves exactly what will be public and exactly what their agent can execute. A second application starts with the ENS name, independently resolves the agent and account, contacts the real endpoint and checks a research receipt. Run everything on chain 11155111 with faucet funds. Defer payments, reputation, validation registries, arbitrary tools, existing-agent support and mainnet. Keep private reports, repository access credentials and operator authentication in the backend.
+
+## Technology decisions and evidence
+
+- Use the upstream [ERC-8004 identity registry](https://github.com/erc-8004/erc-8004-contracts/tree/b9e466c250744a7e06b13dff9d3c2844ed64f825) and the existing viem client. The canonical agent reference is chain ID, registry and token ID. Read the mint event, owner and token URI. The [draft standard](https://eips.ethereum.org/EIPS/eip-8004) gives the reserved agentWallet field a payment purpose. Do not substitute it for policy verification or store a payment wallet for this demo.
+- Use a direct agent subname under the existing Sepolia parent and the [ENSv2 registry hierarchy](https://docs.ens.domains/ensv2/overview/). Verify the name-to-registry association using [ENSIP-25](https://docs.ens.domains/ensip/25/) with the interoperable registry address and agent ID. Verify the reverse association from the approved registration file. Use [ENSIP-26](https://docs.ens.domains/ensip/26/) for discovery. Advertise A2A only after the endpoint serves the agreed protocol. A successful DNS/ENS read alone cannot pass the runtime check.
+- Use the installed Bloxchain contracts 2.0.0 and SDK 2.0.2, the official BasicFactory and a deterministic BasicAccount per request. The [pinned deployment manifest](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/a7fd898759a3c3e39256caada302718494696967/official-deployed-addresses.json) distinguishes Ethereum Sepolia's gas overlay from other networks. Preflight exact calldata, sender, gas cap and faucet balance before signing. A block gas limit does not establish a transaction will succeed.
+- Reuse the existing ResearchReceipt contract, PostgreSQL transaction journal and Ed25519 report signature. PostgreSQL holds consent, operation state and reconciliation evidence. The receiving portal can read discovery, account permissions and receipt events independently. Runtime quality and GitHub access remain off-chain observations.
+
+### Read-only infrastructure verification
+
+At [Sepolia block 12270418](https://sepolia.etherscan.io/block/12270418), the upstream identity registry at 0x8004A818BFB912233c491871b3d84c89A494BD9e returned true for ERC-721. Its EIP-1967 implementation slot pointed to 0x7274e874ca62410a93bd8bf61c69d8045e399c02, which had bytecode. The factory at 0xd0b7fb73518a6f02a06213c909ecb9f410c48da8 and account template at 0xcd82b509a099b69e612ebc8c20bbe9f900b17402 both had bytecode. From the repository root, run `node docs/identity-and-accounts/check-sepolia.mjs` with Node 22. The [read-only diagnostic](check-sepolia.mjs) uses a public RPC and requires no key. It reads a safe block, checks all four addresses and fails if the registry implementation changes. A separate run passed at block 12270367. This check establishes infrastructure availability only. It neither exercises mint permissions nor deploys a Leash account.
+
+## Build in three reviewable changes
+
+| Change | Owner and dependencies | Acceptance |
+| --- | --- | --- |
+| 1. Approval and signer boundary | Sam designs the API/storage proposal with djay before changing shared types. Djay supplies the real authenticated operator flow and the screens. | Two independently signed, expiring approvals bind request, organization, signer, chain, nonce and purpose. The publication preview shows the exact public fields and the policy preview shows the roles, target and function. Reject replay across requests or chains and changed content. An ordinary consent signature, expired approval or missing signer produces no transaction. |
+| 2. Resumable on-chain provisioning | Sam owns the worker, identity helpers, Bloxchain adapter and receipt deployment. Requires change 1, authorized parent issuer, reachable endpoint, funded test signers and verified factory/registry. | Predict the account and verify deployed lineage, owner, broadcaster and recovery. Configure and read back only the approved policy. Register the approved identity and child name, write approved records, and verify both directions at a pinned block. Crash after submission but before DB acknowledgement must reconcile to the same hash, token, account and name. |
+| 3. Independent demo and evidence | Djay owns the runtime receipt tool and receiving portal. Sam supplies the readback, transaction and receipt evidence. Both run the hosted scenario. | Discover from the name alone. Verify receipt authorization for this request and expiry. Execute one permitted receipt and record a mined rejected operation with the same restricted executor. Decode the account's inner result and confirm receipt state. Refresh reflects changed permissions or expired records. Dashboard distinguishes failed, unavailable and stale. |
+
+### Implementation detail that changes the order
+
+The existing registration helper sets the operator as sender for every transaction, including child issuance in the parent registry. Ownership of an agent identity gives no automatic permission to issue children under onleash.eth. Inspect actual parent grants. Prefer a dedicated issuer authorized only for the required issuance, with the participant set as child owner. Verify which signer may write records on the deployed permissioned resolver. Keep the parent administrator out of the application. If the deployed hierarchy cannot grant the required narrow rights, require a separately approved issuance operation and leave automated issuance disabled. Test with different issuer and operator addresses.
+
+The [ENS guide to issuing subnames](https://docs.ens.domains/ensv2/subnames/) documents a second boundary. Text setter permissions on a shared resolver can span multiple names. Do not grant a participant a shared resolver role assuming it is isolated to their name. Before enabling participant edits, demonstrate isolated authority with two names or use a resolver dedicated to the applicable owner.
+
+The operator wallet owns the identity and administers the account. The agent executor signs only the permitted receipt action. A separate broadcaster relays it and a separate recovery authority uses the approved timelock. The HTTP signing key is independent. Do not import an operator wallet key into the worker. Decide how interactive wallet transactions enter the journal before building an unattended provisioning loop. If the governing account address is public metadata, derive it first and include the exact address and all public role fields in the participant's preview. Verify actual deployment before reporting it.
+
+### Completion evidence
+
+Record the chain ID, observed block/hash, registry and implementation, token ID, ENS name, expiry, account, receipt contract and transaction hashes. Report separate outcomes for name binding, resolution, endpoint control and policy enforcement. A confirmed outer transaction may contain a rejected inner action. A simulation or an RPC preflight rejection is not a mined demonstration. Re-read ownership and policy after a transfer, revocation or upgrade; stop on unexpected lineage or signer changes. If faucet funds or hosted capacity run out, pause. Do not fall back to paid infrastructure.
+
+## Ownership and contribution record
+
+Sam owns the backend, identity package and contracts. Djay owns the participant flow, organizer dashboard, receiving portal, GitHub/operator adapters, bounded agent runtime, qualification and receipt tool. Both review shared schemas and the hosted flow.
+
+Djay contributed to the initial work split in [PR #1](https://github.com/Samarth208P/Leash/pull/1). His [merged participant PR #5](https://github.com/Samarth208P/Leash/pull/5) added the first setup page, server-side API client, wallet connection, request-specific consent signing, wallet challenge, GitHub step and remaining-action messages. Its development mock can simulate GitHub outcomes; real request-bound adapters are pending. The [handoff](https://github.com/Samarth208P/Leash/blob/main/docs/handoffs/2026-12-04-djay-participant-flow.md) records 12 participant tests and a browser walkthrough. He also approved backend PRs #6 and #7. At the research snapshot, origin/djay (25866d2) and origin/main (b24d44f) had identical tracked file contents. Private or unpushed work cannot be inferred.
+
+## Recommendation for the next PR
+
+After the separate readiness PR, sam should propose the publication/policy approval payloads and a signer-by-operation table, with fixtures that djay can render before any chain write. In parallel djay can complete real operator consent and request-bound GitHub authorization. Do not make the identity work depend on a finished organizer dashboard.

@@ -25,7 +25,7 @@ Part 2 is backend and on-chain work with no UI: the API server, its database and
 
 ## Shared contract
 
-This section is identical in both docs. Changes are proposed in PR #4 for both contributors to review before merge; update both files together. Runtime schemas in packages/shared and docs/api-contract.md specify exact v1 fields. The tables below describe responsibilities; adapters.ts defines executable function signatures.
+This section is identical in both docs. The v1 baseline landed in PR #4. Update both files together when changing the contract. Runtime schemas in packages/shared and docs/api-contract.md specify exact v1 fields. The tables below describe responsibilities; adapters.ts defines executable function signatures.
 
 **Layout:** `apps/web`, `apps/sample-portal`, `packages/github`, `packages/operator`, `packages/agent` (Part 1). `apps/api`, `packages/identity`, `contracts/` (Part 2). `packages/shared` belongs to both of us. **Starter stack:** TypeScript, Node 22, pnpm, Next.js/React/Tailwind, Fastify, Postgres/Drizzle, viem, wagmi/RainbowKit, Octokit, Zod and Bloxchain SDK/contracts. Vitest/Playwright and ESLint/Prettier are configured; Docker/Foundry are separate prerequisites. See [local setup](docs/local-setup.md). **Testnet:** Sepolia.
 
@@ -99,7 +99,7 @@ Creation/refresh require Idempotency-Key. Results use versioned Ed25519 envelope
 
 ## Milestones
 
-### Current task — backend migration readiness
+### Current task â€” backend migration readiness
 
 Sam owns the API startup and readiness checks. Status is ready_for_review. Both checks must detect a ledger that differs from the bundled migration without writing to the database. The compiled smoke test uses a disposable PostgreSQL database to verify startup refusal, HTTP readiness loss and recovery. This task depends on the merged backend and does not change the shared contract.
 
@@ -122,6 +122,10 @@ Sam's next provisioning work is to persist separate publication and policy appro
 | **M2** | Signed results and webhooks. Retry and reconcile logic with evidence references on every outcome. | **Integration:** the real API calls the real functions. Run the full GitHub hackathon flow on Sepolia. |
 | **M3** | `connect_existing` path: agent-control challenge instead of provisioning. | The same request with an existing agent returns the same result shape. |
 | **M4** | A second requester type (a data API) using the same request and response with different checks. Track organizer touches per agent, completion rate and time to a usable result. | Demo run. |
+
+## Next identity and account work
+
+Propose the two approval payloads and identify the authorized signer for each operation before enabling writes. Verify parent issuance grants separately from agent ownership. Coordinate previews with djay and test crash recovery with the same account, token and name. Follow the [identity and governed-account plan](docs/identity-and-accounts/README.md) for dependencies, dated evidence and acceptance checks.
 
 ## How to work through it
 
