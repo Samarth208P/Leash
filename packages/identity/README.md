@@ -1,6 +1,10 @@
 # @leash/identity
 
-Owner: sam. EIP-191 EOA and Ed25519 agent challenges, signed result verification, ENSv2/ERC-8004 publication/readback, deterministic Bloxchain provisioning, restricted policy configuration/readback and durable signed-transaction execution. No live deployments are claimed.
+Owner: sam. EIP-191 EOA and Ed25519 agent challenges, signed result verification, ENSv2/ERC-8004 publication/readback, deterministic Bloxchain provisioning, restricted policy configuration/readback and durable signed-transaction execution. The `onleash.eth` parent, resolver and subregistry are live on Sepolia; no agent identity or governed-account deployment is claimed.
+
+`ONLEASH_SEPOLIA` exports the verified public deployment addresses. `onleashIdentityConfig(registry, nameExpiry)` supplies the controlled parent/resolver configuration for separately approved publication and rejects subnames outliving the recorded parent. It does not sign or send. `verifyOnleashParent` reads ownership, expiry, routing, address resolution and factory provenance at one block. `verifyOnleashDiscovery` checks direct subnames, their live ownership/lifetime and endpoint/context records against the supplied agent. Discovery does not certify ERC-8004 ownership/approved URI, endpoint reachability or control; keep `ens_binding`, runtime and control checks separate.
+
+From root run `pnpm chain:check` for a read-only live check using the public Sepolia RPC. Optional `LEASH_SEPOLIA_RPC_URL` selects another HTTPS RPC (loopback HTTP allowed for local tools). No ENS/Bloxchain API key is needed. The command exits nonzero on failure or outage; evidence names the observed block. CCIP-Read is disabled. Unit checks: `pnpm exec vitest run packages/identity/test/onleash.test.ts`. Historical receipts are in `docs/deployments/onleash-sepolia.json`; observations expire after five minutes and are not permanent readiness claims.
 
 From root: `pnpm build:packages`, `pnpm --filter @leash/identity typecheck`, `pnpm test`, and `pnpm --filter @leash/contracts test` (Foundry required). Package exports compiled ESM with NodeNext `.js` imports; types come from `dist`. Rebuild after source changes. The explicit `development` condition exposes source for tools that support it. This package uses Node crypto and must not be imported into browser client bundles. `@leash/shared` remains browser-safe.
 

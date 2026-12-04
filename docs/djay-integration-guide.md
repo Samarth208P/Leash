@@ -145,7 +145,7 @@ Receiver storage, body schemas and routes above are work for djay; they are not 
 
 ## 6. Coordinate chain integration with sam
 
-Sam's helpers exist, but no controlled ENSv2 parent, funded deployer or Leash deployment is configured. Work on real off-chain services while those dependencies are resolved; keep on-chain checks unavailable. Local Bloxchain tests are evidence of local enforcement only.
+The `onleash.eth` parent/resolver/subregistry are deployed on Sepolia and read-only discovery is wired when `LEASH_SEPOLIA_RPC_URL` is set. Follow [your fresh-PC guide](djay-local-setup.md) and run `pnpm chain:check`; no wallet key is needed. Agent registration, ERC-8004 binding, approved account provisioning and live Bloxchain evidence remain pending. Local Bloxchain tests are evidence of local enforcement only. Compose your real Part 1 checks with the existing discovery adapter; do not replace it with mocks or assume discovery verifies agent control.
 
 Agree these items before invoking chain writes:
 

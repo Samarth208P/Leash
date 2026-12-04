@@ -4,10 +4,11 @@ import { loadConfig } from './config.js';
 import { connectDatabase } from './database.js';
 import { runOnce } from './worker.js';
 import { deliverOnce } from './outbox.js';
-import { adapters } from './integrations.js';
+import { createAdapters } from './integrations.js';
 import { startBackgroundWorkers } from './background.js';
 
 const config = await loadConfig();
+const adapters = createAdapters(config);
 const sql = connectDatabase(config.DATABASE_URL);
 const app = buildApp({
   sql,

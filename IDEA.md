@@ -86,7 +86,7 @@ Existing-agent support, a second requester and richer metrics follow the complet
 
 ## Open decisions
 
-Choose the controlled ENS parent, ERC-8004 registry, model provider, qualification rubric and free hosting during the live spike. Ed25519 envelopes and Bloxchain receipt restrictions are implemented for review; see [chain integration](docs/chain-integration.md) for pinned upstream deployments and remaining network gates. Example addresses and names are not Leash deployment claims.
+The controlled ENS parent is now `onleash.eth` on Sepolia, with real resolver/subregistry deployment evidence. ERC-8004 registry selection, qualification rubric and stable free hosting remain open. Gemini Flash-Lite's Free tier is proposed for the runtime; account quotas and the real adapter still need validation. Ed25519 envelopes and Bloxchain receipt restrictions are implemented; see [chain integration](docs/chain-integration.md) for actual deployments, pinned upstream contracts and remaining network gates. Example agent/account addresses are not deployment claims.
 
 Validate the onboarding checklist with actual organizers as time permits. Longer-term demand depends on reducing setup time and manual intervention, not only on minting an identity.
 

@@ -2,7 +2,7 @@
 
 Use Node **22.16.0 or newer within Node 22** and **pnpm 11.9.0**. The frozen lockfile is authoritative. Use free local PostgreSQL 17 or a locally licensed/free-eligible Docker engine with Compose. The API requires PostgreSQL; web shells run independently. Compose binds PostgreSQL to loopback and retains its named data volume.
 
-Solidity tests require free Foundry **v1.10.1**, available from [official releases](https://github.com/foundry-rs/foundry/releases/tag/v1.10.1). Verify `forge --version` and PATH. First compilation downloads solc 0.8.35. No paid services or testnet resources are provisioned. ENS parent and faucet-funded deployer remain unconfigured by user choice.
+Solidity tests require free Foundry **v1.10.1**, available from [official releases](https://github.com/foundry-rs/foundry/releases/tag/v1.10.1). Verify `forge --version` and PATH. First compilation downloads solc 0.8.35. No paid services are used. `onleash.eth` and its resolver/subregistry are deployed on Sepolia using a dedicated faucet-funded wallet; automatic chain provisioning remains unconfigured. See [required configuration](required-configuration.md) and [djay's fresh-PC guide](djay-local-setup.md).
 
 ## Build and configure
 
@@ -30,6 +30,7 @@ Save the organization API key printed once. Use it as a Bearer token for `/v1` r
 | `pnpm dev:web` | Next.js shell on 127.0.0.1:3000 |
 | `pnpm dev:portal` | Portal shell on 127.0.0.1:3001 |
 | `pnpm dev:api` | API on 127.0.0.1:3002; requires environment |
+| `pnpm chain:check` | Read-only onleash.eth deployment check on Sepolia; no key required |
 | `pnpm check` | Build packages, strict TypeScript including tests, ESLint and Prettier |
 | `pnpm build` | JavaScript packages/apps; Foundry remains separate |
 | `pnpm test` | Unit tests and configured PostgreSQL integration tests |
