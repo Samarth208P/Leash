@@ -8,7 +8,7 @@ import {
 import { jsonValue, type Database } from '../database.js';
 import { ApiError } from '../errors.js';
 
-type Stored = { challenge: ApprovalChallenge; signature?: string };
+type Stored = { challenge: ApprovalChallenge; signature?: string; acceptedAt?: number };
 const denied = () =>
   new ApiError(409, 'approval_unavailable', 'Approval is unavailable or no longer current');
 
@@ -23,7 +23,7 @@ async function eligible(tx: TransactionSql, scope: ApprovalScope) {
        AND r.deadline>clock_timestamp() AND r.setup_expires_at>clock_timestamp()
        AND c.outcome->>'result'='verified' AND (c.outcome->>'expires_at' IS NULL OR (c.outcome->>'expires_at')::timestamptz>clock_timestamp())
        AND EXISTS (SELECT 1 FROM jsonb_array_elements(c.outcome->'evidence') e
-         WHERE e->>'kind'='operator_address' AND lower(e->>'ref')=${scope.operator.toLowerCase()})
+         WHERE (e->>'kind') IN ('operator_address','operator') AND lower(e->>'ref')=${scope.operator.toLowerCase()})
      FOR UPDATE OF r`;
   if (!r) throw denied();
   return Math.floor(r.deadline.getTime() / 1000);
@@ -67,7 +67,11 @@ export async function acceptApproval(sql: Database, scope: ApprovalScope, signat
       !(await verifyApproval(entry.challenge, signature))
     )
       throw denied();
-    await tx`UPDATE steps SET data=${tx.json(jsonValue({ ...entry, signature }))},completed_at=now() WHERE request_id=${scope.requestId} AND name=${'approval:' + scope.purpose}`;
+    // Retain a separate historical signature for read-only observations after the signing window closes.
+    const accepted = { ...entry, signature, acceptedAt: Math.floor(Date.now() / 1000) };
+    if (accepted.acceptedAt >= entry.challenge.expiresAt) throw denied();
+    await tx`INSERT INTO steps(request_id,name,data) VALUES (${scope.requestId},${'approved-observation:' + scope.purpose},${tx.json(jsonValue(accepted))}) ON CONFLICT(request_id,name) DO UPDATE SET data=excluded.data, completed_at=now()`;
+    await tx`UPDATE steps SET data=${tx.json(jsonValue(accepted))},completed_at=now() WHERE request_id=${scope.requestId} AND name=${'approval:' + scope.purpose}`;
   });
 }
 // Inspect the stored signature again against the intended operation. This never submits a transaction.
@@ -83,4 +87,19 @@ export async function requireApproval(sql: Database, scope: ApprovalScope) {
       throw denied();
     return entry.challenge.intentDigest;
   });
+}
+
+/** Historical evidence only. Never authorize a signature or transaction with this check. */
+export async function approvedForObservation(sql: Database, scope: ApprovalScope) {
+  const [row] = await sql<
+    { data: Stored }[]
+  >`SELECT data FROM steps WHERE request_id=${scope.requestId}
+    AND name=${'approved-observation:' + scope.purpose}`;
+  const entry = row?.data;
+  return (
+    !!entry?.signature &&
+    typeof entry.acceptedAt === 'number' &&
+    matches(entry.challenge, scope) &&
+    verifyApproval(entry.challenge, entry.signature, entry.acceptedAt)
+  );
 }

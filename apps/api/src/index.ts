@@ -10,14 +10,15 @@ import { createAdapters } from './integrations.js';
 import { startBackgroundWorkers } from './background.js';
 
 const config = await loadConfig();
-const adapters = createAdapters(config);
 const sql = connectDatabase(config.DATABASE_URL, config.DATABASE_SCHEMA);
+const adapters = createAdapters(config, { sql });
 const app = buildApp({
   sql,
   signingKey: config.signingKey,
   setupSecret: config.LEASH_SETUP_SECRET,
   publicUrl: config.PUBLIC_API_URL,
   logger: true,
+  chainConfig: config,
   adapters,
 });
 const signer = createResultSigner(config.signingKey);

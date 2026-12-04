@@ -18,7 +18,11 @@ if (command === 'keygen') {
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required');
   const sql = connectDatabase(process.env.DATABASE_URL, process.env.DATABASE_SCHEMA ?? 'public');
   try {
-    if (command === 'migrate') {
+    if (command === 'chain') {
+      const { runChainCommand } = await import('./chain-command.js');
+      const result = await runChainCommand(sql,process.argv.slice(3));
+      process.stdout.write(JSON.stringify(result, (_,v) => typeof v === 'bigint' ? v.toString() : v) + '\n');
+    } else if (command === 'migrate') {
       await migrate(sql);
       process.stdout.write('Migrations applied.\n');
     } else if (command === 'organization')
@@ -30,3 +34,4 @@ if (command === 'keygen') {
     await sql.end();
   }
 }
+

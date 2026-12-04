@@ -19,6 +19,7 @@ import {
 } from './actions';
 import { ErrorBubble, notify as bubble } from '../../chrome';
 import { getAgentChallenge, verifyAgent } from './actions';
+import { ChainApproval } from './chain-approval';
 import { WalletProviders } from './wallet';
 
 const checkLabels: Record<CheckName, string> = {
@@ -210,7 +211,7 @@ function Flow({ token, view }: { token: string; view: ParticipantView }) {
             {connectors.map((connector) => (
               <Button
                 key={connector.uid}
-                disabled={connecting || !open}
+                disabled={connecting}
                 onClick={() => connect({ connector })}
               >
                 Connect browser wallet
@@ -263,6 +264,12 @@ function Flow({ token, view }: { token: string; view: ParticipantView }) {
           ) : null}
         </Card>
       ) : null}
+
+      {consentDone && (['publication', 'account_policy'] as const).map((purpose) =>
+        view.checks.includes(purpose === 'publication' ? 'ens_binding' : 'account_policy') ? (
+          <ChainApproval key={purpose + (address ?? '') + token} purpose={purpose} token={token} requestId={view.request_id} address={address} />
+        ) : null,
+      )}
 
       {steps.includes('github_access') ? (
         <Card

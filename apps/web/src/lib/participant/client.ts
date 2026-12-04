@@ -29,7 +29,7 @@ const notFound = {
   message: 'Setup link not found or expired',
 } as const;
 
-async function call<T>(
+export async function participantCall<T>(
   token: string,
   suffix: string,
   schema: ZodType<T, ZodTypeDef, unknown>,
@@ -81,40 +81,40 @@ async function call<T>(
 }
 
 export function getParticipant(token: string): Promise<ApiResult<ParticipantView>> {
-  return call(token, '', participantViewSchema);
+  return participantCall(token, '', participantViewSchema);
 }
 
 export function postConsent(
   token: string,
   body: { statement: string; signature: string },
 ): Promise<ApiResult<CheckResponse>> {
-  return call(token, '/consent', checkResponseSchema, body);
+  return participantCall(token, '/consent', checkResponseSchema, body);
 }
 
 export function postGithubInstalled(
   token: string,
   body: { installation_id: number; state: string },
 ): Promise<ApiResult<CheckResponse>> {
-  return call(token, '/github-installed', checkResponseSchema, body);
+  return participantCall(token, '/github-installed', checkResponseSchema, body);
 }
 
 export function postWalletChallenge(
   token: string,
   body: { address: string; role: 'agent_wallet' },
 ): Promise<ApiResult<ChallengeResponse>> {
-  return call(token, '/wallet-challenge', challengeResponseSchema, body);
+  return participantCall(token, '/wallet-challenge', challengeResponseSchema, body);
 }
 
 export function postWalletVerify(
   token: string,
   body: { challenge_id: string; signature: string },
 ): Promise<ApiResult<CheckResponse>> {
-  return call(token, '/wallet-verify', checkResponseSchema, body);
+  return participantCall(token, '/wallet-verify', checkResponseSchema, body);
 }
 
 export function agentChallenge(token: string) {
-  return call(token, '/agent-challenge', challengeResponseSchema, {});
+  return participantCall(token, '/agent-challenge', challengeResponseSchema, {});
 }
 export function agentVerify(token: string, id: string, signature: string) {
-  return call(token, '/agent-verify', checkResponseSchema, { challenge_id: id, signature });
+  return participantCall(token, '/agent-verify', checkResponseSchema, { challenge_id: id, signature });
 }

@@ -1,4 +1,9 @@
-import { issueApproval, acceptApproval, requireApproval } from '../src/services/approvals.js';
+import {
+  approvedForObservation,
+  issueApproval,
+  acceptApproval,
+  requireApproval,
+} from '../src/services/approvals.js';
 import { approvalTypedData } from '@leash/identity';
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -113,6 +118,77 @@ describe.skipIf(!databaseUrl)('PostgreSQL onboarding integration', () => {
     ).json();
   }
 
+  it('serves signable separate plans derived from the authenticated request and rejects scope changes', async () => {
+    const operator = privateKeyToAccount(generatePrivateKey());
+    const address = () => privateKeyToAccount(generatePrivateKey()).address;
+    const governed_account = {
+      chain_id: 11155111,
+      address: address(),
+      operator: operator.address,
+      executor: address(),
+      recovery: address(),
+      broadcaster: address(),
+    };
+    const chainConfig = {
+      LEASH_ENS_ISSUER_ADDRESS: address(),
+      LEASH_ENS_WRITER_ADDRESS: address(),
+      LEASH_RECEIPT_ADDRESS: address(),
+    };
+    await app.close();
+    app = buildApp({
+      sql,
+      signingKey,
+      adapters,
+      setupSecret: 's'.repeat(48),
+      publicUrl: 'https://leash.example',
+      chainConfig,
+    });
+    const created = await create(
+      ['operator_consent', 'ens_binding', 'account_policy', 'agent_control'],
+      {
+        action: 'connect_existing',
+        existing_agent: {
+          mode: 'connected',
+          id: 'agent',
+          signing_key: generateKeyPairSync('ed25519')
+            .publicKey.export({ type: 'spki', format: 'pem' })
+            .toString(),
+          endpoint: 'https://agent.example',
+          wallets: [],
+          governed_account,
+        },
+      },
+    );
+    const path = new URL(created.setup_url).pathname + '/approvals/';
+    const post = (purpose: string, action: string, payload = {}) =>
+      app.inject({ method: 'POST', url: path + purpose + '/' + action, payload });
+    expect((await post('publication', 'preview')).statusCode).toBe(409);
+    adapters.verifyConsent = async () => ({
+      ...success('operator_consent'),
+      evidence: [{ kind: 'operator', ref: operator.address }],
+    });
+    await consent(created);
+    expect((await post('publication', 'preview', { intentDigest: '0x01' })).statusCode).toBe(400);
+    const issued = await post('publication', 'preview');
+    expect(issued.statusCode, issued.body).toBe(200);
+    const publish = issued.json();
+    expect(publish.preview.metadata.services[0].endpoint).toBe('https://agent.example');
+    expect(publish.typed_data.message.requestId).toBe(created.request_id);
+    expect(publish.accepted).toBe(false);
+    const policy = (await post('account_policy', 'preview')).json();
+    expect(policy.preview.receipt).toBe(chainConfig.LEASH_RECEIPT_ADDRESS);
+    expect(policy.typed_data.primaryType).toBe('AccountPolicyApproval');
+    const signature = await operator.signTypedData(publish.typed_data);
+    expect((await post('account_policy', 'accept', { signature })).statusCode).toBe(409);
+    expect((await post('publication', 'accept', { signature })).json()).toEqual({ accepted: true });
+    expect((await post('publication', 'preview')).json().accepted).toBe(true);
+    expect((await post('publication', 'accept', { signature })).statusCode).toBe(409);
+    chainConfig.LEASH_RECEIPT_ADDRESS = address();
+    const oldSignature = await operator.signTypedData(policy.typed_data);
+    expect((await post('account_policy', 'accept', { signature: oldSignature })).statusCode).toBe(
+      409,
+    );
+  });
   it('requires current separate operator approval and consumes concurrent submissions once', async () => {
     const created = await create(['operator_consent', 'ens_binding', 'account_policy']);
     const operator = privateKeyToAccount(generatePrivateKey());
@@ -144,6 +220,7 @@ describe.skipIf(!databaseUrl)('PostgreSQL onboarding integration', () => {
     ]);
     expect(submitted.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
     expect(await requireApproval(sql, scope)).toBe(scope.intentDigest);
+    expect(await approvedForObservation(sql, scope)).toBe(true);
     await expect(requireApproval(sql, { ...scope, purpose: 'account_policy' })).rejects.toThrow(
       'unavailable',
     );

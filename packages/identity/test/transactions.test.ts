@@ -41,7 +41,11 @@ describe('durable transaction protocol', () => {
       account,
       getChainId: async () => 11155111,
       signTransaction,
-      prepareTransactionRequest: vi.fn(async () => ({ gas: 21000n, maxFeePerGas: 2n })),
+      prepareTransactionRequest: vi.fn(async () => ({
+        gas: 21000n,
+        maxFeePerGas: 2n,
+        maxPriorityFeePerGas: 1n,
+      })),
     } as unknown as WalletClient;
     let offline = true;
     const broadcast: Hex[] = [];
@@ -80,5 +84,76 @@ describe('durable transaction protocol', () => {
     expect(broadcast[0]).toBe(broadcast[1]);
     await expect(restarted({ ...intent, data: '0x12' })).rejects.toThrow('different transaction');
     await expect(restarted.resume(intent.operation_id, '0x02')).rejects.toThrow('approval changed');
+  });
+  it.each([
+    'chain',
+    'sender',
+    'nonce',
+    'to',
+    'data',
+    'value',
+    'gas',
+    'fee',
+    'tip',
+    'access-list',
+    'type',
+  ])('refuses altered %s from an external signer before saving or broadcasting', async (change) => {
+    const account = privateKeyToAccount(generatePrivateKey());
+    const other = privateKeyToAccount(generatePrivateKey());
+    const to = '0x1111111111111111111111111111111111111111';
+    const save = vi.fn();
+    const journal: TransactionJournal = {
+      withSenderLock: (_sender, action) =>
+        action({ find: async () => undefined, nextNonce: async () => 0, save }),
+    };
+    const client = {
+      getChainId: async () => 11155111,
+      getTransactionCount: async () => 0,
+      getBalance: async () => 1000000n,
+      sendRawTransaction: vi.fn(),
+    } as unknown as PublicClient;
+    const wallet = {
+      account,
+      getChainId: async () => 11155111,
+      prepareTransactionRequest: async () => ({
+        gas: 21000n,
+        maxFeePerGas: 3n,
+        maxPriorityFeePerGas: 1n,
+      }),
+      signTransaction: async () => {
+        const signer = change === 'sender' ? other : account;
+        const fields = {
+          to: change === 'to' ? other.address : (to as typeof other.address),
+          data: change === 'data' ? ('0xff' as const) : ('0x' as const),
+          chainId: change === 'chain' ? 1 : 11155111,
+          nonce: change === 'nonce' ? 1 : 0,
+          gas: change === 'gas' ? 23000n : 21000n,
+          value: change === 'value' ? 1n : 0n,
+        };
+        if (change === 'type')
+          return signer.signTransaction({ ...fields, type: 'legacy', gasPrice: 3n });
+        return signer.signTransaction({
+          ...fields,
+          type: 'eip1559',
+          maxFeePerGas: change === 'fee' ? 4n : 3n,
+          maxPriorityFeePerGas: change === 'tip' ? 2n : 1n,
+          ...(change === 'access-list' ? { accessList: [{ address: to, storageKeys: [] }] } : {}),
+        });
+      },
+    } as unknown as WalletClient;
+    const execute = createJournaledExecutor({ client, wallet, journal, maxFeePerGas: 10n });
+    await expect(
+      execute({
+        operation_id: 'request:register',
+        authorization_digest: `0x${'01'.repeat(32)}`,
+        chain_id: 11155111,
+        sender: account.address,
+        to,
+        data: '0x',
+        value: 0n,
+      }),
+    ).rejects.toThrow('Signed transaction');
+    expect(save).not.toHaveBeenCalled();
+    expect(client.sendRawTransaction).not.toHaveBeenCalled();
   });
 });

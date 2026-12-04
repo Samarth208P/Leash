@@ -62,17 +62,21 @@ export async function confirmIntent(
   if ((await client.getChainId()) !== SEPOLIA_CHAIN_ID || intent.chain_id !== SEPOLIA_CHAIN_ID)
     throw new Error('Only faucet-funded Sepolia is permitted');
   const hash = await execute(intent);
-  const [transaction, receipt] = await Promise.all([
-    client.getTransaction({ hash }),
-    client.waitForTransactionReceipt({ hash, confirmations: 2, timeout: 120_000 }),
-  ]);
+  const receipt = await client.waitForTransactionReceipt({
+    hash,
+    confirmations: 2,
+    timeout: 120_000,
+  });
+  // viem can follow a replacement. Only the originally authorized transaction proves this step.
+  if (receipt.transactionHash !== hash || receipt.status !== 'success')
+    throw new Error('Transaction receipt does not prove the approved operation');
+  const transaction = await client.getTransaction({ hash });
   if (
     !transaction.to ||
     !isAddressEqual(transaction.to, intent.to) ||
     !isAddressEqual(transaction.from, intent.sender) ||
     transaction.input !== intent.data ||
-    transaction.value !== 0n ||
-    receipt.status !== 'success'
+    transaction.value !== 0n
   )
     throw new Error('Transaction does not prove the approved operation');
   return receipt;
@@ -121,7 +125,7 @@ export function identityPublication(
   config: IdentityConfig,
   description: string,
 ) {
-  if (!/^[0-9a-f-]{36}$/i.test(requestId) || description.length > 500)
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requestId) || description.length > 500)
     throw new Error('Invalid public identity metadata');
   for (const signer of [config.operator, config.issuer, config.recordWriter])
     if (getAddress(signer) === zeroAddress) throw new Error('Publication signer must be nonzero');
@@ -170,15 +174,13 @@ export async function registerIdentity(input: {
   client: PublicClient;
   execute: TransactionExecutor;
 }): Promise<{ agent: AgentRecord; ens_binding: CheckOutcome; ens_resolution: CheckOutcome }> {
-  const { config, client, execute } = input;
+  const { requestId, client, execute } = input;
+  // Project and snapshot the approved values before the first await. Never publish raw caller data.
+  const config = { ...input.config };
+  const approvedAgent = agentRecordSchema.parse(input.agent);
   if (client.ccipRead !== false)
     throw new Error('CCIP-Read must be disabled for backend resolution');
-  const publication = identityPublication(
-    input.requestId,
-    agentRecordSchema.parse(input.agent),
-    config,
-    input.description,
-  );
+  const publication = identityPublication(requestId, approvedAgent, config, input.description);
   if (publication.approvalDigest !== input.approvedPublicationDigest)
     throw new Error('Public metadata approval does not match');
   if ((await client.getChainId()) !== SEPOLIA_CHAIN_ID)
@@ -194,10 +196,70 @@ export async function registerIdentity(input: {
   const latest = await client.getBlock();
   if (config.nameExpiry <= latest.timestamp || config.nameExpiry > latest.timestamp + 366n * 86400n)
     throw new Error('Name expiry must be within one year');
+  const issuanceArgs = [
+    publication.label,
+    config.operator,
+    zeroAddress,
+    config.resolver,
+    (1n << 16n) | (1n << 24n),
+    config.nameExpiry,
+  ] as const;
+  const recordsFor = (agentId: bigint) => ({
+    [registryVerificationKey(SEPOLIA_CHAIN_ID, config.registry, agentId.toString())]: '1',
+    'agent-endpoint[A2A]': publication.endpoint,
+    'agent-context': JSON.stringify({
+      name: publication.name,
+      registry: `eip155:${SEPOLIA_CHAIN_ID}:${config.registry}`,
+      agent_id: agentId.toString(),
+      ...(approvedAgent.governed_account && { governed_account: approvedAgent.governed_account }),
+    }),
+  });
+  const dnsName = toHex(packetToBytes(publication.name));
+  const simulateText = (key: string, value: string, blockNumber: bigint) =>
+    client.simulateContract({
+      account: config.recordWriter,
+      address: config.resolver,
+      abi: ensResolverAbi,
+      functionName: 'setText',
+      args: [dnsName, key, value],
+      blockNumber,
+    });
+
+  // Skip fresh-mint preflight when resuming a signed mint. The name may already be registered
+  // by this request. Re-submitting identical journaled transactions reconciles that case.
+  const fresh = !(await execute.resume(`${requestId}:erc8004`, publication.approvalDigest));
+  let simulatedId: bigint | undefined;
+  if (fresh) {
+    const blockNumber = await client.getBlockNumber();
+    const [mint] = await Promise.all([
+      client.simulateContract({
+        account: config.operator,
+        address: config.registry,
+        abi: identityRegistryAbi,
+        functionName: 'register',
+        args: [publication.uri],
+        blockNumber,
+      }),
+      client.simulateContract({
+        account: config.issuer,
+        address: config.parentRegistry,
+        abi: ensRegistryAbi,
+        functionName: 'register',
+        args: issuanceArgs,
+        blockNumber,
+      }),
+    ]);
+    simulatedId = mint.result;
+    await Promise.all(
+      Object.entries(recordsFor(simulatedId)).map(([key, value]) =>
+        simulateText(key, value, blockNumber),
+      ),
+    );
+  }
   const evidence: { kind: string; ref: string }[] = [];
   const transaction = async (step: string, sender: Address, to: Address, data: Hex) => {
     const receipt = await confirmIntent(client, execute, {
-      operation_id: `${input.requestId}:${step}`,
+      operation_id: `${requestId}:${step}`,
       authorization_digest: publication.approvalDigest,
       chain_id: SEPOLIA_CHAIN_ID,
       sender,
@@ -245,31 +307,15 @@ export async function registerIdentity(input: {
     encodeFunctionData({
       abi: ensRegistryAbi,
       functionName: 'register',
-      args: [
-        publication.label,
-        config.operator,
-        zeroAddress,
-        config.resolver,
-        (1n << 16n) | (1n << 24n),
-        config.nameExpiry,
-      ],
+      args: issuanceArgs,
     }),
   );
-  const verificationKey = registryVerificationKey(
-    SEPOLIA_CHAIN_ID,
-    config.registry,
-    agentId.toString(),
-  );
-  const records: Record<string, string> = {
-    [verificationKey]: '1',
-    'agent-endpoint[A2A]': publication.endpoint,
-    'agent-context': JSON.stringify({
-      name: publication.name,
-      registry: `eip155:${SEPOLIA_CHAIN_ID}:${config.registry}`,
-      agent_id: agentId.toString(),
-      ...(input.agent.governed_account ? { governed_account: input.agent.governed_account } : {}),
-    }),
-  };
+  const records = recordsFor(agentId);
+  if (fresh && simulatedId !== agentId) {
+    // Concurrent mints can change the registration key, which can have a distinct setter grant.
+    const key = registryVerificationKey(SEPOLIA_CHAIN_ID, config.registry, agentId.toString());
+    await simulateText(key, '1', await client.getBlockNumber());
+  }
   for (const [key, value] of Object.entries(records))
     await transaction(
       `ens-text:${key}`,
@@ -278,11 +324,11 @@ export async function registerIdentity(input: {
       encodeFunctionData({
         abi: ensResolverAbi,
         functionName: 'setText',
-        args: [toHex(packetToBytes(publication.name)), key, value],
+        args: [dnsName, key, value],
       }),
     );
   const agent: AgentRecord = {
-    ...input.agent,
+    ...approvedAgent,
     ens: publication.name,
     registry: {
       chain_id: SEPOLIA_CHAIN_ID,

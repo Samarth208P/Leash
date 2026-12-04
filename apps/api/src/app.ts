@@ -1,3 +1,6 @@
+import { acceptApproval, issueApproval, requireApproval } from './services/approvals.js';
+import { loadChainPlan, type ChainPlanConfig } from './services/chain-plan.js';
+import { approvalTypedData } from '@leash/identity';
 import { createReadinessCheck } from './readiness.js';
 import { createHmac, randomUUID } from 'node:crypto';
 import Fastify, { LogController } from 'fastify';
@@ -36,6 +39,7 @@ export interface AppOptions {
   signingKey: string;
   setupSecret: string;
   publicUrl: string;
+  chainConfig?: Omit<ChainPlanConfig, 'PUBLIC_API_URL'>;
   adapters?: Adapters;
   organizationRateLimit?: number;
   logger?: boolean;
@@ -409,6 +413,68 @@ export function buildApp(options: AppOptions) {
       ),
     };
   });
+  type ApprovalParams = { setupToken: string; purpose: string };
+  const getPlan = async (params: ApprovalParams) => {
+    const purpose = z.enum(['publication', 'account_policy']).parse(params.purpose);
+    const row = await participant(params.setupToken);
+    return loadChainPlan(
+      sql,
+      row,
+      { ...options.chainConfig, PUBLIC_API_URL: publicUrl.origin },
+      purpose,
+    );
+  };
+  app.post<{ Params: ApprovalParams }>(
+    '/participant/:setupToken/approvals/:purpose/preview',
+    async (request) => {
+      z.object({})
+        .strict()
+        .parse(request.body ?? {});
+      const { purpose, preview, scope } = await getPlan(request.params);
+      const challenge = await issueApproval(sql, scope);
+      const data = approvalTypedData(challenge);
+      let accepted = false;
+      try {
+        await requireApproval(sql, scope);
+        accepted = true;
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.code !== 'approval_unavailable') throw error;
+      }
+      return {
+        purpose,
+        preview,
+        accepted,
+        typed_data: {
+          ...data,
+          types: {
+            ...data.types,
+            EIP712Domain: [
+              { name: 'name', type: 'string' },
+              { name: 'version', type: 'string' },
+              { name: 'chainId', type: 'uint256' },
+            ],
+          },
+          message: {
+            ...data.message,
+            issuedAt: data.message.issuedAt.toString(),
+            expiresAt: data.message.expiresAt.toString(),
+          },
+        },
+      };
+    },
+  );
+  app.post<{ Params: ApprovalParams }>(
+    '/participant/:setupToken/approvals/:purpose/accept',
+    async (request) => {
+      const { signature } = z
+        .object({ signature: z.string().regex(/^0x[0-9a-fA-F]{130}$/) })
+        .strict()
+        .parse(request.body);
+      const plan = await getPlan(request.params);
+      await acceptApproval(sql, plan.scope, signature);
+      return { accepted: true };
+    },
+  );
   app.post<{ Params: { setupToken: string } }>(
     '/participant/:setupToken/consent',
     async (request) => {
@@ -542,17 +608,23 @@ export function buildApp(options: AppOptions) {
         if (kind === 'agent' && outcome.result === 'verified') {
           if (!adapters.verifyAgentEndpoint)
             outcome = unavailable('agent_endpoint_verifier_not_configured');
-          else if (
-            !(await bounded((signal) =>
-              adapters.verifyAgentEndpoint!({
-                ...context(row, `agent:${challenge.id}`, signal),
-                endpoint: challenge.endpoint!,
-                challengeId: challenge.id,
-                signature: body.signature,
-              }),
-            ))
-          )
-            outcome = { ...outcome, result: 'failed' };
+          else {
+            try {
+              if (
+                !(await bounded((signal) =>
+                  adapters.verifyAgentEndpoint!({
+                    ...context(row, `agent:${challenge.id}`, signal),
+                    endpoint: challenge.endpoint!,
+                    challengeId: challenge.id,
+                    signature: body.signature,
+                  }),
+                ))
+              )
+                outcome = { ...outcome, result: 'failed' };
+            } catch {
+              outcome = unavailable('agent_endpoint_unavailable');
+            }
+          }
         }
         // The challenge expires quickly; a successful control observation has its own short validity.
         if (outcome.result === 'verified')

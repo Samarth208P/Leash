@@ -2,10 +2,8 @@ import official from '@bloxchain/contracts/official-deployed-addresses.json' wit
 import {
   BasicFactory,
   GuardController,
-  RuntimeRBAC,
   TxAction,
   TxStatus,
-  ROLES,
   GuardConfigActionType,
   RoleConfigActionType,
   GUARD_CONTROLLER_FUNCTION_SELECTORS as guardSelectors,
@@ -34,6 +32,8 @@ import { basicAccountAbi } from '@bloxchain/sdk/abi/BasicAccount';
 import {
   encodeFunctionData,
   getAddress,
+  getContract,
+  parseAbi,
   isAddressEqual,
   keccak256,
   toFunctionSelector,
@@ -64,8 +64,13 @@ export interface AccountPolicy {
   recovery: Address;
   receipt: Address;
 }
-export function accountPolicyDigest(requestId: string, policy: AccountPolicy): Hex {
-  if (!/^[0-9a-f-]{36}$/i.test(requestId)) throw new Error('Request UUID required');
+export function receiptRequestHash(requestId: string): Hex {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(requestId))
+    throw new Error('Canonical request UUID required');
+  return keccak256(toHex(requestId));
+}
+
+function validatePolicy(policy: AccountPolicy) {
   for (const address of Object.values(policy))
     if (getAddress(address) === zeroAddress) throw new Error('Zero address forbidden');
   if (
@@ -76,6 +81,11 @@ export function accountPolicyDigest(requestId: string, policy: AccountPolicy): H
     ).size !== 4
   )
     throw new Error('Operator, executor, broadcaster and recovery must be separate');
+}
+
+export function accountPolicyDigest(requestId: string, policy: AccountPolicy): Hex {
+  receiptRequestHash(requestId);
+  validatePolicy(policy);
   return keccak256(
     toHex(
       JSON.stringify({
@@ -99,6 +109,62 @@ export function officialSepolia() {
   assertNetworkIsOfficial(network);
   return { network, ...getOfficialBasicMint(network), gas: basicFactorySendGasLimit(network) };
 }
+const factoryViews = parseAbi([
+  'function implementation() view returns (address)',
+  'function predictClone(address,address,uint256,bytes32) view returns (address)',
+  'function isClone(address) view returns (bool)',
+]);
+
+export async function predictGovernedAccount(
+  client: PublicClient,
+  requestId: string,
+  operator: Address,
+  blockNumber?: bigint,
+) {
+  if ((await client.getChainId()) !== SEPOLIA_CHAIN_ID)
+    throw new Error('Only Sepolia is supported');
+  const manifest = officialSepolia();
+  const factory = getContract({ address: manifest.factory, abi: factoryViews, client });
+  const [implementation, predicted] = await Promise.all([
+    factory.read.implementation({ blockNumber }),
+    factory.read.predictClone([operator, operator, 0n, receiptRequestHash(requestId)], {
+      blockNumber,
+    }),
+  ]);
+  if (!isAddressEqual(implementation, manifest.implementation))
+    throw new Error('Factory implementation does not match pinned manifest');
+  return predicted;
+}
+
+async function matchesGovernedAccount(
+  client: PublicClient,
+  requestId: string,
+  account: Address,
+  expected: AccountPolicy,
+  blockNumber: bigint,
+) {
+  const manifest = officialSepolia();
+  const [predicted, lineage, runtime] = await Promise.all([
+    predictGovernedAccount(client, requestId, expected.operator, blockNumber),
+    client.readContract({
+      address: manifest.factory,
+      abi: factoryViews,
+      functionName: 'isClone',
+      args: [account],
+      blockNumber,
+    }),
+    client.getCode({ address: account, blockNumber }),
+  ]);
+  // BasicFactory uses OpenZeppelin Clones.cloneDeterministic (ERC-1167).
+  const canonicalRuntime =
+    '0x363d3d373d3d3d363d73' +
+    manifest.implementation.slice(2).toLowerCase() +
+    '5af43d82803e903d91602b57fd5bf3';
+  return (
+    lineage && isAddressEqual(predicted, account) && runtime?.toLowerCase() === canonicalRuntime
+  );
+}
+
 export async function provisionGovernedAccount(input: {
   requestId: string;
   policy: AccountPolicy;
@@ -116,15 +182,12 @@ export async function provisionGovernedAccount(input: {
     sepolia,
     manifest.gas,
   );
-  if (!isAddressEqual(await factory.implementation(), manifest.implementation))
-    throw new Error('Factory implementation does not match pinned manifest');
-  const salt = keccak256(toHex(input.requestId));
-  const predicted = await factory.predictClone({
-    deployer: input.policy.operator,
-    initialOwner: input.policy.operator,
-    index: 0n,
-    salt,
-  });
+  const salt = receiptRequestHash(input.requestId);
+  const predicted = await predictGovernedAccount(
+    input.client,
+    input.requestId,
+    input.policy.operator,
+  );
   const receipt = await confirmIntent(input.client, input.execute, {
     operation_id: `${input.requestId}:account`,
     authorization_digest: approval,
@@ -191,6 +254,9 @@ export async function configureReceiptPolicy(input: {
     throw new Error('Policy approval and gas cap required');
   if ((await client.getChainId()) !== SEPOLIA_CHAIN_ID)
     throw new Error('Only Sepolia is supported');
+  const block = await client.getBlock({ blockTag: 'latest' });
+  if (!(await matchesGovernedAccount(client, input.requestId, account, policy, block.number)))
+    throw new Error('Account does not match the approved request clone');
   const { network } = officialSepolia();
   const guard = new GuardController(client, undefined, account, sepolia, policy.operator);
   const guardDefinition = getOfficialAddress(network, 'GuardControllerDefinitions');
@@ -295,13 +361,13 @@ export async function configureReceiptPolicy(input: {
       throw new Error('Missing successful Bloxchain inner execution');
     evidence.push({ kind: 'transaction', ref: receipt.transactionHash });
   }
-  const outcome = await readAccountPolicy(client, account, policy);
+  const outcome = await readAccountPolicy(client, account, policy, input.requestId);
   return { ...outcome, evidence: [...evidence, ...(outcome.evidence ?? [])] };
 }
 interface Permission {
   functionSelector: Hex;
   grantedActionsBitmap: number;
-  handlerForSelectors: Hex[];
+  handlerForSelectors: readonly Hex[];
 }
 export function matchesReceiptPermissions(permissions: readonly Permission[], bit: number) {
   return (
@@ -317,27 +383,38 @@ export function matchesReceiptPermissions(permissions: readonly Permission[], bi
     )
   );
 }
+const accountViews = parseAbi([
+  'function owner() view returns (address)',
+  'function getRecovery() view returns (address)',
+  'function getBroadcasters() view returns (address[])',
+  'function getSupportedRoles() view returns (bytes32[])',
+  'function getAuthorizedWallets(bytes32) view returns (address[])',
+  'function getActiveRolePermissions(bytes32) view returns ((bytes4 functionSelector, uint16 grantedActionsBitmap, bytes4[] handlerForSelectors)[])',
+  'function getFunctionWhitelistTargets(bytes4) view returns (address[])',
+  'function getTimeLockPeriodSec() view returns (uint256)',
+  'function getHooks(bytes4) view returns (address[])',
+]);
+
 export async function readAccountPolicy(
   client: PublicClient,
   account: Address,
   expected: AccountPolicy,
+  requestId: string,
 ): Promise<CheckOutcome> {
   const observed_at = new Date().toISOString();
   try {
-    accountPolicyDigest('00000000-0000-0000-0000-000000000001', expected);
-    if ((await client.getChainId()) !== SEPOLIA_CHAIN_ID) throw new Error('Wrong chain');
-    const block = await client.getBlockNumber();
-    const manifest = officialSepolia();
-    const factory = new BasicFactory(client, undefined, manifest.factory, sepolia);
-    const guard = new GuardController(client, undefined, account, sepolia, expected.operator);
-    const roles = new RuntimeRBAC(client, undefined, account, sepolia, expected.operator);
+    validatePolicy(expected);
+    const block = await client.getBlock({ blockTag: 'latest' });
+    const at = { blockNumber: block.number, account: expected.operator };
+    const { read } = getContract({ address: account, abi: accountViews, client });
     const [
       lineage,
       owner,
       recovery,
       broadcasters,
-      executorRoles,
-      broadcasterRoles,
+      supportedRoles,
+      executors,
+      relays,
       signPermissions,
       broadcastPermissions,
       targets,
@@ -345,36 +422,43 @@ export async function readAccountPolicy(
       receiptHooks,
       handlerHooks,
     ] = await Promise.all([
-      factory.isClone(account),
-      guard.owner(),
-      guard.getRecovery(),
-      guard.getBroadcasters(),
-      roles.getWalletRoles(expected.executor),
-      roles.getWalletRoles(expected.broadcaster),
-      roles.getActiveRolePermissions(EXECUTOR_ROLE),
-      roles.getActiveRolePermissions(RECEIPT_BROADCASTER_ROLE),
-      guard.getFunctionWhitelistTargets(RECEIPT_SELECTOR),
-      guard.getTimeLockPeriodSec(),
-      guard.getHooks(RECEIPT_SELECTOR),
-      guard.getHooks(guardSelectors.REQUEST_AND_APPROVE_EXECUTION_SELECTOR),
+      matchesGovernedAccount(client, requestId, account, expected, block.number),
+      read.owner(at),
+      read.getRecovery(at),
+      read.getBroadcasters(at),
+      read.getSupportedRoles(at),
+      read.getAuthorizedWallets([EXECUTOR_ROLE], at),
+      read.getAuthorizedWallets([RECEIPT_BROADCASTER_ROLE], at),
+      read.getActiveRolePermissions([EXECUTOR_ROLE], at),
+      read.getActiveRolePermissions([RECEIPT_BROADCASTER_ROLE], at),
+      read.getFunctionWhitelistTargets([RECEIPT_SELECTOR], at),
+      read.getTimeLockPeriodSec(at),
+      read.getHooks([RECEIPT_SELECTOR], at),
+      read.getHooks([guardSelectors.REQUEST_AND_APPROVE_EXECUTION_SELECTOR], at),
     ]);
-    if ((await client.getBlockNumber()) !== block)
-      throw new Error('Policy observation crossed blocks; retry');
+    if ((await client.getBlock({ blockNumber: block.number })).hash !== block.hash)
+      throw new Error('Observation block was reorganized');
+    const expectedRoles = [
+      keccak256(toHex('OWNER_ROLE')),
+      keccak256(toHex('RECOVERY_ROLE')),
+      keccak256(toHex('BROADCASTER_ROLE')),
+      EXECUTOR_ROLE,
+      RECEIPT_BROADCASTER_ROLE,
+    ];
+    const sole = (values: readonly Address[], value: Address) =>
+      values.length === 1 && isAddressEqual(values[0]!, value);
     const valid =
       lineage &&
       isAddressEqual(owner, expected.operator) &&
       isAddressEqual(recovery, expected.recovery) &&
-      broadcasters.length === 1 &&
-      isAddressEqual(broadcasters[0]!, expected.broadcaster) &&
-      executorRoles.length === 1 &&
-      executorRoles[0] === EXECUTOR_ROLE &&
-      broadcasterRoles.length === 2 &&
-      broadcasterRoles.includes(ROLES.BROADCASTER_ROLE as Hex) &&
-      broadcasterRoles.includes(RECEIPT_BROADCASTER_ROLE) &&
-      matchesReceiptPermissions(signPermissions as Permission[], 1 << 3) &&
-      matchesReceiptPermissions(broadcastPermissions as Permission[], 1 << 6) &&
-      targets.length === 1 &&
-      isAddressEqual(targets[0]!, expected.receipt) &&
+      sole(broadcasters, expected.broadcaster) &&
+      supportedRoles.length === expectedRoles.length &&
+      expectedRoles.every((role) => supportedRoles.some((actual) => actual === role)) &&
+      sole(executors, expected.executor) &&
+      sole(relays, expected.broadcaster) &&
+      matchesReceiptPermissions(signPermissions, 1 << 3) &&
+      matchesReceiptPermissions(broadcastPermissions, 1 << 6) &&
+      sole(targets, expected.receipt) &&
       timeLock === 86400n &&
       !receiptHooks.length &&
       !handlerHooks.length;
@@ -383,16 +467,17 @@ export async function readAccountPolicy(
       method: 'bloxchain_policy_readback',
       observed_at,
       expires_at: new Date(Date.now() + 300_000).toISOString(),
-      evidence: [{ kind: 'block', ref: `eip155:${SEPOLIA_CHAIN_ID}:${block}` }],
+      evidence: [{ kind: 'block', ref: `eip155:${SEPOLIA_CHAIN_ID}:${block.number}` }],
       detail: {
         account,
         owner,
         recovery,
         broadcasters,
-        executor_roles: executorRoles,
-        broadcaster_roles: broadcasterRoles,
+        executors,
+        supported_roles: supportedRoles,
         permitted_targets: targets,
         receipt_selector: RECEIPT_SELECTOR,
+        block_hash: block.hash,
       },
     };
   } catch {

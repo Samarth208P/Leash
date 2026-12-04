@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { DiscoveryForm } from './discovery-form';
 import { inspectResult } from './verify';
 export default function Portal() {
   const [raw, setRaw] = useState(''),
@@ -21,6 +22,7 @@ export default function Portal() {
         <h1>Inspect the evidence.</h1>
         <p>Check a signed result against the organization and request you expected.</p>
       </section>
+      <DiscoveryForm />
       <form
         onChange={() => show(null)}
         onSubmit={async (e) => {
@@ -105,3 +107,4 @@ export default function Portal() {
     </main>
   );
 }
+
