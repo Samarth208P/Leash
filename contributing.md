@@ -36,6 +36,8 @@ Repository settings to configure/verify: default branch `main`, one other-person
 
 ## 3. Coordinate ownership and shared changes
 
+**Technology budget: zero real-money spend.** Both contributors and assistants must choose free/open-source tools on existing hardware or verified free tiers. Do not purchase infrastructure, API credits, domains, mainnet transactions or test tokens. No automatic paid fallback, billable overages or trials that convert to paid plans. Before adopting a hosted service or model provider, verify its current limits, deployment compatibility and no-charge behavior; record that evidence and a free fallback in the PR. At quota exhaustion, stop that operation or switch to an agreed free option. Existing developer assistants do not imply a paid model API is available to the application. Use faucet-funded testnets; the ENS mainnet bonus does not override this budget. The preserved partner checklist describes external requirements, not permission to spend.
+
 Use a small task list (issue, draft PR or work-plan entry): owner, goal, acceptance check, affected paths, dependency and status (`planned`, `in_progress`, `blocked`, `ready_for_review`, `merged`). One person owns a task at a time, but both may review and change any part of the project.
 
 Before modifying shared types, API fields, signing formats, database schema, deployment configuration or another person's active files, post the proposed change in the task/PR and coordinate its implementation order. Routine isolated fixes do not need a separate design ceremony. Never overwrite a conflicting change with blanket “ours” or “theirs”; inspect both intentions, resolve, and verify the integrated behavior.

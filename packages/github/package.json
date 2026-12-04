@@ -1,0 +1,17 @@
+{
+  "name": "@leash/github",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "octokit": "5.0.7",
+    "@leash/shared": "workspace:*"
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "name": "@leash/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "fastify": "5.12.8",
+    "@fastify/cors": "11.4.3",
+    "@fastify/rate-limit": "11.3.0",
+    "drizzle-orm": "0.45.4",
+    "postgres": "4.2.0",
+    "zod": "3.25.76",
+    "@leash/shared": "workspace:*",
+    "@leash/github": "workspace:*",
+    "@leash/operator": "workspace:*",
+    "@leash/agent": "workspace:*",
+    "@leash/identity": "workspace:*"
+  },
+  "devDependencies": {
+    "drizzle-kit": "0.31.11"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "@leash/identity",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "viem": "2.58.8",
+    "@bloxchain/sdk": "2.0.2",
+    "@bloxchain/contracts": "2.0.0",
+    "@leash/shared": "workspace:*"
+  }
+}

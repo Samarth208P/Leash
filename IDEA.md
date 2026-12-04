@@ -4,7 +4,7 @@
 
 Built and owned together by **djay and sam** for ETHGlobal Agentic Markets. We target **ENS and ParticleCS**. This document defines the common product; [djay.md](djay.md) and [sam.md](sam.md) divide implementation responsibilities, not ownership. Follow [contributing.md](contributing.md) for collaboration. Individual partner requirements remain in [PARTNER_REQUIREMENTS.md](PARTNER_REQUIREMENTS.md).
 
-**Current state:** specification stage. This repository has plans, not a working application. Proposed behavior below needs code and evidence before it can be described as implemented.
+**Current state:** starter stage. Workspace configuration, dependencies, minimal web shells and an API health endpoint exist. Product behavior below is still a specification requiring implementation and evidence.
 
 ## Problem and customer
 
@@ -55,7 +55,7 @@ Provisioning retries reuse the same agent, account and name. Persist completed s
 
 ## Architecture and responsibilities
 
-Proposed stack: TypeScript, Node, Postgres, Next.js, viem and Docker. Sepolia is the preferred common network, subject to the ENSv2/Bloxchain deployment and gas spike. Record actual package versions and official addresses during implementation.
+Starter stack: TypeScript, Node 22, pnpm workspaces, Next.js/React/Tailwind, Fastify, Postgres/Drizzle, viem, wagmi/RainbowKit, Octokit, Zod and Bloxchain packages. Vitest/Playwright and ESLint/Prettier provide tooling; Docker/Foundry are separate local prerequisites. See [local setup](docs/local-setup.md). Sepolia remains the preferred common network, subject to the partner integration spike.
 
 | Contributor | Responsibility |
 | --- | --- |
@@ -63,7 +63,7 @@ Proposed stack: TypeScript, Node, Postgres, Next.js, viem and Docker. Sepolia is
 | sam / Codex / `sam` | `apps/api`, `packages/identity`, `contracts/`; storage, orchestration, signatures, ENSv2, governed account, receipt contract and evidence. |
 | Both | `packages/shared`, product decisions, integration, submission and review. |
 
-These folders are planned, not yet created. Either person may improve any area, with coordination before overlapping edits and review of shared interfaces.
+These folders exist as starter boundaries; product modules remain unimplemented. Either person may improve any area, with coordination before overlapping edits and review of shared interfaces.
 
 ## Build order
 
@@ -82,7 +82,7 @@ Existing-agent support, a second requester and richer metrics follow the complet
 - Limit managed runtime resources, tools and provisioning rate; scope credentials to approved resources.
 - Distinguish verified evidence, self-reported claims and unknown values. Represent expiry and revocation separately from reachability.
 - Receiving platforms retain control of permissions they granted. Refresh before sensitive decisions; a signed historic result does not revoke access by itself.
-- Budget free pilot compute and chain operations. Measure setup time, completion rate and cost before promising broad free usage.
+- **Zero real-money spend:** use free/open-source tooling on existing hardware, local services, or verified free service tiers. No paid model APIs, hosting, databases, domains, RPC plans, mainnet gas or purchased test tokens. Use faucet-funded testnets and a free hosted URL. Verify free-tier limits and disable paid overages; if a quota is exhausted, pause or use a free alternative rather than upgrade. Record model and hosting choices only after confirming they meet this constraint and the functional live-demo requirement.
 
 ## Open decisions
 

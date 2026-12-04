@@ -34,4 +34,8 @@ Set the real PR link before merge when available. The PR's final merger comment 
 
 Current notes:
 
+- [2026-12-04 — sam — workspace starter](2026-12-04-sam-starter.md)
+
+- [2026-12-04 — sam — zero-spend constraint](2026-12-04-sam-zero-spend.md)
+
 - [2026-12-04 — sam — shared workflow](2026-12-04-sam-shared-workflow.md)
