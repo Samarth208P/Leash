@@ -1,9 +1,7 @@
-# @leash/sample-portal
+# onleash receiving portal
 
-Owner: djay. Minimal Next.js/React/Tailwind shell only; no onboarding, wallet connection or live integration.
+Owner: djay. The receiving portal verifies exported research-agent envelopes against trusted Ed25519 keys, the receiving organization's expected organization/request IDs, freshness and the research qualification checks. A successful verification concerns the signed observation. It does not register an agent, look up a later run, grant repository access or persist admission.
 
-For the planned name-to-receipt verification flow, read the [identity and governed-account plan](../../docs/identity-and-accounts/README.md).
+From the root run `pnpm install --frozen-lockfile`, `pnpm build:packages` and `pnpm --filter @leash/sample-portal dev`. Open http://127.0.0.1:3001. Set `LEASH_API_URL` to the trusted API origin. In production use HTTPS. The verifier fetches `/.well-known/leash-keys` from that origin and refuses redirects. Users may upload a JSON file or paste its contents. Never paste private keys.
 
-From root: `pnpm install --frozen-lockfile`, then `pnpm --filter @leash/sample-portal dev`. Open http://127.0.0.1:3001. Build with `pnpm --filter @leash/sample-portal build`; typecheck with `pnpm --filter @leash/sample-portal typecheck`.
-
-Optional: copy `.env.example` to `.env.local` in this app. `NEXT_PUBLIC_API_URL` is reserved, not consumed yet. No secrets/provider accounts required. Interfaces remain in the shared plans. No product tests exist yet.
+Run `pnpm --filter @leash/sample-portal typecheck` and `pnpm --filter @leash/sample-portal build`. The app uses the existing verification implementation in `@leash/identity`. ENS discovery and governed-account execution remain separate integration boundaries.

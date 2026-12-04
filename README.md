@@ -8,6 +8,10 @@ Managed onboarding, discoverable identity and governed accounts for AI agents. B
 
 The backend landed in [PR #4](https://github.com/Samarth208P/Leash/pull/4), followed by worker isolation in [PR #6](https://github.com/Samarth208P/Leash/pull/6). [PR #7](https://github.com/Samarth208P/Leash/pull/7) configures the live `onleash.eth` Sepolia parent/discovery reads, hosted Supabase private-schema database and a verified read-only GitHub App setup diagnostic. The first participant setup UI landed in [PR #5](https://github.com/Samarth208P/Leash/pull/5), with a labeled development mock. The hosted starter deployments predate that merge; request-bound GitHub/operator/runtime adapters, approved identity/account provisioning and a complete public demo are still required. Parent registration and local tests do not establish sponsor qualification. See [local setup](docs/local-setup.md).
 
+## onleash frontend
+
+Run the [Scout web app](apps/web/README.md) on port 3000 for the landing page, organizer dashboard, request editor, participant setup and evidence reports. The [receiving portal](apps/sample-portal/README.md) on port 3001 verifies signed results. Both use the real API. These local changes do not update the hosted deployments.
+
 ## Start here
 
 1. [Contribution and AI collaboration rules](contributing.md)
