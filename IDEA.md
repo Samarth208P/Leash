@@ -4,7 +4,7 @@
 
 Built and owned together by **djay and sam** for ETHGlobal Agentic Markets. We target **ENS and ParticleCS**. This document defines the common product; [djay.md](djay.md) and [sam.md](sam.md) divide implementation responsibilities, not ownership. Follow [contributing.md](contributing.md) for collaboration. Individual partner requirements remain in [PARTNER_REQUIREMENTS.md](PARTNER_REQUIREMENTS.md).
 
-**Current state:** backend PR #4 and worker PR #6 have merged. PR #7 integrates real onleash.eth parent evidence/discovery reads, hosted Supabase private-schema setup and a verified read-only GitHub App setup diagnostic. Web apps on sam/main remain starter shells; request-bound runtime/operator/GitHub adapters, agent/account chain evidence and the planned Vercel deployment are still missing. Product behavior below remains the target, not a claim of end-to-end completion.
+**Current state:** backend PR #4 and worker PR #6 have merged. PR #7 integrates real onleash.eth parent evidence/discovery reads, hosted Supabase private-schema setup and a verified read-only GitHub App setup diagnostic. Web apps on sam/main remain starter shells; request-bound runtime/operator/GitHub adapters, agent/account chain evidence and hosted backend integration are still missing. The current starter frontends are deployed on Vercel; see [deployment details](docs/vercel-deployment.md). Product behavior below remains the target, not a claim of end-to-end completion.
 
 ## Problem and customer
 
@@ -86,7 +86,7 @@ Existing-agent support, a second requester and richer metrics follow the complet
 
 ## Open decisions
 
-The controlled ENS parent is `onleash.eth` on Sepolia, with real resolver/subregistry evidence. Hosted Supabase Postgres is configured; the user intends Vercel for web deployment, with its HTTP/worker/secret-loading layout and free-quota behavior still to implement/verify. ERC-8004 registry selection and the qualification rubric remain open. Gemini Flash-Lite's Free tier is proposed for the runtime; account quotas and the real adapter still need validation. Ed25519 envelopes and Bloxchain receipt restrictions are implemented; see [chain integration](docs/chain-integration.md) for actual deployments, pinned upstream contracts and remaining network gates. Example agent/account addresses are not deployment claims.
+The controlled ENS parent is `onleash.eth` on Sepolia, with real resolver/subregistry evidence. Hosted Supabase Postgres is configured; the starter web frontends are deployed on Vercel Hobby, with the backend HTTP/worker/secret-loading layout still to implement/verify. ERC-8004 registry selection and the qualification rubric remain open. Gemini Flash-Lite's Free tier is proposed for the runtime; account quotas and the real adapter still need validation. Ed25519 envelopes and Bloxchain receipt restrictions are implemented; see [chain integration](docs/chain-integration.md) for actual deployments, pinned upstream contracts and remaining network gates. Example agent/account addresses are not deployment claims.
 
 Validate the onboarding checklist with actual organizers as time permits. Longer-term demand depends on reducing setup time and manual intervention, not only on minting an identity.
 
