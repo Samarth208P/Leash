@@ -1,0 +1,115 @@
+# Leash — Part 2: Core API and on-chain identity
+
+**Built by:** sampy · **Owners:** djay and sampy, together. The split only decides who builds which part. Either of us can review and change anything in the project.
+
+**Partner doc:** [idea1.md](idea1.md) (djay) · **Full idea:** [IDEA.md](IDEA.md)
+
+## What this part covers
+
+Part 2 is backend and on-chain work with no UI: the API server, its database and orchestration, signing, and the identity library. Each row below is a self-contained module with a clear spec and tests. Part 1 (djay) is the web pages, GitHub App and Docker agent runtime.
+
+## What Part 2 owns
+
+| # | Area | What to build | Done when |
+| --- | --- | --- | --- |
+| 1 | **Request API** (`apps/api`) | The `/v1/agent-requests` endpoints and the `/participant/{setupToken}` endpoints in the contract below. One API key per organization, so each organization sees only its own requests. Short-lived setup tokens. Rate limits per organization. | An organizer can create a request (reference, action `provision` or `connect_existing`, checks, resource scope, deadline) and gets back a request ID and setup link. Another organization's key gets a 404 for it. |
+| 2 | **State machine and storage** (`apps/api`) | Postgres schema for organizations, requests, agents, steps and check outcomes. States: `participant_action_required`, `provisioning`, `completed`, `action_required` (after a failure). Save every completed step so a retry resumes where it stopped. | Killing the server mid-flow and restarting it continues from the last completed step, with no second agent, wallet or ENS name. |
+| 3 | **Check orchestrator and refresh** (`apps/api`) | Reads the requested checks, calls the right Part 1 or Part 2 function for each, and stores each `CheckOutcome`. `refresh` re-runs only the checks the organization asks for. | Every requested check runs, and the others are `not_requested`. A failed check leaves the rest visible with the failed step shown. |
+| 4 | **Signed result and webhooks** (`apps/api`) | Build the result JSON in the shape shown in IDEA.md, sign it with a Leash key, and publish the public key at `/.well-known/leash-keys`. Send webhooks with `request_id` and a unique `delivery_id`, retrying with backoff. | A receiver can verify the signature. A repeated delivery has the same `delivery_id` and can be safely ignored. |
+| 5 | **Key and wallet challenges** (`packages/identity`) | Agent control: a nonce the agent must sign with its declared key, checked at its endpoint. Wallet control: an EIP‑191 / EIP‑712 signed challenge, with the option to create a dedicated agent wallet. Keep the agent's signing key, the operator's wallet and the payment address as separate roles. Never hold a participant's personal wallet key. | `agent_control` and `agent_wallet_control` are `verified` for the right key and `failed` for a wrong one, with method `signed_challenge`. |
+| 6 | **ERC‑8004 and ENS** (`packages/identity`, `contracts/`) | Register the agent in an ERC‑8004 identity registry on Sepolia (deploy our own if there is no usable one). Publish only the metadata the operator approved. Issue a `<name>.leash.eth` subname (or one under a Sepolia test parent) and set the records for ENSIP‑25. Read the chain afterward to confirm both. | `registerIdentity` fills `AgentRecord.registry` and `ens`. `ens_binding` is `verified` only after the on-chain read confirms it, and the evidence includes the tx hashes. |
+
+## Shared contract
+
+This section is identical in both docs. Change it only by agreement and update both files in the same commit.
+
+**Layout:** `apps/web`, `apps/sample-portal`, `packages/github`, `packages/operator`, `packages/agent` (Part 1). `apps/api`, `packages/identity`, `contracts/` (Part 2). `packages/shared` belongs to both of us. **Proposed stack:** TypeScript, Node, Postgres, Next.js for the web apps, viem for chain work, Docker for agent containers. **Testnet:** Sepolia.
+
+### Shared types (`packages/shared`)
+
+```ts
+type CheckName =
+  | "operator_consent" | "team_membership" | "proof_of_personhood" | "github_access"
+  | "agent_control" | "agent_wallet_control" | "ens_binding" | "runtime" | "sample_task";
+
+type CheckResult = "verified" | "failed" | "unavailable" | "not_requested" | "pending"
+                 | "reachable" | "unreachable" | "passed";   // runtime and sample_task use these
+
+interface CheckOutcome {
+  result: CheckResult;
+  method?: string;              // e.g. "signed_challenge", "organizer_roster"
+  observed_at: string;          // ISO 8601
+  expires_at?: string;
+  evidence?: { kind: string; ref: string }[];   // tx hash, signature, log URL, test version
+  detail?: Record<string, unknown>;
+}
+
+interface AgentRecord {
+  id: string;
+  mode: "provisioned" | "connected";
+  endpoint?: string;
+  signing_key?: string;          // agent's HTTP signing public key
+  ens?: string;
+  registry?: { chain_id: number; standard: "ERC-8004"; address: string; agent_id: string };
+  wallets: { role: "agent_wallet" | "operator_wallet" | "payment_address"; chain_id: number; address: string }[];
+}
+```
+
+### Functions Part 1 provides (called by Part 2's orchestrator)
+
+Every call is idempotent on `requestId`: a retry returns the same agent and never starts a second one.
+
+| Function | Returns |
+| --- | --- |
+| `provisionAgent({ requestId, template, repo })` | `AgentRecord` |
+| `checkRuntime({ agent })` | `CheckOutcome` for `runtime` |
+| `runSampleTask({ requestId, agent, testId })` | `CheckOutcome` for `sample_task` |
+| `getRepoToken(requestId)` | short-lived GitHub token for the approved repo only |
+| `checkGithubAccess({ requestId })` | `CheckOutcome` for `github_access` |
+| `verifyConsent({ requestId, statement, signature })` | `CheckOutcome` for `operator_consent` |
+| `checkRoster({ requestId, operator })` | `CheckOutcome` for `team_membership` |
+
+### Functions Part 2 provides (inside `packages/identity`)
+
+| Function | Returns |
+| --- | --- |
+| `startAgentControlChallenge({ requestId, endpoint, publicKey })` / `verifyAgentControl({ requestId, signature })` | challenge text / `CheckOutcome` for `agent_control` |
+| `startWalletChallenge({ requestId, address, role })` / `verifyWallet({ requestId, signature })` | challenge text / `CheckOutcome` for `agent_wallet_control` |
+| `registerIdentity({ requestId, agent, publicMetadata })` | updated `AgentRecord` + `CheckOutcome` for `ens_binding` |
+
+### HTTP API Part 2 provides (`apps/api`)
+
+| Endpoint | Used by |
+| --- | --- |
+| `POST /v1/agent-requests`, `GET /v1/agent-requests/{requestId}`, `POST /v1/agent-requests/{requestId}/refresh` | Organizers and the dashboard |
+| `GET /v1/agent-requests` | The dashboard's request list |
+| `GET /participant/{setupToken}` | Participant flow: request details and what's left |
+| `POST /participant/{setupToken}/consent` | Participant flow: signed consent statement |
+| `POST /participant/{setupToken}/github-installed` | Participant flow: GitHub App install callback |
+| `POST /participant/{setupToken}/wallet-challenge`, `POST /participant/{setupToken}/wallet-verify` | Participant flow: wallet connect |
+| `GET /.well-known/leash-keys` | Sample portal: public key for result and webhook signatures |
+
+Webhooks are `POST`ed to the organizer's URL with the signed result, `request_id` and a unique `delivery_id`.
+
+## Milestones
+
+| # | Part 2 (sampy) | Together |
+| --- | --- | --- |
+| **M0** | Repo skeleton for your folders. A funded Sepolia deployer wallet. Pick or deploy the ERC‑8004 registry and pick the ENS parent name. | Agree on the contract above and write `packages/shared`. |
+| **M1** | API, state machine and orchestrator running against mocked Part 1 functions. Challenges, ERC‑8004 and ENS registration working from a test script on Sepolia. | — |
+| **M2** | Signed results and webhooks. Retry and reconcile logic with evidence references on every outcome. | **Integration:** the real API calls the real functions. Run the full GitHub hackathon flow on Sepolia. |
+| **M3** | `connect_existing` path: agent-control challenge instead of provisioning. | The same request with an existing agent returns the same result shape. |
+| **M4** | A second requester type (a data API) using the same request and response with different checks. Track organizer touches per agent, completion rate and time to a usable result. | Demo run. |
+
+## How to work through it
+
+- Take one numbered row at a time, with that row, the shared contract and the "Done when" column as the acceptance tests. Review each change before merging.
+- Rows 5 and 6 need a Sepolia RPC, so run those tests somewhere with internet access.
+- Never put the deployer wallet's private key or API secrets in a commit. Keep them in a `.env` file that is git-ignored.
+
+## Rules to keep (from IDEA.md)
+
+- An organization sees only its own requests and results.
+- Register only public identifiers on-chain. Keep logs, prompts, tokens and private profile data off-chain.
+- Every check carries its own time. Reachability, revocation and expiry are separate fields.
+- Before using a provisioned wallet for funds, write down who owns it, how it's recovered and who can approve a transfer.
