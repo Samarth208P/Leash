@@ -2,7 +2,8 @@
 
 import { useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { useAccount, useConnect, useDisconnect, useSignMessage } from 'wagmi';
+import { useAccount, useDisconnect, useSignMessage } from 'wagmi';
+import { useConnectModal } from '@rainbow-me/rainbowkit';
 import type { CheckName, CheckOutcome } from '@leash/shared';
 import {
   participantSteps,
@@ -17,7 +18,7 @@ import {
   submitConsent,
   submitWalletSignature,
 } from './actions';
-import { ErrorBubble, notify as bubble } from '../../chrome';
+import { notify as bubble } from '../../chrome';
 import { getAgentChallenge, verifyAgent } from './actions';
 import { WalletProviders } from './wallet';
 
@@ -92,7 +93,7 @@ function Flow({ token, view, githubReady, githubReturn }: FlowProps) {
   const [sig, setSig] = useState('');
   const router = useRouter();
   const { address, isConnected } = useAccount();
-  const { connect, connectors, isPending: connecting, error: connectError } = useConnect();
+  const { openConnectModal, connectModalOpen } = useConnectModal();
   const { disconnect } = useDisconnect();
   const { signMessageAsync } = useSignMessage();
   const [outcomes, setOutcomes] = useState<Partial<Record<CheckName, CheckOutcome>>>({});
@@ -225,24 +226,12 @@ function Flow({ token, view, githubReady, githubReturn }: FlowProps) {
           </div>
         ) : (
           <div className="mt-3 flex flex-wrap gap-2">
-            {connectors.map((connector) => (
-              <Button
-                key={connector.uid}
-                disabled={connecting || !open}
-                onClick={() => connect({ connector })}
-              >
-                Connect browser wallet
-              </Button>
-            ))}
-            {connectError ? (
-              <ErrorBubble
-                text={
-                  rejectedInWallet(connectError)
-                    ? 'You declined the connection.'
-                    : 'No browser wallet was found. Install one, such as MetaMask, and reload.'
-                }
-              />
-            ) : null}
+            <Button
+              disabled={!openConnectModal || connectModalOpen || !open}
+              onClick={() => openConnectModal?.()}
+            >
+              Connect a wallet
+            </Button>
           </div>
         )}
       </Card>

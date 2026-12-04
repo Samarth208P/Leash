@@ -33,6 +33,10 @@ The App now exists: **OnLeash Agents**, slug `onleash-agents`, App ID `6059958`,
 - A webhook implementation would additionally need a generated `GITHUB_WEBHOOK_SECRET` and a real public webhook route. No webhook route exists now: leave webhooks off and do not enter a fictional webhook URL. The only callback route is the web app's `/github/callback`; installation state is bound to the request and verified server-side before an installation ID is accepted.
 - User OAuth/client secrets are unnecessary unless a real user-authorization flow is selected. Do not request them speculatively.
 
+### WalletConnect project ID (web, optional)
+
+The participant page connects wallets through RainbowKit. Browser-extension wallets work with no configuration. To also offer MetaMask, Rainbow and WalletConnect QR (phone wallets), create a free project at [Reown Cloud](https://cloud.reown.com), add the web app's origins (for example `http://127.0.0.1:3000` and the Vercel URL) to its allowed domains, and set `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` in `apps/web/.env.local` and the Vercel project before building. The ID is public by design; it is not a secret. Stay on the free plan. With an ID set, the participant page contacts Reown's servers when it loads (that is how WalletConnect works); without one, no wallet traffic leaves the browser until the participant uses their extension.
+
 ### Free model API
 
 The user selected a free API tier rather than local inference. Proposed provider: Gemini, using `gemini-3.1-flash-lite`, whose standard input/output prices are currently free on the Free tier. Keep the project on **Free**, with billing disabled; verify the account's actual enabled model and quotas before use. See [official pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.1-flash-lite) and [billing](https://ai.google.dev/gemini-api/docs/billing), checked 2026-12-04. Free quotas vary by account; no fixed request quota is promised.
