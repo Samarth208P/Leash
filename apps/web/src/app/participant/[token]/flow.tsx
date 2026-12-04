@@ -15,9 +15,10 @@ import {
   requestWalletChallenge,
   startGithubInstall,
   submitConsent,
-  submitGithubInstall,
   submitWalletSignature,
 } from './actions';
+import { ErrorBubble, notify as bubble } from '../../chrome';
+import { getAgentChallenge, verifyAgent } from './actions';
 import { WalletProviders } from './wallet';
 
 const checkLabels: Record<CheckName, string> = {
@@ -33,11 +34,6 @@ const checkLabels: Record<CheckName, string> = {
   runtime: 'Agent is reachable',
   sample_task: 'Sample task',
 };
-
-// Mirrors the mock's installation IDs; only used when the page runs against the labeled mock.
-const MOCK_INSTALLATION_GRANTED = 1;
-const MOCK_INSTALLATION_WITHOUT_REPO = 2;
-const MOCK_INSTALLATION_UNAVAILABLE = 3;
 
 type Notice = { tone: 'error' | 'info'; text: string };
 
@@ -77,7 +73,6 @@ function formatTime(iso: string): string {
 interface FlowProps {
   token: string;
   view: ParticipantView;
-  mock: boolean;
   /** True when this server can send participants to the real GitHub App. */
   githubReady: boolean;
   /** Set when GitHub has just sent the participant back. */
@@ -86,13 +81,15 @@ interface FlowProps {
 
 export function ParticipantFlow(props: FlowProps) {
   return (
-    <WalletProviders mock={props.mock}>
+    <WalletProviders>
       <Flow {...props} />
     </WalletProviders>
   );
 }
 
-function Flow({ token, view, mock, githubReady, githubReturn }: FlowProps) {
+function Flow({ token, view, githubReady, githubReturn }: FlowProps) {
+  const [proof, setProof] = useState<{ challenge_id: string; message: string } | null>(null);
+  const [sig, setSig] = useState('');
   const router = useRouter();
   const { address, isConnected } = useAccount();
   const { connect, connectors, isPending: connecting, error: connectError } = useConnect();
@@ -113,8 +110,10 @@ function Flow({ token, view, mock, githubReady, githubReturn }: FlowProps) {
   const isDone = (step: ParticipantStep) => !view.remaining.includes(step);
   const consentDone = !steps.includes('operator_consent') || isDone('operator_consent');
 
-  const notify = (step: ParticipantStep, notice: Notice | null) =>
+  const notify = (step: ParticipantStep, notice: Notice | null) => {
+    if (notice?.tone === 'error') bubble(notice.text);
     setNotices((current) => ({ ...current, [step]: notice }));
+  };
 
   async function run(step: ParticipantStep, action: () => Promise<void>) {
     setBusy(step);
@@ -154,15 +153,6 @@ function Flow({ token, view, mock, githubReady, githubReturn }: FlowProps) {
       );
     });
 
-  const simulateGithub = (installationId: number) =>
-    run('github_access', async () => {
-      settle(
-        'github_access',
-        await submitGithubInstall(token, installationId, 'mock-install-state-not-verified'),
-        `The installation doesn't include ${view.resource_scope.repo}. Install the Leash GitHub App again and select that repository.`,
-      );
-    });
-
   const installGithub = () =>
     run('github_access', async () => {
       // On success the action redirects to GitHub and does not return.
@@ -196,7 +186,7 @@ function Flow({ token, view, mock, githubReady, githubReturn }: FlowProps) {
       case 'agent_wallet_control':
         return "Connect the agent's wallet and sign a one-time challenge.";
       case 'agent_control':
-        return 'Prove control of your existing agent (not available in this page yet).';
+        return 'Sign the one-time message with the existing agent.';
     }
   };
 
@@ -241,15 +231,17 @@ function Flow({ token, view, mock, githubReady, githubReturn }: FlowProps) {
                 disabled={connecting || !open}
                 onClick={() => connect({ connector })}
               >
-                {mock ? `Connect ${connector.name}` : 'Connect browser wallet'}
+                Connect browser wallet
               </Button>
             ))}
             {connectError ? (
-              <p className="w-full text-sm text-red-700">
-                {rejectedInWallet(connectError)
-                  ? 'You declined the connection.'
-                  : 'No browser wallet was found. Install one, such as MetaMask, and reload.'}
-              </p>
+              <ErrorBubble
+                text={
+                  rejectedInWallet(connectError)
+                    ? 'You declined the connection.'
+                    : 'No browser wallet was found. Install one, such as MetaMask, and reload.'
+                }
+              />
             ) : null}
           </div>
         )}
@@ -301,41 +293,23 @@ function Flow({ token, view, mock, githubReady, githubReturn }: FlowProps) {
             read the repository&apos;s contents and nothing else.
           </p>
           {!isDone('github_access') && open ? (
-            mock ? (
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Button
+            githubReady ? (
+              <div className="actions">
+                <button
+                  type="button"
+                  className="btn black"
                   disabled={!consentDone || busy !== null}
-                  onClick={() => simulateGithub(MOCK_INSTALLATION_GRANTED)}
+                  onClick={installGithub}
                 >
-                  Simulate install with {view.resource_scope.repo} (mock)
-                </Button>
-                <Button
-                  variant="secondary"
-                  disabled={!consentDone || busy !== null}
-                  onClick={() => simulateGithub(MOCK_INSTALLATION_WITHOUT_REPO)}
-                >
-                  Simulate install without that repository (mock)
-                </Button>
-                <Button
-                  variant="secondary"
-                  disabled={!consentDone || busy !== null}
-                  onClick={() => simulateGithub(MOCK_INSTALLATION_UNAVAILABLE)}
-                >
-                  Simulate GitHub not answering (mock)
-                </Button>
-              </div>
-            ) : githubReady ? (
-              <div className="mt-3 space-y-2">
-                <Button disabled={!consentDone || busy !== null} onClick={installGithub}>
                   {busy === 'github_access' ? 'Opening GitHub…' : 'Install the Leash GitHub App'}
-                </Button>
-                <p className="text-xs text-gray-500">
+                </button>
+                <p>
                   GitHub will ask you to choose repositories and sign in. Select only{' '}
                   {view.resource_scope.repo}; you come back here afterwards.
                 </p>
               </div>
             ) : (
-              <p className="mt-3 text-sm text-amber-800">
+              <p>
                 The GitHub App isn&apos;t set up on this Leash server yet, so this step can&apos;t
                 be completed here.
               </p>
@@ -373,9 +347,47 @@ function Flow({ token, view, mock, githubReady, githubReturn }: FlowProps) {
 
       {steps.includes('agent_control') ? (
         <Card title={checkLabels.agent_control} done={isDone('agent_control')}>
-          <p className="text-sm text-amber-800">
-            Connecting an existing agent isn&apos;t available in this page yet.
-          </p>
+          {open && (
+            <>
+              <Button
+                disabled={!consentDone || busy !== null}
+                onClick={() =>
+                  void run('agent_control', async () => {
+                    const r = await getAgentChallenge(token);
+                    if (r.ok) {
+                      setProof(r.data);
+                      setSig('');
+                    } else bubble(explain(r));
+                  })
+                }
+              >
+                Get agent challenge
+              </Button>
+              {proof && (
+                <>
+                  <pre>{proof.message}</pre>
+                  <label>
+                    Agent signature
+                    <input className="wide" value={sig} onChange={(e) => setSig(e.target.value)} />
+                  </label>
+                  <Button
+                    disabled={!sig || busy !== null}
+                    onClick={() =>
+                      void run('agent_control', async () =>
+                        settle(
+                          'agent_control',
+                          await verifyAgent(token, proof.challenge_id, sig),
+                          'Agent control was not verified.',
+                        ),
+                      )
+                    }
+                  >
+                    Verify signature
+                  </Button>
+                </>
+              )}
+            </>
+          )}
         </Card>
       ) : null}
 

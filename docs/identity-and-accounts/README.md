@@ -1,8 +1,26 @@
 # One discoverable agent and one governed action on Sepolia
 
-Decision proposal for sam and djay · 4 December 2026 · no runtime configuration changes
+Local implementation and hosted integration plan for Sam and Djay · 4 December 2026
 
-Read this alongside the [implemented chain helpers and custody limits](../chain-integration.md), [partner acceptance checklist](../../PARTNER_REQUIREMENTS.md), [sam’s plan](../../sam.md) and [djay’s plan](../../djay.md). The three changes below are proposed work. No new API or signing format has been agreed.
+Read this alongside the [implemented chain helpers and custody limits](../chain-integration.md), [partner acceptance checklist](../../PARTNER_REQUIREMENTS.md), [sam’s plan](../../sam.md) and [djay’s plan](../../djay.md). [PR #10](https://github.com/Samarth208P/Leash/pull/10) implements the typed approvals, separate signer roles and a local end-to-end demonstration. The public HTTP contract is unchanged. The hosted acceptance criteria below remain open.
+
+## Local evidence and commands
+
+Use Node 22.16+ within Node 22, pnpm 11.9.0, Docker PostgreSQL, Forge 1.10.1 on PATH and OpenSSL. Git for Windows' bundled OpenSSL is also supported. Install the frozen lockfile, then run these commands from the repository root.
+
+```sh
+pnpm db:up
+pnpm demo:local
+```
+
+Use `pnpm demo:review` for interactive approval of each preview. Declining stops the execution run. The automated demonstration signs the same previews with disposable wallets.
+
+1. One organizer request and operator are used throughout. A loopback HTTPS agent serves a bounded research skill for two files from the public checkout. The receiving client trusts only its temporary certificate for this connection.
+2. Forge reads Sepolia state at block 12270394. A local preflight predicts the governed account and prepares the temporary name registry and resolver. The operator signs separate publication and policy approvals for that exact intent. PostgreSQL checks eligibility, expiry and replay.
+3. The execution simulation starts from the same block. It publishes the approved URI, resolves the ENS name, endpoint and account context, permits the receipt and rejects a different target. The receiving client obtains a fresh signed response from the resolved endpoint and compares the research digest to the accepted receipt.
+4. The API worker signs the result. A receiving verifier checks all seven requested outcomes, the organization, request, freshness and signature. The console prints the location of a Markdown report and signed JSON evidence before closing the endpoint and removing the temporary schema.
+
+The local fork retains the Sepolia chain ID to exercise the intended signer and registry formats. No transaction is broadcast. The public parent administrator, hosted Supabase and live signing are unused. The local demo does not verify request-bound GitHub access, a hosted model or a publicly accessible runtime. The public RPC must serve the pinned block. For a narrower check, `pnpm demo:approvals` exercises only the approval boundary with fixture addresses. `pnpm demo:fork` exercises the protocol contracts alone.
 
 ## Outcome and boundaries
 
@@ -29,7 +47,7 @@ At [Sepolia block 12270418](https://sepolia.etherscan.io/block/12270418), the up
 
 ### Implementation detail that changes the order
 
-The existing registration helper sets the operator as sender for every transaction, including child issuance in the parent registry. Ownership of an agent identity gives no automatic permission to issue children under onleash.eth. Inspect actual parent grants. Prefer a dedicated issuer authorized only for the required issuance, with the participant set as child owner. Verify which signer may write records on the deployed permissioned resolver. Keep the parent administrator out of the application. If the deployed hierarchy cannot grant the required narrow rights, require a separately approved issuance operation and leave automated issuance disabled. Test with different issuer and operator addresses.
+The merged baseline uses the operator as sender for every transaction, including child issuance. The local signer implementation assigns minting to the operator, child issuance to the issuer and text writes to the resolver writer. Ownership of an agent identity gives no automatic permission to issue children under onleash.eth. Inspect actual parent grants. Prefer a dedicated issuer authorized only for the required issuance, with the participant set as child owner. Verify which signer may write records on the deployed permissioned resolver. Keep the parent administrator out of the application. If the deployed hierarchy cannot grant the required narrow rights, require a separately approved issuance operation and leave automated issuance disabled. Test with different issuer and operator addresses.
 
 The [ENS guide to issuing subnames](https://docs.ens.domains/ensv2/subnames/) documents a second boundary. Text setter permissions on a shared resolver can span multiple names. Do not grant a participant a shared resolver role assuming it is isolated to their name. Before enabling participant edits, demonstrate isolated authority with two names or use a resolver dedicated to the applicable owner.
 
@@ -43,8 +61,8 @@ Record the chain ID, observed block/hash, registry and implementation, token ID,
 
 Sam owns the backend, identity package and contracts. Djay owns the participant flow, organizer dashboard, receiving portal, GitHub/operator adapters, bounded agent runtime, qualification and receipt tool. Both review shared schemas and the hosted flow.
 
-Djay contributed to the initial work split in [PR #1](https://github.com/Samarth208P/Leash/pull/1). His [merged participant PR #5](https://github.com/Samarth208P/Leash/pull/5) added the first setup page, server-side API client, wallet connection, request-specific consent signing, wallet challenge, GitHub step and remaining-action messages. Its development mock can simulate GitHub outcomes; real request-bound adapters are pending. The [handoff](https://github.com/Samarth208P/Leash/blob/main/docs/handoffs/2026-12-04-djay-participant-flow.md) records 12 participant tests and a browser walkthrough. He also approved backend PRs #6 and #7. At the research snapshot, origin/djay (25866d2) and origin/main (b24d44f) had identical tracked file contents. Private or unpushed work cannot be inferred.
+Djay contributed to the initial work split in [PR #1](https://github.com/Samarth208P/Leash/pull/1). His [merged participant PR #5](https://github.com/Samarth208P/Leash/pull/5) added the first setup page, server-side API client, wallet connection, request-specific consent signing, wallet challenge, GitHub step and remaining-action messages. Its development mock can simulate GitHub outcomes; real request-bound adapters are pending. The [handoff](https://github.com/Samarth208P/Leash/blob/main/docs/handoffs/2026-12-04-djay-participant-flow.md) records 12 participant tests and a browser walkthrough. He also reviewed and approved backend PRs #6, #7 and [#8](https://github.com/Samarth208P/Leash/pull/8). At the research snapshot, origin/djay (25866d2) and origin/main (b24d44f) had identical tracked file contents. Private or unpushed work cannot be inferred.
 
 ## Recommendation for the next PR
 
-After the separate readiness PR, sam should propose the publication/policy approval payloads and a signer-by-operation table, with fixtures that djay can render before any chain write. In parallel djay can complete real operator consent and request-bound GitHub authorization. Do not make the identity work depend on a finished organizer dashboard.
+Djay can run `pnpm demo:review` to inspect the two previews, integrate them into the participant flow and complete request-bound GitHub authorization. Sam should verify parent issuance grants and test journal recovery before enabling hosted writes. Keep live signing disabled until the operator and separate recovery authority approve the exact configuration.

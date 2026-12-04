@@ -36,7 +36,9 @@ Current notes:
 
 - [2026-12-04 — djay — consent and GitHub verification](2026-12-04-djay-consent-github.md)
 
-- [2026-12-04 � sam � backend migration readiness](2026-12-04-sam-migration-readiness.md)
+- [Local identity and governed-account MVP](2026-12-04-sam-local-identity-mvp.md)
+
+- [2026-12-04 — sam — backend migration readiness](2026-12-04-sam-migration-readiness.md)
 
 - [2026-12-04 — sam — onleash integration](2026-12-04-sam-onleash-integration.md)
 

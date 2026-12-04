@@ -1,12 +1,18 @@
 import { isAddressEqual, labelhash, parseAbi, type Address, type PublicClient } from 'viem';
 import { normalize } from 'viem/ens';
 import { httpsUrlSchema, type AgentRecord, type CheckOutcome } from '@leash/shared';
-import { SEPOLIA_CHAIN_ID, ensRegistryAbi, type IdentityConfig } from './chain.js';
+import {
+  SEPOLIA_CHAIN_ID,
+  ensRegistryAbi,
+  identityRegistryAbi,
+  type IdentityConfig,
+} from './chain.js';
 
 /** Public deployment configuration. No keys, RPC credentials or signed transactions. */
 export const ONLEASH_SEPOLIA = {
   chainId: SEPOLIA_CHAIN_ID,
   parentName: 'onleash.eth',
+  identityRegistry: '0x8004A818BFB912233c491871b3d84c89A494BD9e',
   owner: '0x2f35EBB0142Bf8195D599a46257D1dC9C6d49434',
   ethRegistry: '0xd4ebcbbdf463c9c45784603db0ddd499bc44a8b4',
   parentRegistry: '0xeCfD0d9b0387c46a08f98E8e15F7372A07DE7Eaa',
@@ -133,13 +139,14 @@ export async function verifyOnleashDiscovery(
       labels.slice(1).join('.') !== ONLEASH_SEPOLIA.parentName ||
       !httpsUrlSchema.safeParse(agent.endpoint).success ||
       !agent.registry ||
-      agent.registry.chain_id !== SEPOLIA_CHAIN_ID
+      agent.registry.chain_id !== SEPOLIA_CHAIN_ID ||
+      !isAddressEqual(agent.registry.address as Address, ONLEASH_SEPOLIA.identityRegistry)
     )
       return observation('failed', 'expected_direct_onleash_subname_endpoint_and_registry');
     const blockNumber = await observationBlock(client);
     if (!(await parentAt(client, blockNumber)))
       return observation('failed', 'parent_configuration_changed');
-    const [endpoint, context, owner, expiry, block] = await Promise.all([
+    const [endpoint, context, owner, identityOwner, expiry, block] = await Promise.all([
       client.getEnsText({
         name,
         key: 'agent-endpoint[A2A]',
@@ -157,6 +164,13 @@ export async function verifyOnleashDiscovery(
         abi: ensRegistryAbi,
         functionName: 'getOwner',
         args: [BigInt(labelhash(labels[0]!))],
+        blockNumber,
+      }),
+      client.readContract({
+        address: ONLEASH_SEPOLIA.identityRegistry,
+        abi: identityRegistryAbi,
+        functionName: 'ownerOf',
+        args: [BigInt(agent.registry.agent_id)],
         blockNumber,
       }),
       client.readContract({
@@ -178,7 +192,7 @@ export async function verifyOnleashDiscovery(
       endpoint === agent.endpoint &&
       context === expectedContext &&
       expiry > block.timestamp &&
-      isAddressEqual(owner, ONLEASH_SEPOLIA.owner);
+      isAddressEqual(owner, identityOwner);
     return {
       ...observation(valid ? 'verified' : 'failed', 'agent_discovery_record_readback'),
       evidence: [{ kind: 'block', ref: `eip155:${SEPOLIA_CHAIN_ID}:${blockNumber}` }],
@@ -189,7 +203,11 @@ export async function verifyOnleashDiscovery(
 }
 
 /** Use only after separate publication approval; this function never signs or sends. */
-export function onleashIdentityConfig(registry: Address, nameExpiry: bigint): IdentityConfig {
+export function onleashIdentityConfig(
+  registry: Address,
+  nameExpiry: bigint,
+  authorities: Pick<IdentityConfig, 'operator' | 'issuer' | 'recordWriter'>,
+): IdentityConfig {
   if (nameExpiry > ONLEASH_SEPOLIA.parentExpiry) throw new Error('Subname outlives parent');
   return {
     registry,
@@ -197,7 +215,9 @@ export function onleashIdentityConfig(registry: Address, nameExpiry: bigint): Id
     parentRegistry: ONLEASH_SEPOLIA.parentRegistry,
     resolver: ONLEASH_SEPOLIA.resolver,
     universalResolver: ONLEASH_SEPOLIA.universalResolver,
-    operator: ONLEASH_SEPOLIA.owner,
+    operator: authorities.operator,
+    issuer: authorities.issuer,
+    recordWriter: authorities.recordWriter,
     nameExpiry,
   };
 }

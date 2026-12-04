@@ -99,9 +99,9 @@ Creation/refresh require Idempotency-Key. Results use versioned Ed25519 envelope
 
 ## Milestones
 
-### Current task — backend migration readiness
+### Merged prerequisite — backend migration readiness
 
-Sam owns the API startup and readiness checks. Status is ready_for_review. Both checks must detect a ledger that differs from the bundled migration without writing to the database. The compiled smoke test uses a disposable PostgreSQL database to verify startup refusal, HTTP readiness loss and recovery. This task depends on the merged backend and does not change the shared contract.
+Sam owns the API startup and readiness checks. [PR #8](https://github.com/Samarth208P/Leash/pull/8) merged. Both checks must detect a ledger that differs from the bundled migration without writing to the database. The compiled smoke test uses a disposable PostgreSQL database to verify startup refusal, HTTP readiness loss and recovery. This task depends on the merged backend and does not change the shared contract.
 
 ### Merged baseline and remaining acceptance
 
@@ -113,7 +113,7 @@ Sam owns the API startup and readiness checks. Status is ready_for_review. Both 
 | 5 | Persisted one-use EIP-191 wallet and Ed25519 agent challenges; replay/audience/role/expiry tests | Real endpoint adapter and participant UI; provisioned execution-key custody/recovery integration |
 | 6 + partner account work | ENSv2/ERC-8004 publication/readback helpers, signed transaction journal, Bloxchain policy helpers, receipt contract and actual local Bloxchain enforcement tests | Validate the ERC-8004 registry, persist metadata/policy approvals, and demonstrate agent registration and governed execution on Sepolia |
 
-Sam's next provisioning work is to persist separate publication and policy approvals before enabling chain writes. Djay owns request-bound consent, GitHub and runtime adapters. Both contributors still need to validate the hosted flow. See the [API contract](docs/api-contract.md), [chain integration](docs/chain-integration.md) and [hosted setup handoff](docs/handoffs/2026-12-04-sam-onleash-integration.md) for the evidence behind these boundaries.
+The [local MVP](docs/identity-and-accounts/README.md) now persists publication and policy approvals, exercises governed execution on a fork and verifies the signed result. Sam owns production integration and custody. Live signing remains pending. Djay owns request-bound consent, GitHub and runtime adapters. Both contributors still need to validate the hosted flow. See the [API contract](docs/api-contract.md), [chain integration](docs/chain-integration.md) and [hosted setup handoff](docs/handoffs/2026-12-04-sam-onleash-integration.md) for the evidence behind these boundaries.
 
 | # | Part 2 (sam) | Together |
 | --- | --- | --- |
@@ -125,7 +125,7 @@ Sam's next provisioning work is to persist separate publication and policy appro
 
 ## Next identity and account work
 
-Propose the two approval payloads and identify the authorized signer for each operation before enabling writes. Verify parent issuance grants separately from agent ownership. Coordinate previews with djay and test crash recovery with the same account, token and name. Follow the [identity and governed-account plan](docs/identity-and-accounts/README.md) for dependencies, dated evidence and acceptance checks.
+Review the two implemented approval payloads and per-operation signers with djay using `pnpm demo:review`. Verify parent issuance grants separately from agent ownership. Coordinate previews with djay and test crash recovery with the same account, token and name. Follow the [identity and governed-account plan](docs/identity-and-accounts/README.md) for dependencies, dated evidence and acceptance checks.
 
 ## How to work through it
 

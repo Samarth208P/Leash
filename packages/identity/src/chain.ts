@@ -111,6 +111,8 @@ export interface IdentityConfig {
   resolver: Address;
   universalResolver: Address;
   operator: Address;
+  issuer: Address;
+  recordWriter: Address;
   nameExpiry: bigint;
 }
 export function identityPublication(
@@ -121,6 +123,8 @@ export function identityPublication(
 ) {
   if (!/^[0-9a-f-]{36}$/i.test(requestId) || description.length > 500)
     throw new Error('Invalid public identity metadata');
+  for (const signer of [config.operator, config.issuer, config.recordWriter])
+    if (getAddress(signer) === zeroAddress) throw new Error('Publication signer must be nonzero');
   // Zod projects fields in schema order, including nested account roles after JSONB storage.
   const record = agentRecordSchema.parse(agent);
   const endpoint = httpsUrlSchema.parse(record.endpoint);
@@ -143,11 +147,14 @@ export function identityPublication(
   const approvalDigest = keccak256(
     toHex(
       JSON.stringify({
+        chainId: SEPOLIA_CHAIN_ID,
         metadata,
         registry: config.registry.toLowerCase(),
         parentRegistry: config.parentRegistry.toLowerCase(),
         resolver: config.resolver.toLowerCase(),
         operator: config.operator.toLowerCase(),
+        issuer: config.issuer.toLowerCase(),
+        recordWriter: config.recordWriter.toLowerCase(),
         expiry: config.nameExpiry.toString(),
       }),
     ),
@@ -188,12 +195,12 @@ export async function registerIdentity(input: {
   if (config.nameExpiry <= latest.timestamp || config.nameExpiry > latest.timestamp + 366n * 86400n)
     throw new Error('Name expiry must be within one year');
   const evidence: { kind: string; ref: string }[] = [];
-  const transaction = async (step: string, to: Address, data: Hex) => {
+  const transaction = async (step: string, sender: Address, to: Address, data: Hex) => {
     const receipt = await confirmIntent(client, execute, {
       operation_id: `${input.requestId}:${step}`,
       authorization_digest: publication.approvalDigest,
       chain_id: SEPOLIA_CHAIN_ID,
-      sender: config.operator,
+      sender,
       to,
       data,
       value: 0n,
@@ -203,6 +210,7 @@ export async function registerIdentity(input: {
   };
   const registration = await transaction(
     'erc8004',
+    config.operator,
     config.registry,
     encodeFunctionData({
       abi: identityRegistryAbi,
@@ -232,6 +240,7 @@ export async function registerIdentity(input: {
   if (agentId === undefined) throw new Error('Registration event missing');
   await transaction(
     'ens-register',
+    config.issuer,
     config.parentRegistry,
     encodeFunctionData({
       abi: ensRegistryAbi,
@@ -264,6 +273,7 @@ export async function registerIdentity(input: {
   for (const [key, value] of Object.entries(records))
     await transaction(
       `ens-text:${key}`,
+      config.recordWriter,
       config.resolver,
       encodeFunctionData({
         abi: ensResolverAbi,
@@ -322,6 +332,14 @@ export async function verifyIdentity({
       }))
     )
       throw new Error('Invalid chain or registry');
+    const normalized = normalize(agent.ens);
+    const [label, ...parent] = normalized.split('.');
+    if (!label || parent.join('.') !== normalize(config.parentName)) {
+      return {
+        ens_binding: outcome('failed', 'unexpected_parent'),
+        ens_resolution: outcome('failed', 'unexpected_parent'),
+      };
+    }
     const blockNumber = await client.getBlockNumber();
     const readText = (key: string) =>
       client.getEnsText({
@@ -330,7 +348,6 @@ export async function verifyIdentity({
         universalResolverAddress: config.universalResolver,
         blockNumber,
       });
-    const label = normalize(agent.ens).split('.')[0]!;
     const [owner, uri, binding, endpoint, contextText, nameOwner, expiry, block] =
       await Promise.all([
         client.readContract({

@@ -27,7 +27,7 @@ Research checked 2026-12-04 against primary documentation and installed source:
 | Local Solidity | `0.8.35`, Cancun, optimizer 200, via IR |
 | Foundry / OpenZeppelin | `v1.10.1` / `5.6.1` |
 
-These Bloxchain addresses are upstream addresses, not our account. The verified ENS parent/subregistry/resolver/Universal Resolver are configured in `ONLEASH_SEPOLIA`; ERC-8004 registry selection and the Leash governed account remain unconfigured. Verify bytecode, permissions, ABIs, current parent lifetime and faucet balance before further deployment. Reconcile changed upstream manifests deliberately.
+These Bloxchain addresses are upstream addresses, not our account. The verified ENS parent/subregistry/resolver/Universal Resolver are configured in `ONLEASH_SEPOLIA`; the discovery check pins the upstream Sepolia ERC-8004 registry. No live Leash governed account is configured. Verify bytecode, permissions, ABIs, current parent lifetime and faucet balance before further deployment. Reconcile changed upstream manifests deliberately.
 
 ## Publication and readback
 
@@ -62,6 +62,6 @@ API adapters time out after 15 seconds; chain confirmation can take longer. Real
 
 ## Evidence and next owners
 
-Local Foundry tests instantiate the pinned Bloxchain factory/account, sign configuration, execute a permitted receipt, reject a forbidden target and reject agent administration. Separate receipt tests cover authorization/expiry/revocation/idempotency and fuzzed callers. TypeScript chain-client doubles test sequencing, readback failure and recovery; these are not network evidence.
+The [local identity and account MVP](identity-and-accounts/README.md) exercises the upstream deployments on a fork and checks a signed request result. No public transaction is sent. Local Foundry tests instantiate the pinned Bloxchain factory/account, sign configuration, execute a permitted receipt, reject a forbidden target and reject agent administration. Separate receipt tests cover authorization/expiry/revocation/idempotency and fuzzed callers. TypeScript chain-client doubles test sequencing, readback failure and recovery; these are not network evidence.
 
 The [identity and governed-account plan](identity-and-accounts/README.md) records a read-only check of the candidate ERC-8004 deployment and Bloxchain contracts alongside the verified ENS parent. Next, sam verifies issuer grants, signer custody and faucet funds before any approved write. djay supplies authenticated consent/publication/policy approval, bounded runtime and real adapters. Together prove discovery and mined allowed/rejected transactions, publish the demo and submit feedback. Add observed names/addresses/transaction hashes to a deployment manifest only when they exist.

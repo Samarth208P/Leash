@@ -152,10 +152,13 @@ describe('participant API client', () => {
     vi.unstubAllEnvs();
   });
 
-  it('refuses mock mode in production', () => {
+  it('uses the real API even if an obsolete mock flag is set', async () => {
     vi.stubEnv('LEASH_API_MOCK', '1');
     vi.stubEnv('NODE_ENV', 'production');
-    expect(() => client.isMockMode()).toThrow(/production/);
+    const fetch = vi.fn(async () => new Response(null, { status: 503 }));
+    vi.stubGlobal('fetch', fetch);
+    await client.getParticipant(token);
+    expect(fetch).toHaveBeenCalledOnce();
   });
 
   it('does not call the API for malformed tokens', async () => {

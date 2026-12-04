@@ -3,6 +3,7 @@ node_modules
 dist
 pnpm-lock.yaml
 coverage
+.leash/
 playwright-report
 test-results
 *.tsbuildinfo

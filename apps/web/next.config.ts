@@ -7,7 +7,7 @@ const config: NextConfig = {
   async headers() {
     return [
       {
-        source: '/participant/:path*',
+        source: '/:area(participant|dashboard)/:path*',
         headers: [
           { key: 'Cache-Control', value: 'no-store' },
           { key: 'Referrer-Policy', value: 'no-referrer' },
