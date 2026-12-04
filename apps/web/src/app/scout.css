@@ -996,3 +996,8 @@ code {
     background: var(--sky);
   }
 }
+/* RainbowKit's wallet dialog styles itself: keep the app's display headings out of it. */
+[data-rk] [role='dialog'] :is(h1, h2, h3) {
+  text-transform: none;
+  letter-spacing: normal;
+}
