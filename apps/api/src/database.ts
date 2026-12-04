@@ -74,11 +74,19 @@ function onboardingMigration() {
   return bundledMigration;
 }
 
-export async function assertMigrationReady(sql: Database) {
+export async function assertMigrationReady(sql: Database, signal: AbortSignal) {
   const { checksum } = onboardingMigration();
-  const rows = await sql<
-    { version: number; checksum: string }[]
-  >`SELECT version, checksum FROM leash_migrations ORDER BY version LIMIT 2`;
+  const rows = await sql
+    .begin('read only', async (tx) => {
+      signal.throwIfAborted();
+      // Limit the server-side wait even when the driver's cancellation is delayed.
+      await tx`SET LOCAL statement_timeout = '4s'`;
+      signal.throwIfAborted();
+      return tx<
+        { version: number; checksum: string }[]
+      >`SELECT version, checksum FROM leash_migrations ORDER BY version LIMIT 2`.signal(signal);
+    })
+    .signal(signal);
   if (rows.length !== 1 || rows[0]?.version !== 1 || rows[0].checksum !== checksum)
     throw new Error('Incompatible migration ledger');
 }

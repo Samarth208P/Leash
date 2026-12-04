@@ -1,6 +1,6 @@
 # Backend migration readiness
 
-**Please take note — significant change:** API startup and readiness now require the exact shipped migration ledger. **Impact:** an incompatible deployment fails startup or reports HTTP 503. **Action required:** package the migration SQL alongside the API and investigate mismatches before rollout. No database migration is required.
+**Please take note — significant change:** API startup and readiness now require the exact shipped migration ledger. **Impact:** an incompatible deployment or a database that misses the five-second check deadline fails startup or reports HTTP 503. **Action required:** package the migration SQL alongside the API and investigate mismatches before rollout. No database migration is required.
 
 ## Summary
 
@@ -13,16 +13,16 @@ Sam owns this change on branch `sam` against `main`. It builds on merged PRs #4 
 
 ## Detailed work completed
 
-The database module loads the same SQL artifact for migration and runtime verification, normalizes line endings before hashing, and caches the bundled checksum for the process lifetime. Each readiness request reads the current ledger. Missing rows, unexpected versions, changed checksums and database errors yield the existing generic unavailable response. The runtime performs no writes during this check. Liveness remains independent.
+The database module loads the same SQL artifact for migration and runtime verification, normalizes line endings before hashing, and caches the bundled checksum for the process lifetime. Concurrent readiness requests share one ledger read per API instance. Startup and HTTP checks have a five-second deadline. PostgreSQL also enforces a four-second statement timeout scoped to this read-only transaction. A timeout requests database cancellation and reports unavailable. The HTTP probe retains its slot through cancellation, then retries on the next request. Completed successes are never cached. Missing rows, unexpected versions, changed checksums and database errors yield the existing generic unavailable response. The runtime performs no writes during this check. Liveness remains independent.
 
 ## Validation
 
 - Package builds, workspace and test typechecks, ESLint and the final `pnpm format:check` passed.
 
-- `pnpm test` with local Docker PostgreSQL passed all 83 tests.
-- `pnpm --filter @leash/api build` and `pnpm test:smoke` passed. The compiled application exited on checksum mismatch, started after repair, reported readiness 503 and liveness 200 on a future version, then recovered without a restart. These mutations used only the smoke test’s disposable database.
-- Ran the compiled migration check against hosted Supabase with the configured runtime connection. Its read-only comparison passed.
-- No changes to the wire format, migration SQL, runtime credentials, dependencies or chain behavior. No frontend or chain acceptance claim.
+- `pnpm test` with local Docker PostgreSQL passed all 85 tests, including shared observations, delayed cancellation and recovery.
+- `pnpm --filter @leash/api build` and `pnpm test:smoke` passed. The compiled application exited on checksum mismatch, started after repair, reported readiness 503 and liveness 200 on a future version, then recovered without a restart. With the ledger locked, concurrent probes returned 503, liveness stayed at 200, PostgreSQL released the waiting query before unlock and readiness recovered after unlock. Driver cancellation alone did not clear the waiter during the initial local test, which motivated the separate PostgreSQL statement timeout. These mutations used only the smoke test’s disposable database.
+- Ran the compiled migration check against hosted Supabase with the configured runtime connection. Its read-only transaction and transaction-local statement timeout passed with the restricted runtime login.
+- No changes to the wire format, migration SQL, runtime credentials, dependencies or chain behavior. The root README also explains the role of Supabase and the private schema. No frontend or chain acceptance claim.
 
 ## Setup, compatibility and risk
 

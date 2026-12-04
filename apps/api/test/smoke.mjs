@@ -88,6 +88,28 @@ try {
     await setTimeout(100);
   }
   assert.equal(ready?.status, 200, 'Compiled API must become ready');
+  // Hold a real lock in the disposable database until the probe has timed out and cancelled.
+  await sql.begin(async (tx) => {
+    await tx`LOCK TABLE leash_migrations IN ACCESS EXCLUSIVE MODE`;
+    const probes = await Promise.all(
+      Array.from({ length: 3 }, () =>
+        globalThis.fetch(`${origin}/ready`, { signal: globalThis.AbortSignal.timeout(12000) }),
+      ),
+    );
+    assert.ok(probes.every((probe) => probe.status === 503));
+    assert.equal((await globalThis.fetch(`${origin}/health`)).status, 200);
+    let waiting;
+    for (let i = 0; i < 50; i++) {
+      const [row] = await sql`SELECT count(*)::int AS waiting FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'
+        AND query LIKE 'SELECT version, checksum FROM leash_migrations%'`;
+      waiting = row.waiting;
+      if (waiting === 0) break;
+      await setTimeout(100);
+    }
+    assert.equal(waiting, 0, 'Timed-out readiness query must release its database waiter');
+  });
+  assert.equal((await globalThis.fetch(`${origin}/ready`)).status, 200);
   await sql`INSERT INTO leash_migrations(version, checksum) VALUES (2, 'future')`;
   const drift = await globalThis.fetch(`${origin}/ready`);
   assert.equal(drift.status, 503);

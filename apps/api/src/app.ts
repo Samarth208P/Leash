@@ -1,3 +1,4 @@
+import { createReadinessCheck } from './readiness.js';
 import { createHmac, randomUUID } from 'node:crypto';
 import Fastify, { LogController } from 'fastify';
 import rateLimitPlugin from '@fastify/rate-limit';
@@ -243,9 +244,10 @@ export function buildApp(options: AppOptions) {
     });
   };
   app.get('/health', async () => ({ status: 'ok' }));
+  const checkReadiness = createReadinessCheck((signal) => assertMigrationReady(sql, signal));
   app.get('/ready', async (_request, reply) => {
     try {
-      await assertMigrationReady(sql);
+      await checkReadiness();
       return { status: 'ready', integrations: 'adapters_required' };
     } catch {
       return reply.code(503).send({ status: 'unavailable' });

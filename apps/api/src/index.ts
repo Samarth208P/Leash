@@ -1,3 +1,5 @@
+import { bounded } from './adapters.js';
+import { readinessTimeoutMs } from './readiness.js';
 import { createResultSigner } from '@leash/identity';
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
@@ -38,7 +40,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const)
     void close();
   });
 try {
-  await assertMigrationReady(sql);
+  await bounded((signal) => assertMigrationReady(sql, signal), readinessTimeoutMs);
   await app.listen({ host: config.HOST, port: config.PORT });
   if (!closing)
     workers = startBackgroundWorkers(
