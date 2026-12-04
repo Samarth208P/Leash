@@ -3,7 +3,7 @@
 Date: 2026-12-04 (Asia/Calcutta)
 Author / branch: sam / `sam`
 Status: ready_for_review; unmerged
-PR: not created yet
+PR: https://github.com/Samarth208P/Leash/pull/6
 
 ## Task and scope
 
@@ -34,4 +34,4 @@ No UI or chain code changed; browser/Foundry/live-network checks are not part of
 
 ## Limitations and next actions
 
-Sam: publish the branch/PR and address review. Djay: review the final head. Real adapters, Sepolia evidence and hosted end-to-end acceptance remain pending. This does not establish a capacity/SLA improvement; it removes queue coupling. Adapters must still honor timeout/abort contracts. Existing README/plan references to PR #4 as proposed are historical wording; GitHub confirms it merged at `e3574eb`.
+Implementation committed as `fe5028e` and pushed to `origin/sam`; PR #6 requests review from Dhananjay-alt. Sam: address review. Djay: review the final head. Real adapters, Sepolia evidence and hosted end-to-end acceptance remain pending. This does not establish a capacity/SLA improvement; it removes queue coupling. Adapters must still honor timeout/abort contracts. Existing README/plan references to PR #4 as proposed are historical wording; GitHub confirms it merged at `e3574eb`.
