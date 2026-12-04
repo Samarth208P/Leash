@@ -3,7 +3,7 @@
 Date: 2026-12-04 (Asia/Calcutta)
 Author / branch: sam / `sam`
 Status: ready_for_review; unmerged
-PR: not created yet
+PR: https://github.com/Samarth208P/Leash/pull/7
 
 ## Significant change notice
 
@@ -40,6 +40,8 @@ Optional new API variable: `LEASH_SEPOLIA_RPC_URL`. No shared wire schemas, data
 ## Limitations and next actions
 
 Sam: implement separately persisted publication/policy approvals, ERC-8004 registry validation, durable chain provisioning/signers, then actual agent and governed-account evidence. Djay: review the final PR, follow [fresh-PC setup](../djay-local-setup.md), implement consent/GitHub/runtime adapters and compose them with ENS discovery. Both: finish public frontend/runtime integration, stable no-charge hosting, permitted/rejected receipt evidence and partner submission.
+
+Implementation was committed as `ed8bfcb` and pushed to `origin/sam`; PR #7 requests djay's review. The final documentation follow-up records that PR URL. The integration remains unmerged; neither a successful local check nor an open PR is a merge claim.
 
 The user wants public hosting. Quick Tunnels are a documented development preview option only; no stable hostname or complete hosted flow is claimed. Automatic approval review blocked the attempted public tunnel launch with "blocked by policy" and no more specific reason; no tunnel/public URL was created. The official cloudflared binary was downloaded outside the repository and verified against its release SHA256, but not launched. A failed/absent preview must never become a hard-coded ENS endpoint. Gemini is only a proposed verified-free model choice until the runtime and actual account limits are validated. Stop at quota; local inference/unavailable is the free fallback. No paid fallback or mainnet spend.
 

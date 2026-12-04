@@ -101,7 +101,7 @@ Creation/refresh require Idempotency-Key. Results use versioned Ed25519 envelope
 
 ### Current task: onleash parent integration
 
-Owner: sam; status: ready_for_review. Scope: `packages/identity` live deployment/discovery reads, API environment/adapter wiring, public deployment evidence, credential inventory and djay's fresh-PC guide. Dependency: reviewed worker PR #6 merged; no dependency on unmerged participant PR #5. Acceptance: fresh parent ownership/routing/provenance readback, negative discovery/namespace tests, compiled API/database smoke, secret-ignore verification and a focused integration PR. Agent publication/policy approval storage, full provisioning and Part 1 adapters remain next work; a parent registration does not complete the partner demo.
+Owner: sam; status: ready_for_review in [PR #7](https://github.com/Samarth208P/Leash/pull/7), unmerged. Scope: `packages/identity` live deployment/discovery reads, API environment/adapter wiring, public deployment evidence, credential inventory and djay's fresh-PC guide. Dependency: reviewed worker PR #6 merged; no dependency on unmerged participant PR #5. Acceptance: fresh parent ownership/routing/provenance readback, negative discovery/namespace tests, compiled API/database smoke, secret-ignore verification and a focused integration PR. Agent publication/policy approval storage, full provisioning and Part 1 adapters remain next work; a parent registration does not complete the partner demo.
 
 ### Implementation evidence (PR #4, unmerged)
 
