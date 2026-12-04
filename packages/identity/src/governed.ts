@@ -1,0 +1,406 @@
+import official from '@bloxchain/contracts/official-deployed-addresses.json' with { type: 'json' };
+import {
+  BasicFactory,
+  GuardController,
+  RuntimeRBAC,
+  TxAction,
+  TxStatus,
+  ROLES,
+  GuardConfigActionType,
+  RoleConfigActionType,
+  GUARD_CONTROLLER_FUNCTION_SELECTORS as guardSelectors,
+  RUNTIME_RBAC_FUNCTION_SELECTORS as roleSelectors,
+  resolveOfficialNetwork,
+  assertNetworkIsOfficial,
+  getOfficialBasicMint,
+  getOfficialAddress,
+  basicFactorySendGasLimit,
+  encodeRegisterFunction,
+  encodeAddTargetToWhitelist,
+  encodeCreateRole,
+  encodeAddWallet,
+  encodeAddFunctionToRole,
+  guardConfigBatchExecutionParams,
+  roleConfigBatchExecutionParams,
+  metaTxDeadlineFor,
+  assertInnerSuccess,
+  readInnerOutcomes,
+  type OfficialAddressesFile,
+  type MetaTransaction,
+  type RoleConfigAction,
+} from '@bloxchain/sdk';
+import { basicFactoryAbi } from '@bloxchain/sdk/abi/BasicFactory';
+import { basicAccountAbi } from '@bloxchain/sdk/abi/BasicAccount';
+import {
+  encodeFunctionData,
+  getAddress,
+  isAddressEqual,
+  keccak256,
+  toFunctionSelector,
+  toHex,
+  zeroAddress,
+  type Abi,
+  type Address,
+  type Hex,
+  type PublicClient,
+} from 'viem';
+import { sepolia } from 'viem/chains';
+import type { CheckOutcome } from '@leash/shared';
+import {
+  confirmIntent,
+  SEPOLIA_CHAIN_ID,
+  type TransactionExecutor,
+  type TransactionIntent,
+} from './chain.js';
+
+export const RECEIPT_SIGNATURE = 'submitReceipt(bytes32,bytes32)';
+export const RECEIPT_SELECTOR = toFunctionSelector(RECEIPT_SIGNATURE);
+export const EXECUTOR_ROLE = keccak256(toHex('LEASH_RESEARCH_EXECUTOR'));
+export const RECEIPT_BROADCASTER_ROLE = keccak256(toHex('LEASH_RECEIPT_BROADCASTER'));
+export interface AccountPolicy {
+  operator: Address;
+  executor: Address;
+  broadcaster: Address;
+  recovery: Address;
+  receipt: Address;
+}
+export function accountPolicyDigest(requestId: string, policy: AccountPolicy): Hex {
+  if (!/^[0-9a-f-]{36}$/i.test(requestId)) throw new Error('Request UUID required');
+  for (const address of Object.values(policy))
+    if (getAddress(address) === zeroAddress) throw new Error('Zero address forbidden');
+  if (
+    new Set(
+      [policy.operator, policy.executor, policy.broadcaster, policy.recovery].map((a) =>
+        a.toLowerCase(),
+      ),
+    ).size !== 4
+  )
+    throw new Error('Operator, executor, broadcaster and recovery must be separate');
+  return keccak256(
+    toHex(
+      JSON.stringify({
+        requestId,
+        chain: SEPOLIA_CHAIN_ID,
+        operator: policy.operator.toLowerCase(),
+        executor: policy.executor.toLowerCase(),
+        broadcaster: policy.broadcaster.toLowerCase(),
+        recovery: policy.recovery.toLowerCase(),
+        receipt: policy.receipt.toLowerCase(),
+        selector: RECEIPT_SELECTOR,
+        signingActions: [3],
+        broadcastingActions: [6],
+        timeLock: 86400,
+      }),
+    ),
+  );
+}
+export function officialSepolia() {
+  const network = resolveOfficialNetwork(official as OfficialAddressesFile, SEPOLIA_CHAIN_ID);
+  assertNetworkIsOfficial(network);
+  return { network, ...getOfficialBasicMint(network), gas: basicFactorySendGasLimit(network) };
+}
+export async function provisionGovernedAccount(input: {
+  requestId: string;
+  policy: AccountPolicy;
+  approvedPolicyDigest: Hex;
+  client: PublicClient;
+  execute: TransactionExecutor;
+}) {
+  const approval = accountPolicyDigest(input.requestId, input.policy);
+  if (approval !== input.approvedPolicyDigest) throw new Error('Policy approval does not match');
+  const manifest = officialSepolia();
+  const factory = new BasicFactory(
+    input.client,
+    undefined,
+    manifest.factory,
+    sepolia,
+    manifest.gas,
+  );
+  if (!isAddressEqual(await factory.implementation(), manifest.implementation))
+    throw new Error('Factory implementation does not match pinned manifest');
+  const salt = keccak256(toHex(input.requestId));
+  const predicted = await factory.predictClone({
+    deployer: input.policy.operator,
+    initialOwner: input.policy.operator,
+    index: 0n,
+    salt,
+  });
+  const receipt = await confirmIntent(input.client, input.execute, {
+    operation_id: `${input.requestId}:account`,
+    authorization_digest: approval,
+    chain_id: SEPOLIA_CHAIN_ID,
+    sender: input.policy.operator,
+    to: manifest.factory,
+    value: 0n,
+    gas: manifest.gas,
+    data: encodeFunctionData({
+      abi: basicFactoryAbi as Abi,
+      functionName: 'cloneBloxDeterministic',
+      args: [
+        input.policy.operator,
+        input.policy.broadcaster,
+        input.policy.recovery,
+        86400n,
+        0n,
+        salt,
+      ],
+    }),
+  });
+  const account = new GuardController(
+    input.client,
+    undefined,
+    predicted,
+    sepolia,
+    input.policy.operator,
+  );
+  const [lineage, owner, recovery, broadcasters] = await Promise.all([
+    factory.isClone(predicted),
+    account.owner(),
+    account.getRecovery(),
+    account.getBroadcasters(),
+  ]);
+  if (
+    !lineage ||
+    !isAddressEqual(owner, input.policy.operator) ||
+    !isAddressEqual(recovery, input.policy.recovery) ||
+    broadcasters.length !== 1 ||
+    !isAddressEqual(broadcasters[0]!, input.policy.broadcaster)
+  )
+    throw new Error('Account role readback failed');
+  return {
+    chain_id: SEPOLIA_CHAIN_ID,
+    address: predicted,
+    ...input.policy,
+    evidence: [{ kind: 'transaction', ref: receipt.transactionHash }],
+  };
+}
+export async function configureReceiptPolicy(input: {
+  requestId: string;
+  account: Address;
+  policy: AccountPolicy;
+  approvedPolicyDigest: Hex;
+  client: PublicClient;
+  execute: TransactionExecutor;
+  /** Sign using the operator wallet, e.g. SDK buildMetaTxTypedData; never personal_sign. */
+  signConfiguration: (meta: MetaTransaction, domainVersion: string) => Promise<Hex>;
+  maxGasPrice: bigint;
+}) {
+  const { client, account, policy } = input;
+  const approval = accountPolicyDigest(input.requestId, policy);
+  if (approval !== input.approvedPolicyDigest || input.maxGasPrice <= 0n)
+    throw new Error('Policy approval and gas cap required');
+  if ((await client.getChainId()) !== SEPOLIA_CHAIN_ID)
+    throw new Error('Only Sepolia is supported');
+  const { network } = officialSepolia();
+  const guard = new GuardController(client, undefined, account, sepolia, policy.operator);
+  const guardDefinition = getOfficialAddress(network, 'GuardControllerDefinitions');
+  const roleDefinition = getOfficialAddress(network, 'RuntimeRBACDefinitions');
+  const guardParams = guardConfigBatchExecutionParams(client, guardDefinition, [
+    {
+      actionType: GuardConfigActionType.REGISTER_FUNCTION,
+      data: encodeRegisterFunction(client, guardDefinition, RECEIPT_SIGNATURE, 'LEASH_RECEIPT', [
+        TxAction.SIGN_META_REQUEST_AND_APPROVE,
+        TxAction.EXECUTE_META_REQUEST_AND_APPROVE,
+      ]),
+    },
+    {
+      actionType: GuardConfigActionType.ADD_TARGET_TO_WHITELIST,
+      data: encodeAddTargetToWhitelist(client, guardDefinition, RECEIPT_SELECTOR, policy.receipt),
+    },
+  ]);
+  const roles: RoleConfigAction[] = [];
+  for (const [name, wallet, bit] of [
+    ['LEASH_RESEARCH_EXECUTOR', policy.executor, 1 << 3],
+    ['LEASH_RECEIPT_BROADCASTER', policy.broadcaster, 1 << 6],
+  ] as const) {
+    const role = keccak256(toHex(name));
+    roles.push(
+      {
+        actionType: RoleConfigActionType.CREATE_ROLE,
+        data: encodeCreateRole(client, roleDefinition, name, 1n),
+      },
+      {
+        actionType: RoleConfigActionType.ADD_WALLET,
+        data: encodeAddWallet(client, roleDefinition, role, wallet),
+      },
+    );
+    for (const selector of [
+      RECEIPT_SELECTOR,
+      guardSelectors.REQUEST_AND_APPROVE_EXECUTION_SELECTOR,
+    ])
+      roles.push({
+        actionType: RoleConfigActionType.ADD_FUNCTION_TO_ROLE,
+        data: encodeAddFunctionToRole(client, roleDefinition, role, {
+          functionSelector: selector,
+          grantedActionsBitmap: bit,
+          handlerForSelectors: [RECEIPT_SELECTOR],
+        }),
+      });
+  }
+  const roleParams = roleConfigBatchExecutionParams(client, roleDefinition, roles);
+  const evidence = [];
+  for (const [step, selector, handler, params, functionName] of [
+    [
+      'guard',
+      guardSelectors.GUARD_CONFIG_BATCH_EXECUTE_SELECTOR,
+      guardSelectors.GUARD_CONFIG_BATCH_META_SELECTOR,
+      guardParams,
+      'guardConfigBatchRequestAndApprove',
+    ],
+    [
+      'roles',
+      roleSelectors.ROLE_CONFIG_BATCH_EXECUTE_SELECTOR,
+      roleSelectors.ROLE_CONFIG_BATCH_META_SELECTOR,
+      roleParams,
+      'roleConfigBatchRequestAndApprove',
+    ],
+  ] as const) {
+    const id = `${input.requestId}:policy:${step}`;
+    let intent = await input.execute.resume(id, approval);
+    if (!intent) {
+      const auth = await guard.createMetaTxParams(
+        account,
+        handler,
+        TxAction.SIGN_META_REQUEST_AND_APPROVE,
+        await metaTxDeadlineFor(client, 3600),
+        input.maxGasPrice,
+        policy.operator,
+      );
+      const schema = await guard.getFunctionSchema(selector);
+      const meta = await guard.generateUnsignedMetaTransactionForNew(
+        policy.operator,
+        account,
+        0n,
+        5_000_000n,
+        schema.operationType,
+        selector,
+        params,
+        auth,
+      );
+      meta.signature = await input.signConfiguration(meta, await guard.protocolVersion());
+      intent = {
+        operation_id: id,
+        authorization_digest: approval,
+        chain_id: SEPOLIA_CHAIN_ID,
+        sender: policy.broadcaster,
+        to: account,
+        value: 0n,
+        data: encodeFunctionData({ abi: basicAccountAbi as Abi, functionName, args: [meta] }),
+      } satisfies TransactionIntent;
+    }
+    const receipt = await confirmIntent(client, input.execute, intent);
+    assertInnerSuccess(receipt, { address: account, failOnCancelled: true });
+    const inner = readInnerOutcomes(receipt, { address: account });
+    if (inner.length !== 1 || inner[0]!.status !== TxStatus.COMPLETED)
+      throw new Error('Missing successful Bloxchain inner execution');
+    evidence.push({ kind: 'transaction', ref: receipt.transactionHash });
+  }
+  const outcome = await readAccountPolicy(client, account, policy);
+  return { ...outcome, evidence: [...evidence, ...(outcome.evidence ?? [])] };
+}
+interface Permission {
+  functionSelector: Hex;
+  grantedActionsBitmap: number;
+  handlerForSelectors: Hex[];
+}
+export function matchesReceiptPermissions(permissions: readonly Permission[], bit: number) {
+  return (
+    permissions.length === 2 &&
+    [RECEIPT_SELECTOR, guardSelectors.REQUEST_AND_APPROVE_EXECUTION_SELECTOR].every((selector) =>
+      permissions.some(
+        (p) =>
+          p.functionSelector === selector &&
+          Number(p.grantedActionsBitmap) === bit &&
+          p.handlerForSelectors.length === 1 &&
+          p.handlerForSelectors[0] === RECEIPT_SELECTOR,
+      ),
+    )
+  );
+}
+export async function readAccountPolicy(
+  client: PublicClient,
+  account: Address,
+  expected: AccountPolicy,
+): Promise<CheckOutcome> {
+  const observed_at = new Date().toISOString();
+  try {
+    accountPolicyDigest('00000000-0000-0000-0000-000000000001', expected);
+    if ((await client.getChainId()) !== SEPOLIA_CHAIN_ID) throw new Error('Wrong chain');
+    const block = await client.getBlockNumber();
+    const manifest = officialSepolia();
+    const factory = new BasicFactory(client, undefined, manifest.factory, sepolia);
+    const guard = new GuardController(client, undefined, account, sepolia, expected.operator);
+    const roles = new RuntimeRBAC(client, undefined, account, sepolia, expected.operator);
+    const [
+      lineage,
+      owner,
+      recovery,
+      broadcasters,
+      executorRoles,
+      broadcasterRoles,
+      signPermissions,
+      broadcastPermissions,
+      targets,
+      timeLock,
+      receiptHooks,
+      handlerHooks,
+    ] = await Promise.all([
+      factory.isClone(account),
+      guard.owner(),
+      guard.getRecovery(),
+      guard.getBroadcasters(),
+      roles.getWalletRoles(expected.executor),
+      roles.getWalletRoles(expected.broadcaster),
+      roles.getActiveRolePermissions(EXECUTOR_ROLE),
+      roles.getActiveRolePermissions(RECEIPT_BROADCASTER_ROLE),
+      guard.getFunctionWhitelistTargets(RECEIPT_SELECTOR),
+      guard.getTimeLockPeriodSec(),
+      guard.getHooks(RECEIPT_SELECTOR),
+      guard.getHooks(guardSelectors.REQUEST_AND_APPROVE_EXECUTION_SELECTOR),
+    ]);
+    if ((await client.getBlockNumber()) !== block)
+      throw new Error('Policy observation crossed blocks; retry');
+    const valid =
+      lineage &&
+      isAddressEqual(owner, expected.operator) &&
+      isAddressEqual(recovery, expected.recovery) &&
+      broadcasters.length === 1 &&
+      isAddressEqual(broadcasters[0]!, expected.broadcaster) &&
+      executorRoles.length === 1 &&
+      executorRoles[0] === EXECUTOR_ROLE &&
+      broadcasterRoles.length === 2 &&
+      broadcasterRoles.includes(ROLES.BROADCASTER_ROLE as Hex) &&
+      broadcasterRoles.includes(RECEIPT_BROADCASTER_ROLE) &&
+      matchesReceiptPermissions(signPermissions as Permission[], 1 << 3) &&
+      matchesReceiptPermissions(broadcastPermissions as Permission[], 1 << 6) &&
+      targets.length === 1 &&
+      isAddressEqual(targets[0]!, expected.receipt) &&
+      timeLock === 86400n &&
+      !receiptHooks.length &&
+      !handlerHooks.length;
+    return {
+      result: valid ? 'verified' : 'failed',
+      method: 'bloxchain_policy_readback',
+      observed_at,
+      expires_at: new Date(Date.now() + 300_000).toISOString(),
+      evidence: [{ kind: 'block', ref: `eip155:${SEPOLIA_CHAIN_ID}:${block}` }],
+      detail: {
+        account,
+        owner,
+        recovery,
+        broadcasters,
+        executor_roles: executorRoles,
+        broadcaster_roles: broadcasterRoles,
+        permitted_targets: targets,
+        receipt_selector: RECEIPT_SELECTOR,
+      },
+    };
+  } catch {
+    return {
+      result: 'unavailable',
+      method: 'bloxchain_policy_readback',
+      observed_at,
+      detail: { reason: 'policy_read_failed' },
+    };
+  }
+}

@@ -1,0 +1,684 @@
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { privateKeyToAccount, generatePrivateKey } from 'viem/accounts';
+import { createResultSigner, verifyEnvelope, verifyResult } from '@leash/identity';
+import type { DeliveryPayload, ResultPayload, CheckOutcome, CheckName } from '@leash/shared';
+import { buildApp } from '../src/app.js';
+import {
+  connectDatabase,
+  createOrganization,
+  migrate,
+  jsonValue,
+  type Database,
+} from '../src/database.js';
+import { claimRun, processRun, runOnce } from '../src/worker.js';
+import { deliverOnce } from '../src/outbox.js';
+import type { Adapters } from '../src/adapters.js';
+import { postgresTransactionJournal } from '../src/transaction-journal.js';
+import type { JournalEntry } from '@leash/identity';
+
+const databaseUrl = process.env.TEST_DATABASE_URL;
+const schema = `test_${randomUUID().replaceAll('-', '')}`;
+const signingKey = generateKeyPairSync('ed25519')
+  .privateKey.export({ type: 'pkcs8', format: 'pem' })
+  .toString();
+const signer = createResultSigner(signingKey);
+const success = (name: CheckName): CheckOutcome => ({
+  result: name === 'runtime' ? 'reachable' : name === 'sample_task' ? 'passed' : 'verified',
+  method: 'test_double',
+  observed_at: new Date().toISOString(),
+  evidence: [{ kind: 'test', ref: randomUUID() }],
+});
+
+describe.skipIf(!databaseUrl)('PostgreSQL onboarding integration', () => {
+  let sql: Database;
+  let admin: Database;
+  let app: ReturnType<typeof buildApp>;
+  let org: Awaited<ReturnType<typeof createOrganization>>;
+  let other: Awaited<ReturnType<typeof createOrganization>>;
+  let adapters: Adapters;
+  beforeAll(async () => {
+    admin = connectDatabase(databaseUrl!);
+    await admin.unsafe(`CREATE SCHEMA ${schema}`);
+    sql = connectDatabase(databaseUrl!, schema);
+    await migrate(sql);
+    await migrate(sql); // safe replay
+  });
+  beforeEach(async () => {
+    if (app) await app.close();
+    await sql`TRUNCATE organizations, agent_requests, agents, check_runs, check_outcomes, participant_checks, steps, challenges, outbox, rate_buckets CASCADE`;
+    org = await createOrganization(sql, 'Organization A');
+    other = await createOrganization(sql, 'Organization B');
+    adapters = {
+      provisionAgent: vi.fn(async ({ requestId }) => ({
+        id: requestId,
+        mode: 'provisioned' as const,
+        endpoint: 'https://agent.example',
+        wallets: [],
+      })),
+      verifyConsent: vi.fn(async () => success('operator_consent')),
+      check: vi.fn(async ({ name }) => success(name)),
+    };
+    app = buildApp({
+      sql,
+      signingKey,
+      setupSecret: 's'.repeat(48),
+      publicUrl: 'https://leash.example',
+      adapters,
+    });
+  });
+  afterAll(async () => {
+    if (app) await app.close();
+    if (sql) await sql.end();
+    if (admin) {
+      await admin.unsafe(`DROP SCHEMA ${schema} CASCADE`);
+      await admin.end();
+    }
+  });
+  const headers = () => ({
+    authorization: `Bearer ${org.api_key}`,
+    'idempotency-key': randomUUID(),
+  });
+  const input = (checks: CheckName[] = ['operator_consent', 'runtime']) => ({
+    reference: 'hackathon-agent',
+    action: 'provision',
+    checks,
+    resource_scope: { repo: 'example/public-demo', permissions: ['contents:read'] },
+    deadline: new Date(Date.now() + 86400_000).toISOString(),
+  });
+  async function create(checks?: CheckName[], extra = {}) {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/agent-requests',
+      headers: headers(),
+      payload: { ...input(checks), ...extra },
+    });
+    expect(response.statusCode, response.body).toBe(201);
+    return response.json<{ request_id: string; setup_url: string }>();
+  }
+  async function consent(created: { setup_url: string }) {
+    const path = new URL(created.setup_url).pathname;
+    const details = await app.inject({ method: 'GET', url: path });
+    return app.inject({
+      method: 'POST',
+      url: `${path}/consent`,
+      payload: { statement: details.json().consent_statement, signature: 'test-only-consent' },
+    });
+  }
+  async function detail(id: string) {
+    return (
+      await app.inject({ method: 'GET', url: `/v1/agent-requests/${id}`, headers: headers() })
+    ).json();
+  }
+
+  it('isolates organizations for reads, lists, refreshes and pagination cursors', async () => {
+    const created = await create();
+    const b = { authorization: `Bearer ${other.api_key}`, 'idempotency-key': randomUUID() };
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/v1/agent-requests/${created.request_id}`,
+          headers: b,
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/v1/agent-requests/${created.request_id}/refresh`,
+          headers: b,
+          payload: { checks: ['runtime'] },
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect(
+      (await app.inject({ method: 'GET', url: '/v1/agent-requests', headers: b })).json().items,
+    ).toEqual([]);
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/v1/agent-requests?before=${created.request_id}`,
+          headers: b,
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect((await app.inject({ method: 'GET', url: '/v1/agent-requests' })).statusCode).toBe(401);
+  });
+  it('paginates every request once with microsecond timestamps and UUID ties', async () => {
+    for (const timestamp of [
+      '2026-12-04T00:00:00.123900Z',
+      '2026-12-04T00:00:00.123900Z',
+      '2026-12-04T00:00:00.123800Z',
+      '2026-12-04T00:00:00.123100Z',
+      '2026-12-04T00:00:00.122999Z',
+    ]) {
+      const created = await create();
+      await sql`UPDATE agent_requests SET created_at = ${timestamp}::timestamptz WHERE id = ${created.request_id}`;
+    }
+    const expected = await sql<
+      { id: string }[]
+    >`SELECT id FROM agent_requests WHERE organization_id = ${org.organization_id} ORDER BY created_at DESC, id DESC`;
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < expected.length; page++) {
+      const response = await app.inject({
+        method: 'GET',
+        url: `/v1/agent-requests?limit=1${cursor ? `&before=${cursor}` : ''}`,
+        headers: headers(),
+      });
+      expect(response.statusCode).toBe(200);
+      const body: { items: { request_id: string }[]; next_cursor: string | null } = response.json();
+      seen.push(...body.items.map((item) => item.request_id));
+      cursor = body.next_cursor;
+      if (!cursor) break;
+    }
+    expect(cursor).toBeNull();
+    expect(seen).toEqual(expected.map((row) => row.id));
+  });
+  it('serializes signer nonce reservations in PostgreSQL and preserves signed transactions across reconnect', async () => {
+    const sender = '0x1111111111111111111111111111111111111111';
+    const journal = postgresTransactionJournal(sql);
+    const ids = [randomUUID(), randomUUID()];
+    const nonces = await Promise.all(
+      ids.map((id) =>
+        journal.withSenderLock(sender, async (session) => {
+          const nonce = await session.nextNonce(sender);
+          const entry = {
+            operation_id: id,
+            sender,
+            chain_id: 11155111,
+            nonce,
+            intent_hash: '0x01',
+            serialized: '0x02',
+            transaction_hash: '0x03',
+            intent: {
+              operation_id: id,
+              authorization_digest: '0x04',
+              sender,
+              chain_id: 11155111,
+              to: sender,
+              data: '0x',
+              value: '0',
+            },
+          } satisfies JournalEntry;
+          await session.save(entry);
+          return nonce;
+        }),
+      ),
+    );
+    expect(new Set(nonces).size).toBe(2);
+    const reconnected = connectDatabase(databaseUrl!, schema);
+    try {
+      const resumed = await postgresTransactionJournal(reconnected).withSenderLock(
+        sender,
+        (session) => session.find(ids[0]!),
+      );
+      expect(resumed?.serialized).toBe('0x02');
+    } finally {
+      await reconnected.end();
+    }
+  });
+  it('creates once across concurrent retries and rejects changed input', async () => {
+    const h = headers();
+    const body = input();
+    const responses = await Promise.all(
+      Array.from({ length: 8 }, () =>
+        app.inject({ method: 'POST', url: '/v1/agent-requests', headers: h, payload: body }),
+      ),
+    );
+    expect(responses.map((response) => response.statusCode).sort()).toEqual([
+      200, 200, 200, 200, 200, 200, 200, 201,
+    ]);
+    expect(new Set(responses.map((r) => r.json().request_id)).size).toBe(1);
+    expect(new Set(responses.map((r) => r.json().setup_url)).size).toBe(1);
+    expect((await sql`SELECT id FROM agent_requests`).length).toBe(1);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/v1/agent-requests',
+          headers: h,
+          payload: { ...body, reference: 'different' },
+        })
+      ).statusCode,
+    ).toBe(409);
+    const stored = JSON.stringify(await sql`SELECT * FROM agent_requests`);
+    expect(stored).not.toContain(
+      new URL(responses[0]!.json().setup_url).pathname.split('/').at(-1),
+    );
+    expect(JSON.stringify(await sql`SELECT * FROM organizations`)).not.toContain(org.api_key);
+  });
+  it('rejects expired capabilities and validates strict request scope', async () => {
+    const created = await create();
+    await sql`UPDATE agent_requests SET setup_expires_at = now() - interval '1 second'`;
+    expect(
+      (await app.inject({ method: 'GET', url: new URL(created.setup_url).pathname })).statusCode,
+    ).toBe(404);
+    for (const change of [
+      { checks: ['runtime'] },
+      { checks: ['operator_consent', 'proof_of_personhood'] },
+      { unexpected: true },
+      { deadline: 'yesterday' },
+      { webhook_url: 'http://localhost' },
+    ]) {
+      expect(
+        (
+          await app.inject({
+            method: 'POST',
+            url: '/v1/agent-requests',
+            headers: headers(),
+            payload: { ...input(), ...change },
+          })
+        ).statusCode,
+      ).toBe(400);
+    }
+  });
+  it('does not enqueue without verified request-specific consent', async () => {
+    const created = await create();
+    expect(await runOnce(sql, adapters, signer)).toBe(false);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `${new URL(created.setup_url).pathname}/consent`,
+          payload: { statement: 'generic consent', signature: 'x' },
+        })
+      ).statusCode,
+    ).toBe(400);
+    delete adapters.verifyConsent;
+    expect((await consent(created)).statusCode).toBe(503);
+    expect(await runOnce(sql, adapters, signer)).toBe(false);
+  });
+  it('processes independent checks and signs truthful partial failure with unrequested outcomes', async () => {
+    adapters.check = vi.fn(async ({ name }) => {
+      if (name === 'sample_task') throw new Error('private provider error');
+      return success(name);
+    });
+    const created = await create(['operator_consent', 'runtime', 'sample_task']);
+    expect((await consent(created)).statusCode).toBe(200);
+    expect(await runOnce(sql, adapters, signer)).toBe(true);
+    const view = await detail(created.request_id);
+    expect(view.state).toBe('action_required');
+    expect(view.checks.runtime.result).toBe('reachable');
+    expect(view.checks.sample_task.result).toBe('unavailable');
+    expect(view.checks.proof_of_personhood.result).toBe('not_requested');
+    expect(JSON.stringify(view)).not.toContain('private provider error');
+    const payload = verifyEnvelope<ResultPayload>(view.signed_result, signer.jwks);
+    expect(payload.organization_id).toBe(org.organization_id);
+    expect(payload.state).toBe('action_required');
+  });
+  it('requires the receiver audience, fresh evidence and all required checks for admission', async () => {
+    const created = await create();
+    await consent(created);
+    await runOnce(sql, adapters, signer);
+    const view = await detail(created.request_id);
+    const expected = {
+      organizationId: org.organization_id,
+      requestId: created.request_id,
+      requiredChecks: ['runtime'] as CheckName[],
+    };
+    expect(verifyResult(view.signed_result, signer.jwks, expected).state).toBe('completed');
+    expect(() =>
+      verifyResult(view.signed_result, signer.jwks, {
+        ...expected,
+        organizationId: other.organization_id,
+      }),
+    ).toThrow('audience');
+    expect(() =>
+      verifyResult(view.signed_result, signer.jwks, {
+        ...expected,
+        requiredChecks: ['sample_task'],
+      }),
+    ).toThrow('missing');
+    expect(() =>
+      verifyResult(view.signed_result, signer.jwks, {
+        ...expected,
+        now: new Date(Date.now() + 301_000),
+      }),
+    ).toThrow('stale');
+    expect(() =>
+      verifyResult(view.signed_result, signer.jwks, {
+        ...expected,
+        now: new Date(Date.now() + 3601_000),
+      }),
+    ).toThrow('expired');
+  });
+  it.each(['throws', 'missing', 'unavailable'])(
+    'recovers consent refresh after a transient verifier failure (%s)',
+    async (failure) => {
+      const created = await create();
+      await consent(created);
+      await runOnce(sql, adapters, signer);
+      const [prior] =
+        await sql`SELECT outcome FROM participant_checks WHERE request_id = ${created.request_id} AND name = 'operator_consent'`;
+      const failedCheck = vi.fn(async (): Promise<CheckOutcome> => {
+        if (failure === 'throws') throw new Error('temporary verifier outage');
+        return { result: 'unavailable', observed_at: new Date().toISOString() };
+      });
+      if (failure === 'missing') delete adapters.check;
+      else adapters.check = failedCheck;
+      const refresh = () =>
+        app.inject({
+          method: 'POST',
+          url: `/v1/agent-requests/${created.request_id}/refresh`,
+          headers: headers(),
+          payload: { checks: ['runtime', 'operator_consent'] },
+        });
+      expect((await refresh()).statusCode).toBe(202);
+      await runOnce(sql, adapters, signer);
+      const failed = await detail(created.request_id);
+      expect(failed.state).toBe('action_required');
+      expect(failed.checks.operator_consent.result).toBe('unavailable');
+      expect(failed.checks.runtime.detail.reason).toBe('valid_consent_required');
+      expect(failedCheck).toHaveBeenCalledTimes(failure === 'missing' ? 0 : 1);
+      const [stored] =
+        await sql`SELECT outcome FROM participant_checks WHERE request_id = ${created.request_id} AND name = 'operator_consent'`;
+      expect(stored?.outcome).toEqual(prior?.outcome);
+      expect(
+        verifyEnvelope<ResultPayload>(failed.signed_result, signer.jwks).checks.operator_consent
+          .result,
+      ).toBe('unavailable');
+
+      adapters.check = vi.fn(async ({ name }) => success(name));
+      expect((await refresh()).statusCode).toBe(202);
+      await runOnce(sql, adapters, signer);
+      const recovered = await detail(created.request_id);
+      expect(recovered.state).toBe('completed');
+      expect(recovered.checks.operator_consent.result).toBe('verified');
+      expect(recovered.checks.runtime.result).toBe('reachable');
+      expect(adapters.check).toHaveBeenCalledTimes(2);
+      expect(adapters.provisionAgent).toHaveBeenCalledTimes(1);
+    },
+  );
+  it('keeps an unavailable consent checkpoint blocking when a worker resumes the same run', async () => {
+    const created = await create();
+    await consent(created);
+    await runOnce(sql, adapters, signer);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/v1/agent-requests/${created.request_id}/refresh`,
+          headers: headers(),
+          payload: { checks: ['operator_consent', 'runtime'] },
+        })
+      ).statusCode,
+    ).toBe(202);
+    const first = (await claimRun(sql))!;
+    const unavailable = { result: 'unavailable', observed_at: new Date().toISOString() };
+    await sql`INSERT INTO check_outcomes(run_id, name, outcome) VALUES (${first.id}, 'operator_consent', ${sql.json(unavailable)})`;
+    await sql`UPDATE check_runs SET lease_until = now() - interval '1 second' WHERE id = ${first.id}`;
+    adapters.check = vi.fn(async ({ name }) => success(name));
+    await processRun(sql, (await claimRun(sql))!, adapters, signer);
+    expect(adapters.check).not.toHaveBeenCalled();
+    const view = await detail(created.request_id);
+    expect(view.checks.operator_consent.result).toBe('unavailable');
+    expect(view.checks.runtime.detail.reason).toBe('valid_consent_required');
+  });
+  it('does not let a refresh revive expired consent', async () => {
+    const created = await create();
+    await consent(created);
+    await runOnce(sql, adapters, signer);
+    const expired = {
+      ...success('operator_consent'),
+      observed_at: new Date(Date.now() - 2000).toISOString(),
+      expires_at: new Date(Date.now() - 1000).toISOString(),
+    };
+    await sql`UPDATE participant_checks SET outcome = ${sql.json(jsonValue(expired))} WHERE request_id = ${created.request_id} AND name = 'operator_consent'`;
+    adapters.check = vi.fn(async ({ name }) => success(name));
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/v1/agent-requests/${created.request_id}/refresh`,
+          headers: headers(),
+          payload: { checks: ['operator_consent', 'runtime'] },
+        })
+      ).statusCode,
+    ).toBe(202);
+    await runOnce(sql, adapters, signer);
+    expect(adapters.check).not.toHaveBeenCalled();
+    expect((await detail(created.request_id)).state).toBe('action_required');
+  });
+  it('stops later operations after a fresh consent check reports revocation', async () => {
+    const created = await create();
+    await consent(created);
+    await runOnce(sql, adapters, signer);
+    adapters.check = vi.fn(async ({ name }) => ({ ...success(name), result: 'failed' as const }));
+    const refreshed = await app.inject({
+      method: 'POST',
+      url: `/v1/agent-requests/${created.request_id}/refresh`,
+      headers: headers(),
+      payload: { checks: ['runtime', 'operator_consent'] },
+    });
+    expect(refreshed.statusCode).toBe(202);
+    await runOnce(sql, adapters, signer);
+    const view = await detail(created.request_id);
+    expect(view.checks.operator_consent.result).toBe('failed');
+    expect(view.checks.runtime.result).toBe('unavailable');
+    expect(view.failed_steps).toContain('operator_consent');
+    expect(adapters.check).toHaveBeenCalledTimes(1);
+    expect(adapters.provisionAgent).toHaveBeenCalledTimes(1);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/v1/agent-requests/${created.request_id}/refresh`,
+          headers: headers(),
+          payload: { checks: ['operator_consent', 'runtime'] },
+        })
+      ).statusCode,
+    ).toBe(202);
+    await runOnce(sql, adapters, signer);
+    expect(adapters.check).toHaveBeenCalledTimes(1);
+    const [stored] =
+      await sql`SELECT outcome FROM participant_checks WHERE request_id = ${created.request_id} AND name = 'operator_consent'`;
+    expect(stored?.outcome.result).toBe('failed');
+  });
+  it('reports missing provisioning explicitly without creating an agent', async () => {
+    delete adapters.provisionAgent;
+    const created = await create();
+    await consent(created);
+    await runOnce(sql, adapters, signer);
+    const view = await detail(created.request_id);
+    expect(view.agent).toBeNull();
+    expect(view.failed_steps).toEqual(['provision_agent', 'runtime']);
+    expect(verifyEnvelope<ResultPayload>(view.signed_result, signer.jwks).failed_steps).toEqual(
+      view.failed_steps,
+    );
+  });
+  it('refreshes selected checks, reuses the agent, hides stale successes while queued, and rejects scope expansion', async () => {
+    const created = await create(['operator_consent', 'runtime', 'sample_task']);
+    await consent(created);
+    await runOnce(sql, adapters, signer);
+    const previous = await detail(created.request_id);
+    const h = headers();
+    const response = await app.inject({
+      method: 'POST',
+      url: `/v1/agent-requests/${created.request_id}/refresh`,
+      headers: h,
+      payload: { checks: ['runtime'] },
+    });
+    expect(response.statusCode).toBe(202);
+    expect((await detail(created.request_id)).checks.runtime.result).toBe('pending');
+    const replay = await app.inject({
+      method: 'POST',
+      url: `/v1/agent-requests/${created.request_id}/refresh`,
+      headers: h,
+      payload: { checks: ['runtime'] },
+    });
+    expect(replay.json().run_id).toBe(response.json().run_id);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/v1/agent-requests/${created.request_id}/refresh`,
+          headers: headers(),
+          payload: { checks: ['github_access'] },
+        })
+      ).statusCode,
+    ).toBe(400);
+    await runOnce(sql, adapters, signer);
+    const next = await detail(created.request_id);
+    expect(next.checks.runtime.evidence).not.toEqual(previous.checks.runtime.evidence);
+    expect(next.checks.sample_task).toEqual(previous.checks.sample_task);
+    expect(adapters.provisionAgent).toHaveBeenCalledTimes(1);
+    expect(adapters.check).toHaveBeenCalledTimes(3);
+  });
+  it('recovers an expired lease, fences an old worker and preserves completed steps across reconnect', async () => {
+    const created = await create();
+    await consent(created);
+    const first = (await claimRun(sql))!;
+    expect(await claimRun(sql)).toBeUndefined();
+    const record = {
+      id: created.request_id,
+      mode: 'provisioned',
+      endpoint: 'https://agent.example',
+      wallets: [],
+    };
+    await sql`INSERT INTO agents(request_id, record) VALUES (${created.request_id}, ${sql.json(record)})`;
+    await sql`INSERT INTO steps(request_id, name, data) VALUES (${created.request_id}, 'provision', ${sql.json(record)})`;
+    await sql`INSERT INTO check_outcomes(run_id, name, outcome) VALUES (${first.id}, 'operator_consent', ${sql.json(jsonValue(success('operator_consent')))})`;
+    await sql`UPDATE check_runs SET lease_until = now() - interval '1 second' WHERE id = ${first.id}`;
+    await app.close();
+    await sql.end();
+    sql = connectDatabase(databaseUrl!, schema);
+    app = buildApp({
+      sql,
+      signingKey,
+      setupSecret: 's'.repeat(48),
+      publicUrl: 'https://leash.example',
+      adapters,
+    });
+    const recovered = (await claimRun(sql))!;
+    await expect(processRun(sql, first, adapters, signer)).rejects.toThrow('Worker lease lost');
+    await processRun(sql, recovered, adapters, signer);
+    expect((await detail(created.request_id)).state).toBe('completed');
+    expect(adapters.provisionAgent).not.toHaveBeenCalled();
+    expect((await sql`SELECT * FROM agents`).length).toBe(1);
+  });
+  it('stores result and outbox together, retries the same signed delivery and stops on permanent errors', async () => {
+    const created = await create(undefined, { webhook_url: 'https://receiver.example/hooks' });
+    await consent(created);
+    await runOnce(sql, adapters, signer);
+    const send = vi.fn().mockResolvedValueOnce(500).mockResolvedValueOnce(200);
+    await deliverOnce(sql, send, () => 0.5);
+    await sql`UPDATE outbox SET next_attempt_at = now() - interval '1 second'`;
+    await deliverOnce(sql, send);
+    expect(send.mock.calls[0]).toEqual(send.mock.calls[1]);
+    const envelope = JSON.parse(send.mock.calls[0]![1]);
+    const payload = verifyEnvelope<DeliveryPayload>(envelope, signer.jwks);
+    expect(payload.request_id).toBe(created.request_id);
+    expect(payload.delivery_id).toBe(send.mock.calls[0]![2]);
+    expect((await sql`SELECT state FROM outbox`)[0]?.state).toBe('delivered');
+    await sql`UPDATE outbox SET state = 'pending', next_attempt_at = now()`;
+    await deliverOnce(sql, async () => 400);
+    expect((await sql`SELECT state FROM outbox`)[0]?.state).toBe('dead');
+  });
+  it('does not send a ninth webhook after the eighth delivery lease expires', async () => {
+    const created = await create(undefined, { webhook_url: 'https://receiver.example/hooks' });
+    await consent(created);
+    await runOnce(sql, adapters, signer);
+    await sql`UPDATE outbox SET state = 'delivering', attempts = 8, lease_until = now() - interval '1 second'`;
+    const send = vi.fn(async () => 200);
+    await deliverOnce(sql, send);
+    expect(send).not.toHaveBeenCalled();
+    expect((await sql`SELECT state FROM outbox`)[0]?.state).toBe('dead');
+  });
+  it('uses one-use wallet challenges and separates operator and agent roles', async () => {
+    const created = await create(['operator_consent', 'agent_wallet_control']);
+    const path = new URL(created.setup_url).pathname;
+    const account = privateKeyToAccount(generatePrivateKey());
+    async function prove(role: string) {
+      const challenge = (
+        await app.inject({
+          method: 'POST',
+          url: `${path}/wallet-challenge`,
+          payload: { address: account.address, role },
+        })
+      ).json();
+      const body = {
+        challenge_id: challenge.challenge_id,
+        signature: await account.signMessage({ message: challenge.message }),
+      };
+      const response = await app.inject({
+        method: 'POST',
+        url: `${path}/wallet-verify`,
+        payload: body,
+      });
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.json().check.result).toBe('verified');
+      expect(
+        (await app.inject({ method: 'POST', url: `${path}/wallet-verify`, payload: body }))
+          .statusCode,
+      ).toBe(409);
+    }
+    await prove('operator_wallet');
+    expect((await app.inject({ method: 'GET', url: path })).json().remaining).toContain(
+      'agent_wallet_control',
+    );
+    await prove('agent_wallet');
+    await consent(created);
+    await runOnce(sql, adapters, signer);
+    expect((await detail(created.request_id)).agent.wallets).toHaveLength(2);
+  });
+  it('rejects cross-request challenge replay and consumes failed attempts', async () => {
+    const a = await create(['operator_consent', 'agent_wallet_control']);
+    const b = await create(['operator_consent', 'agent_wallet_control']);
+    const account = privateKeyToAccount(generatePrivateKey());
+    const aPath = new URL(a.setup_url).pathname;
+    const challenge = (
+      await app.inject({
+        method: 'POST',
+        url: `${aPath}/wallet-challenge`,
+        payload: { address: account.address, role: 'agent_wallet' },
+      })
+    ).json();
+    const body = { challenge_id: challenge.challenge_id, signature: 'invalid' };
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `${new URL(b.setup_url).pathname}/wallet-verify`,
+          payload: body,
+        })
+      ).statusCode,
+    ).toBe(409);
+    expect(
+      (await app.inject({ method: 'POST', url: `${aPath}/wallet-verify`, payload: body })).json()
+        .check.result,
+    ).toBe('failed');
+    expect(
+      (await app.inject({ method: 'POST', url: `${aPath}/wallet-verify`, payload: body }))
+        .statusCode,
+    ).toBe(409);
+  });
+  it('enforces shared organization quotas independently of process restarts', async () => {
+    await app.close();
+    app = buildApp({
+      sql,
+      signingKey,
+      setupSecret: 's'.repeat(48),
+      publicUrl: 'https://leash.example',
+      organizationRateLimit: 2,
+    });
+    for (let i = 0; i < 2; i++)
+      expect((await app.inject({ url: '/v1/agent-requests', headers: headers() })).statusCode).toBe(
+        200,
+      );
+    const denied = await app.inject({ url: '/v1/agent-requests', headers: headers() });
+    expect(denied.statusCode).toBe(429);
+    expect(denied.headers['retry-after']).toBe('60');
+    expect(
+      (
+        await app.inject({
+          url: '/v1/agent-requests',
+          headers: { authorization: `Bearer ${other.api_key}` },
+        })
+      ).statusCode,
+    ).toBe(200);
+  });
+});

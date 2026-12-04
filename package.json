@@ -9,17 +9,19 @@
     "pnpm": "11.9.0"
   },
   "scripts": {
-    "dev": "pnpm --parallel --filter \"./apps/*\" dev",
+    "dev": "pnpm build:packages && pnpm --parallel --filter \"./apps/*\" dev",
     "dev:web": "pnpm --filter @leash/web dev",
     "dev:portal": "pnpm --filter @leash/sample-portal dev",
-    "dev:api": "pnpm --filter @leash/api dev",
+    "dev:api": "pnpm build:packages && pnpm --filter @leash/api dev",
+    "build:packages": "pnpm --filter \"./packages/*\" -r build",
     "build": "pnpm --filter \"./packages/*\" --filter \"./apps/*\" -r build",
-    "typecheck": "pnpm -r --if-present typecheck",
+    "typecheck": "pnpm -r --if-present typecheck && tsc -p tsconfig.tests.json",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "pnpm typecheck && pnpm lint && pnpm format:check",
+    "check": "pnpm build:packages && pnpm typecheck && pnpm lint && pnpm format:check",
     "test": "vitest run",
+    "test:smoke": "node apps/api/test/smoke.mjs",
     "test:e2e": "playwright test",
     "db:up": "docker compose up -d postgres",
     "db:down": "docker compose down"

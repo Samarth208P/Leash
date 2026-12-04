@@ -25,7 +25,7 @@ Part 1 is the work you run on your own machine and check by looking at it: the w
 
 ## Shared contract
 
-This section is identical in both docs. Change it only by agreement and update both files in the same commit.
+This section is identical in both docs. Changes are proposed in PR #4 for both contributors to review before merge; update both files together. Runtime schemas in packages/shared and docs/api-contract.md specify exact v1 fields. The tables below describe responsibilities; adapters.ts defines executable function signatures.
 
 **Layout:** `apps/web`, `apps/sample-portal`, `packages/github`, `packages/operator`, `packages/agent` (Part 1). `apps/api`, `packages/identity`, `contracts/` (Part 2). `packages/shared` belongs to both of us. **Starter stack:** TypeScript, Node 22, pnpm, Next.js/React/Tailwind, Fastify, Postgres/Drizzle, viem, wagmi/RainbowKit, Octokit, Zod and Bloxchain SDK/contracts. Vitest/Playwright and ESLint/Prettier are configured; Docker/Foundry are separate prerequisites. See [local setup](docs/local-setup.md). **Testnet:** Sepolia.
 
@@ -34,7 +34,7 @@ This section is identical in both docs. Change it only by agreement and update b
 ```ts
 type CheckName =
   | "operator_consent" | "team_membership" | "proof_of_personhood" | "github_access"
-  | "agent_control" | "agent_wallet_control" | "ens_binding" | "runtime" | "sample_task";
+  | "agent_control" | "agent_wallet_control" | "ens_binding" | "ens_resolution" | "account_policy" | "runtime" | "sample_task";
 
 type CheckResult = "verified" | "failed" | "unavailable" | "not_requested" | "pending"
                  | "reachable" | "unreachable" | "passed";   // runtime and sample_task use these
@@ -55,13 +55,14 @@ interface AgentRecord {
   signing_key?: string;          // agent's HTTP signing public key
   ens?: string;
   registry?: { chain_id: number; standard: "ERC-8004"; address: string; agent_id: string };
+  governed_account?: { chain_id: 11155111; address: string; operator: string; executor: string; broadcaster: string; recovery: string };
   wallets: { role: "agent_wallet" | "operator_wallet" | "payment_address"; chain_id: number; address: string }[];
 }
 ```
 
 ### Functions Part 1 provides (called by Part 2's orchestrator)
 
-Provisioning is idempotent on `requestId`: retries reuse the same agent, identity and governed account. Check refreshes perform fresh observations; a check-run ID distinguishes a new run from a retry of that run. Never reuse a stale check just because the request ID matches.
+Provisioning is idempotent on `requestId`: retries reuse the same agent, identity and governed account. Check refreshes perform fresh observations; a check-run ID distinguishes a new run from a retry of that run. Never reuse a stale check just because the request ID matches. API adapters receive operation IDs and AbortSignals; they must reconcile external writes after a crash. Missing real adapters return unavailable. Public metadata and account-policy approval are separate from ordinary onboarding consent.
 
 | Function | Returns |
 | --- | --- |
@@ -91,13 +92,14 @@ Provisioning is idempotent on `requestId`: retries reuse the same agent, identit
 | `POST /participant/{setupToken}/consent` | Participant flow: signed consent statement |
 | `POST /participant/{setupToken}/github-installed` | Participant flow: GitHub App install callback |
 | `POST /participant/{setupToken}/wallet-challenge`, `POST /participant/{setupToken}/wallet-verify` | Participant flow: wallet connect |
+| `POST /participant/{setupToken}/agent-challenge`, `POST /participant/{setupToken}/agent-verify` | Participant flow: existing-agent proof plus endpoint verification |
 | `GET /.well-known/leash-keys` | Sample portal: public key for result and webhook signatures |
 
-Webhooks are `POST`ed to the organizer's URL with the signed result, `request_id` and a unique `delivery_id`.
+Creation/refresh require Idempotency-Key. Results use versioned Ed25519 envelopes and per-run observation times; webhook retries preserve signed bytes/delivery ID. Read [API v1](docs/api-contract.md), [chain approval and custody](docs/chain-integration.md) and the shared schemas before implementing consumers.
 
 ## Milestones
 
-Starter folders and dependencies are initialized. GitHub App setup, runtime provisioning, domain types and live partner integrations remain unimplemented; the starter alone does not complete M0.
+Backend API, domain schemas and local identity/contract tests are proposed in PR #4. GitHub App setup, runtime provisioning, live partner integration and frontend flows remain pending; M0 and the live milestones are not complete. See the backend handoff for actual evidence.
 
 | # | Part 1 (djay) | Together |
 | --- | --- | --- |
@@ -108,6 +110,8 @@ Starter folders and dependencies are initialized. GitHub App setup, runtime prov
 | **M4** | Runtime metrics from your side: setup time, health-check latency, run duration, cost. | Demo run. |
 
 ## How to work through it
+
+Start with the [backend integration guide](docs/djay-integration-guide.md). It maps the implemented API to your service adapters, gives local setup and flow steps, and identifies the chain/approval dependencies to coordinate with sam. PR #4 must be reviewed and synchronized before treating it as the integration baseline.
 
 - Take one numbered row at a time, so each piece of work stays small.
 - For rows 1–3, start the dev server and check the pages in a browser, not just that the code builds.

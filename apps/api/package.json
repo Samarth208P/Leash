@@ -7,22 +7,26 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "db:migrate": "tsx src/cli.ts migrate",
+    "organization:create": "tsx src/cli.ts organization",
+    "keygen": "tsx src/cli.ts keygen"
   },
   "dependencies": {
-    "fastify": "5.12.8",
     "@fastify/cors": "11.4.3",
     "@fastify/rate-limit": "11.3.0",
-    "drizzle-orm": "0.45.4",
-    "postgres": "4.2.0",
-    "zod": "3.25.76",
-    "@leash/shared": "workspace:*",
-    "@leash/github": "workspace:*",
-    "@leash/operator": "workspace:*",
     "@leash/agent": "workspace:*",
-    "@leash/identity": "workspace:*"
+    "@leash/github": "workspace:*",
+    "@leash/identity": "workspace:*",
+    "@leash/operator": "workspace:*",
+    "@leash/shared": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "fastify": "5.12.8",
+    "postgres": "4.2.0",
+    "zod": "3.25.76"
   },
   "devDependencies": {
-    "drizzle-kit": "0.31.11"
+    "drizzle-kit": "0.31.11",
+    "viem": "2.58.8"
   }
 }
