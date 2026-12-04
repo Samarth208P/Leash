@@ -1,7 +1,9 @@
+import { bounded } from './adapters.js';
+import { readinessTimeoutMs } from './readiness.js';
 import { createResultSigner } from '@leash/identity';
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
-import { connectDatabase } from './database.js';
+import { assertMigrationReady, connectDatabase } from './database.js';
 import { runOnce } from './worker.js';
 import { deliverOnce } from './outbox.js';
 import { createAdapters } from './integrations.js';
@@ -38,8 +40,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const)
     void close();
   });
 try {
-  const versions = await sql`SELECT version FROM leash_migrations WHERE version = 1`;
-  if (!versions.length) throw new Error('Migration required');
+  await bounded((signal) => assertMigrationReady(sql, signal), readinessTimeoutMs);
   await app.listen({ host: config.HOST, port: config.PORT });
   if (!closing)
     workers = startBackgroundWorkers(
@@ -51,7 +52,9 @@ try {
         app.log.error({ task }, 'Background operation failed; durable lease will permit recovery'),
     );
 } catch {
-  app.log.error('Startup failed; verify configuration and run db:migrate');
+  app.log.error(
+    'Startup failed; check configuration, database connectivity and migration compatibility',
+  );
   await close();
   process.exitCode = 1;
 }

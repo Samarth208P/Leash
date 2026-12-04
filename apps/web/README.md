@@ -2,6 +2,8 @@
 
 Owner: djay. Participant setup flow (row 1 of [djay.md](../../djay.md)); the organizer dashboard is not built yet.
 
+For the proposed publication and policy approval screens, read the [identity and governed-account plan](../../docs/identity-and-accounts/README.md).
+
 ## Participant setup flow
 
 `/participant/{setupToken}` is the page behind the setup link an organizer gets from `POST /v1/agent-requests`. It shows the request, the exact consent statement and what's left, and walks the participant through:
