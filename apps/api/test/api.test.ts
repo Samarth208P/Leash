@@ -1,3 +1,5 @@
+import { issueApproval, acceptApproval, requireApproval } from '../src/services/approvals.js';
+import { approvalTypedData } from '@leash/identity';
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { privateKeyToAccount, generatePrivateKey } from 'viem/accounts';
@@ -111,6 +113,48 @@ describe.skipIf(!databaseUrl)('PostgreSQL onboarding integration', () => {
     ).json();
   }
 
+  it('requires current separate operator approval and consumes concurrent submissions once', async () => {
+    const created = await create(['operator_consent', 'ens_binding', 'account_policy']);
+    const operator = privateKeyToAccount(generatePrivateKey());
+    const scope = {
+      purpose: 'publication' as const,
+      audience: 'https://leash.example',
+      requestId: created.request_id,
+      organizationId: org.organization_id,
+      operator: operator.address,
+      intentDigest: `0x${'ab'.repeat(32)}` as const,
+    };
+    await expect(issueApproval(sql, scope)).rejects.toThrow('unavailable');
+    // The request-scoped consent adapter must identify this same operator.
+    adapters.verifyConsent = async () => ({
+      ...success('operator_consent'),
+      evidence: [{ kind: 'operator_address', ref: operator.address }],
+    });
+    await consent(created);
+    await expect(
+      issueApproval(sql, { ...scope, operator: privateKeyToAccount(generatePrivateKey()).address }),
+    ).rejects.toThrow('unavailable');
+    const challenge = await issueApproval(sql, scope);
+    expect(await issueApproval(sql, scope)).toEqual(challenge);
+    await expect(requireApproval(sql, scope)).rejects.toThrow('unavailable');
+    const sig = await operator.signTypedData(approvalTypedData(challenge));
+    const submitted = await Promise.allSettled([
+      acceptApproval(sql, scope, sig),
+      acceptApproval(sql, scope, sig),
+    ]);
+    expect(submitted.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(await requireApproval(sql, scope)).toBe(scope.intentDigest);
+    await expect(requireApproval(sql, { ...scope, purpose: 'account_policy' })).rejects.toThrow(
+      'unavailable',
+    );
+    await expect(
+      issueApproval(sql, { ...scope, organizationId: other.organization_id }),
+    ).rejects.toThrow('unavailable');
+    await issueApproval(sql, { ...scope, intentDigest: `0x${'11'.repeat(32)}` });
+    await expect(requireApproval(sql, scope)).rejects.toThrow('unavailable');
+    await sql`UPDATE organizations SET disabled=true WHERE id=${org.organization_id}`;
+    await expect(issueApproval(sql, scope)).rejects.toThrow('unavailable');
+  });
   it('isolates organizations for reads, lists, refreshes and pagination cursors', async () => {
     const created = await create();
     const b = { authorization: `Bearer ${other.api_key}`, 'idempotency-key': randomUUID() };

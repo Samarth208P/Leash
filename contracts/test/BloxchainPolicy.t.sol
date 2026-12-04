@@ -12,28 +12,38 @@ interface PolicyVm {
     function addr(uint256 key) external returns (address);
     function sign(uint256 key, bytes32 digest) external returns (uint8, bytes32, bytes32);
     function expectRevert() external;
+    function expectRevert(bytes calldata) external;
 }
 /// @dev Local EVM integration with the installed Bloxchain 2.0.0 contracts.
 /// Uses real owner-signed configuration; no storage injection or self-call impersonation.
-contract BloxchainPolicyTest {
+abstract contract BloxchainPolicyFixture {
     PolicyVm constant vm = PolicyVm(address(uint160(uint256(keccak256("hevm cheat code")))));
-    uint256 constant OWNER_KEY = 0xa11ce;
-    uint256 constant EXECUTOR_KEY = 0xb0b;
+    uint256 OWNER_KEY = uint256(keccak256("leash local test owner v1"));
+    uint256 EXECUTOR_KEY = uint256(keccak256("leash local test executor v1"));
     address owner;
     address executor;
-    address constant BROADCASTER = address(0x1111);
-    address constant RECOVERY = address(0x2222);
+    address BROADCASTER = address(0x1111);
+    address RECOVERY = address(0x2222);
     BasicAccount account;
     BasicFactory factory;
     ResearchReceipt receipt;
     bytes32 constant ROLE = keccak256("LEASH_RESEARCH_EXECUTOR");
     bytes32 constant OPERATION = keccak256("LEASH_RECEIPT");
-    bytes32 constant REQUEST = keccak256("request");
-    bytes32 constant RESULT = keccak256("public report");
+    bytes32 REQUEST = keccak256("request");
+    bytes32 RESULT = keccak256("public report");
 
-    function setUp() public {
+    function createFactory() internal virtual returns (BasicFactory) {
+        return new BasicFactory(address(new BasicAccount()));
+    }
+    bool internal previewOnly;
+    function setUp() public virtual {
         owner = vm.addr(OWNER_KEY); executor = vm.addr(EXECUTOR_KEY);
-        factory = new BasicFactory(address(new BasicAccount()));
+        factory = createFactory();
+        if (previewOnly) {
+            account = BasicAccount(payable(factory.predictClone(owner,owner,0,REQUEST)));
+            receipt = new ResearchReceipt(address(this));
+            return;
+        }
         vm.prank(owner);
         account = BasicAccount(payable(factory.cloneBloxDeterministic(owner, BROADCASTER, RECOVERY, 1 days, 0, REQUEST)));
         receipt = new ResearchReceipt(address(this));
@@ -93,7 +103,7 @@ contract BloxchainPolicyTest {
         ResearchReceipt forbidden = new ResearchReceipt(address(this));
         forbidden.authorize(REQUEST, address(account), uint64(block.timestamp + 1 days));
         EngineBlox.MetaTransaction memory meta = _meta(EXECUTOR_KEY, address(forbidden), ResearchReceipt.submitReceipt.selector, account.requestAndApproveExecution.selector, OPERATION, abi.encode(REQUEST, RESULT));
-        vm.prank(BROADCASTER); vm.expectRevert(); account.requestAndApproveExecution(meta);
+        vm.prank(BROADCASTER); vm.expectRevert(abi.encodeWithSignature("TargetNotWhitelisted(address,bytes4)",address(forbidden),ResearchReceipt.submitReceipt.selector)); account.requestAndApproveExecution(meta);
         require(forbidden.receipts(REQUEST) == bytes32(0));
     }
     function testBloxchainRejectsExecutorAdministration() public {
@@ -108,3 +118,5 @@ contract BloxchainPolicyTest {
         vm.prank(owner); vm.expectRevert(); factory.cloneBloxDeterministic(owner, BROADCASTER, RECOVERY, 1 days, 0, REQUEST);
     }
 }
+
+contract BloxchainPolicyTest is BloxchainPolicyFixture {}

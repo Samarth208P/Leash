@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import type { PublicClient } from 'viem';
+import { encodeAbiParameters, encodeEventTopics, type PublicClient, type Hex } from 'viem';
 import { GUARD_CONTROLLER_FUNCTION_SELECTORS } from '@bloxchain/sdk';
 import {
   identityPublication,
+  identityRegistryAbi,
+  type TransactionIntent,
   registryVerificationKey,
   registerIdentity,
   verifyIdentity,
@@ -21,6 +23,8 @@ const operator = '0x1111111111111111111111111111111111111111';
 const registry = '0x2222222222222222222222222222222222222222';
 const config: IdentityConfig = {
   operator,
+  issuer: '0x6666666666666666666666666666666666666666',
+  recordWriter: '0x7777777777777777777777777777777777777777',
   registry,
   resolver: '0x3333333333333333333333333333333333333333',
   parentRegistry: '0x4444444444444444444444444444444444444444',
@@ -54,6 +58,11 @@ describe('identity publication and current chain evidence', () => {
       },
     };
     const original = identityPublication(id, agent, config, 'Public demo');
+    for (const role of ['issuer', 'recordWriter'] as const)
+      expect(
+        identityPublication(id, agent, { ...config, [role]: operator }, 'Public demo')
+          .approvalDigest,
+      ).not.toBe(original.approvalDigest);
     const { operator: owner, ...roles } = agent.governed_account;
     expect(
       identityPublication(
@@ -96,6 +105,89 @@ describe('identity publication and current chain evidence', () => {
       }),
     ).rejects.toThrow('approval');
     expect(execute).not.toHaveBeenCalled();
+  });
+  it('dispatches mint, issuance and records to their designated senders', async () => {
+    const id = randomUUID();
+    const agent = {
+      id,
+      mode: 'provisioned' as const,
+      endpoint: 'https://agent.example',
+      wallets: [],
+    };
+    const publication = identityPublication(id, agent, config, 'Demo');
+    const intents: TransactionIntent[] = [];
+    const hash = ('0x' + 'ab'.repeat(32)) as Hex;
+    const execute = Object.assign(
+      async (intent: TransactionIntent) => {
+        intents.push(intent);
+        return hash;
+      },
+      { resume: vi.fn() },
+    );
+    const last = () => intents[intents.length - 1]!;
+    const client = {
+      ccipRead: false,
+      getChainId: async () => 11155111,
+      getBlockNumber: async () => 7n,
+      getBlock: async () => ({ timestamp: config.nameExpiry - 1000n }),
+      getTransaction: async () => ({
+        from: last().sender,
+        to: last().to,
+        input: last().data,
+        value: 0n,
+      }),
+      waitForTransactionReceipt: async () => ({
+        status: 'success',
+        transactionHash: hash,
+        logs: [
+          {
+            address: registry,
+            topics: encodeEventTopics({
+              abi: identityRegistryAbi,
+              eventName: 'Registered',
+              args: { agentId: 1n, owner: operator },
+            }),
+            data: encodeAbiParameters([{ type: 'string' }], [publication.uri]),
+          },
+        ],
+      }),
+      readContract: async ({ functionName }: { functionName: string }) =>
+        (
+          ({
+            isENSv2: true,
+            ownerOf: operator,
+            getOwner: operator,
+            tokenURI: publication.uri,
+            getExpiry: config.nameExpiry,
+          }) as Record<string, unknown>
+        )[functionName],
+      getEnsText: async ({ key }: { key: string }) =>
+        key.startsWith('agent-registration')
+          ? '1'
+          : key === 'agent-context'
+            ? JSON.stringify({
+                name: publication.name,
+                registry: `eip155:11155111:${registry}`,
+                agent_id: '1',
+              })
+            : agent.endpoint,
+    } as unknown as PublicClient;
+    const result = await registerIdentity({
+      requestId: id,
+      agent,
+      config,
+      description: 'Demo',
+      approvedPublicationDigest: publication.approvalDigest,
+      client,
+      execute,
+    });
+    expect(intents.map(({ sender, to }) => [sender, to])).toEqual([
+      [operator, registry],
+      [config.issuer, config.parentRegistry],
+      ...Array.from({ length: 3 }, () => [config.recordWriter, config.resolver]),
+    ]);
+    expect(result.ens_binding.result).toBe('verified');
+    expect(result.ens_resolution.result).toBe('verified');
   });
   it('requires owner/URI binding and resolves the endpoint freshly, with outage kept unavailable', async () => {
     const agent = {
@@ -143,6 +235,16 @@ describe('identity publication and current chain evidence', () => {
       (await verifyIdentity({ client, agent, config, expectedUri: 'approved-uri' })).ens_binding
         .result,
     ).toBe('verified');
+    for (const ens of ['agent.other.eth', 'nested.agent.leash.eth']) {
+      const observed = await verifyIdentity({
+        client,
+        agent: { ...agent, ens },
+        config,
+        expectedUri: 'approved-uri',
+      });
+      expect(observed.ens_binding.result).toBe('failed');
+      expect(observed.ens_resolution.result).toBe('failed');
+    }
     owner = registry;
     expect(
       (await verifyIdentity({ client, agent, config, expectedUri: 'approved-uri' })).ens_binding

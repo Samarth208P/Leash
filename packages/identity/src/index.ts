@@ -1,4 +1,4 @@
-// Package boundary only. Implement agreed interfaces in a follow-up.
+export * from './approvals.js';
 export * from './challenges.js';
 export * from './signing.js';
 export * from './chain.js';
