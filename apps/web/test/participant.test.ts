@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import * as client from '../src/lib/participant/client';
 import * as mock from '../src/lib/participant/mock';
+import { closedMessage, outcomeMessage } from '../src/lib/participant/messages';
 import { participantViewSchema } from '../src/lib/participant/schema';
 
 const token = mock.MOCK_SETUP_TOKEN;
@@ -59,6 +60,15 @@ describe('mock participant API', () => {
       ok: true,
       data: { check: { result: 'failed', detail: { reason: 'repository_not_granted' } } },
     });
+    expect((await view()).remaining).toContain('github_access');
+  });
+
+  it('reports GitHub not answering as unavailable, not failed', async () => {
+    const result = await mock.postGithubInstalled(token, {
+      installation_id: mock.MOCK_INSTALLATION_UNAVAILABLE,
+      state: 'mock-install-state-not-verified',
+    });
+    expect(result).toMatchObject({ ok: true, data: { check: { result: 'unavailable' } } });
     expect((await view()).remaining).toContain('github_access');
   });
 
@@ -176,5 +186,32 @@ describe('participant API client', () => {
       ok: false,
       code: 'unexpected_response',
     });
+  });
+});
+
+describe('participant messages', () => {
+  const observed_at = '2026-12-04T00:00:00.000Z';
+
+  it('keeps the failure text for failed checks only', () => {
+    expect(outcomeMessage({ result: 'verified', observed_at }, 'bad signature')).toBeNull();
+    expect(outcomeMessage({ result: 'failed', observed_at }, 'bad signature')).toEqual({
+      tone: 'error',
+      text: 'bad signature',
+    });
+    const unavailable = outcomeMessage({ result: 'unavailable', observed_at }, 'bad signature');
+    expect(unavailable?.tone).toBe('info');
+    expect(unavailable?.text).not.toContain('bad signature');
+    expect(unavailable?.text).toMatch(/couldn't check this step right now/);
+  });
+
+  it('describes each closed request state separately', () => {
+    expect(closedMessage('provisioning')).toMatchObject({ tone: 'info' });
+    expect(closedMessage('provisioning').text).toMatch(/setting up the agent/);
+    expect(closedMessage('completed').text).toMatch(/finished/);
+    expect(closedMessage('completed').text).not.toMatch(/setting up the agent/);
+    const failed = closedMessage('action_required');
+    expect(failed.tone).toBe('attention');
+    expect(failed.text).toMatch(/Contact the organizer/);
+    expect(failed.text).not.toMatch(/Nothing left for you to do|setting up the agent/);
   });
 });

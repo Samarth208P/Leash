@@ -41,7 +41,7 @@ The real API needs PostgreSQL and real adapters. To work on the UI without them,
 
 http://127.0.0.1:3000/participant/mock-setup-link-for-local-ui-development-01
 
-The page shows a "Mock API" banner. The mock (`src/lib/participant/mock.ts`) follows [docs/api-contract.md](../../docs/api-contract.md) and the API's participant routes: it checks consent and wallet signatures for real, consumes wallet challenges once, closes the link when every step is verified, and marks every outcome `detail.mock = true`. The GitHub step offers two labeled simulated installs, one with the requested repository and one without, so the "repository not granted" path can be seen. A "Mock test wallet" with a random in-memory key replaces the browser wallet. Mock state lives in the dev server's memory; restart the server to reset it. The mock proves nothing about Leash and must not be used for demos or acceptance.
+The page shows a "Mock API" banner. The mock (`src/lib/participant/mock.ts`) follows [docs/api-contract.md](../../docs/api-contract.md) and the API's participant routes: it checks consent and wallet signatures for real, consumes wallet challenges once, closes the link when every step is verified, and marks every outcome `detail.mock = true`. The GitHub step offers three labeled simulations: an install with the requested repository, one without it (the "repository not granted" failure), and GitHub not answering (an `unavailable` outcome, shown as "try again later" rather than as a mistake). A "Mock test wallet" with a random in-memory key replaces the browser wallet. Mock state lives in the dev server's memory; restart the server to reset it. The mock proves nothing about Leash and must not be used for demos or acceptance.
 
 ## Limitations
 

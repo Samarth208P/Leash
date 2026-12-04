@@ -17,9 +17,13 @@ import {
  */
 
 export const MOCK_SETUP_TOKEN = 'mock-setup-link-for-local-ui-development-01';
-/** Mock GitHub installation IDs: one grants the requested repository, one does not. */
+/**
+ * Mock GitHub installation IDs: one grants the requested repository, one does not, and one
+ * stands for GitHub not answering (an `unavailable` outcome, not a failed check).
+ */
 export const MOCK_INSTALLATION_GRANTED = 1;
 export const MOCK_INSTALLATION_WITHOUT_REPO = 2;
+export const MOCK_INSTALLATION_UNAVAILABLE = 3;
 
 const MOCK_ORGANIZATION_ID = '00000000-0000-4000-8000-000000000001';
 const MOCK_REQUEST_ID = '00000000-0000-4000-8000-000000000002';
@@ -158,6 +162,13 @@ export async function postGithubInstalled(
   if (!r.view.checks.includes('github_access'))
     return fail(400, 'not_requested', 'GitHub verification was not requested');
   if (body.state.length < 16) return fail(400, 'invalid_request', 'Invalid request');
+  if (body.installation_id === MOCK_INSTALLATION_UNAVAILABLE)
+    return record(r, 'github_access', {
+      result: 'unavailable',
+      method: 'github_app_installation',
+      observed_at: new Date().toISOString(),
+      detail: { mock: true, reason: 'check_failed' },
+    });
   const granted = body.installation_id === MOCK_INSTALLATION_GRANTED;
   return record(r, 'github_access', {
     result: granted ? 'verified' : 'failed',

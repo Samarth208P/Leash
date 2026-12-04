@@ -21,11 +21,17 @@ Base: `main` at `e3574eb` (PR #4 merged)
 
 - `src/lib/participant/schema.ts`: Zod parsers for the participant responses, built on `@leash/shared` types. The `GET /participant/{setupToken}` response shape is only defined inline in `apps/api/src/app.ts`; this parser mirrors it and should move into `@leash/shared`.
 - `src/lib/participant/client.ts`: server-side client. Validates the token format before any request, uses `no-store`, no redirects and a 20-second timeout, and maps API errors and unexpected responses to typed results.
-- `src/lib/participant/mock.ts`: follows `docs/api-contract.md`. Checks consent and wallet signatures for real (viem), consumes wallet challenges once, closes the link when every participant check is verified, and marks every outcome `detail.mock = true`. The GitHub step offers two labeled simulated installs: with and without the requested repository.
+- `src/lib/participant/mock.ts`: follows `docs/api-contract.md`. Checks consent and wallet signatures for real (viem), consumes wallet challenges once, closes the link when every participant check is verified, and marks every outcome `detail.mock = true`. The GitHub step offers three labeled simulations: install with the requested repository, install without it, and GitHub not answering (`unavailable`).
 - `src/app/participant/[token]/`: page, server actions, wagmi providers and the flow UI. Real mode uses an injected EIP-1193 wallet only (no WalletConnect account). Mock mode replaces it with an in-page wallet with a random, unstored key. Consent is an EIP-191 signature of the API's exact `consent_statement`; declining sends nothing.
 - `next.config.ts`: `no-store`, `no-referrer`, `noindex` and `nosniff` headers on `/participant/*`.
 - `.env.example`: replaces the unused `NEXT_PUBLIC_API_URL` with server-only `LEASH_API_URL` and `LEASH_API_MOCK`.
 - `tsconfig.tests.json`: excludes `apps/web/**`. The web app's tests are typechecked by its own tsconfig (Bundler resolution) because Next.js/Turbopack can't resolve the `.js`-suffixed imports NodeNext requires.
+
+## Review fixes (PR #5, sam's review at `3684af3`)
+
+- Closed requests now get state-specific text (`src/lib/participant/messages.ts`, `closedMessage`): `provisioning` says Leash is setting up the agent, `completed` says it has finished, and `action_required` (a failed run) asks the participant to contact the organizer. Participant actions stay disabled in every closed state.
+- An `unavailable` check result (HTTP 200) now shows a "couldn't check this step right now, try again later" message (`outcomeMessage`); the step's failure text ("sign again", "install again") is used only for `failed`.
+- Mock: a third GitHub simulation returns `unavailable`. Tests cover both message helpers and the mock outcome. The mock has no worker, so `action_required` was checked by unit test, not in the browser.
 
 ## Notes on PR #4
 
@@ -44,7 +50,7 @@ Re-run after syncing `main` at `e3574eb` (PR #4 with the review fixes); the merg
 - `pnpm typecheck`: passed (all workspaces plus root test config).
 - `pnpm lint`: passed.
 - `pnpm exec prettier --check --end-of-line auto .`: passed. Plain `pnpm format:check` fails on this Windows checkout for every file because git's `core.autocrlf=true` converts files to CRLF; CI on Linux is unaffected.
-- `pnpm test`: 41 passed, 22 skipped (sam's PostgreSQL suites; no database on this machine). New: 9 tests in `apps/web/test/participant.test.ts`.
+- `pnpm test`: 44 passed, 22 skipped (sam's PostgreSQL suites; no database on this machine). New: 12 tests in `apps/web/test/participant.test.ts` (3 added for the review fixes).
 - `pnpm --filter @leash/web build`: passed.
 - Browser, mock mode: connect wallet → decline consent (nothing sent) → sign consent → simulated install without the repository shows the one action left → install with the repository → wallet challenge → "Nothing left for you to do". Invalid link shows the expired/mistyped message. No console errors. After the sync, the main path (connect → sign consent → install with the repository → wallet challenge → "Nothing left for you to do") was run again.
 - Browser, real mode with no API running: "Leash is unreachable" message, no mock banner.

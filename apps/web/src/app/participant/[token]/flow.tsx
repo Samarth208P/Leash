@@ -10,6 +10,7 @@ import {
   type ParticipantStep,
   type ParticipantView,
 } from '@/lib/participant/schema';
+import { closedMessage, outcomeMessage } from '@/lib/participant/messages';
 import {
   requestWalletChallenge,
   submitConsent,
@@ -35,6 +36,7 @@ const checkLabels: Record<CheckName, string> = {
 // Mirrors the mock's installation IDs; only used when the page runs against the labeled mock.
 const MOCK_INSTALLATION_GRANTED = 1;
 const MOCK_INSTALLATION_WITHOUT_REPO = 2;
+const MOCK_INSTALLATION_UNAVAILABLE = 3;
 
 type Notice = { tone: 'error' | 'info'; text: string };
 
@@ -90,6 +92,7 @@ function Flow({ token, view, mock }: { token: string; view: ParticipantView; moc
   const [busy, setBusy] = useState<ParticipantStep | null>(null);
 
   const open = view.state === 'participant_action_required';
+  const closed = view.state === 'participant_action_required' ? null : closedMessage(view.state);
   const steps = participantSteps.filter(
     (name) =>
       view.checks.includes(name) && !(name === 'agent_control' && view.action === 'provision'),
@@ -124,7 +127,7 @@ function Flow({ token, view, mock }: { token: string; view: ParticipantView; moc
   ) {
     if (!result.ok) return notify(step, { tone: 'error', text: explain(result) });
     setOutcomes((current) => ({ ...current, [step]: result.data.check }));
-    if (result.data.check.result !== 'verified') notify(step, { tone: 'error', text: failedText });
+    notify(step, outcomeMessage(result.data.check, failedText));
     router.refresh();
   }
 
@@ -181,21 +184,21 @@ function Flow({ token, view, mock }: { token: string; view: ParticipantView; moc
     <div className="space-y-6">
       <section className="rounded-lg border border-gray-200 bg-white p-5">
         <h2 className="text-lg font-semibold">What&apos;s left</h2>
-        {open ? (
-          view.remaining.length ? (
-            <ol className="mt-3 list-decimal space-y-1 pl-5" aria-label="Remaining actions">
-              {view.remaining.map((step) => (
-                <li key={step}>{nextAction(step as ParticipantStep)}</li>
-              ))}
-            </ol>
-          ) : (
-            <p className="mt-3">Nothing. Leash is about to start.</p>
-          )
-        ) : (
-          <p className="mt-3" role="status">
-            Nothing left for you to do. Leash is setting up the agent, and the organizer will see
-            the results. You can close this page.
+        {closed ? (
+          <p
+            className={`mt-3 ${closed.tone === 'attention' ? 'font-medium text-amber-800' : ''}`}
+            role={closed.tone === 'attention' ? 'alert' : 'status'}
+          >
+            {closed.text}
           </p>
+        ) : view.remaining.length ? (
+          <ol className="mt-3 list-decimal space-y-1 pl-5" aria-label="Remaining actions">
+            {view.remaining.map((step) => (
+              <li key={step}>{nextAction(step as ParticipantStep)}</li>
+            ))}
+          </ol>
+        ) : (
+          <p className="mt-3">Nothing. Leash is about to start.</p>
         )}
       </section>
 
@@ -292,6 +295,13 @@ function Flow({ token, view, mock }: { token: string; view: ParticipantView; moc
                   onClick={() => simulateGithub(MOCK_INSTALLATION_WITHOUT_REPO)}
                 >
                   Simulate install without that repository (mock)
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={!consentDone || busy !== null}
+                  onClick={() => simulateGithub(MOCK_INSTALLATION_UNAVAILABLE)}
+                >
+                  Simulate GitHub not answering (mock)
                 </Button>
               </div>
             ) : (
