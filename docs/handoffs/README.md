@@ -40,6 +40,8 @@ Current notes:
 
 - [2026-12-04 — sam — backend and identity](2026-12-04-sam-backend.md)
 
+- [2026-12-04 — djay — participant setup flow](2026-12-04-djay-participant-flow.md)
+
 - [2026-12-04 — sam — workspace starter](2026-12-04-sam-starter.md)
 
 - [2026-12-04 — sam — zero-spend constraint](2026-12-04-sam-zero-spend.md)
