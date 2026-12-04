@@ -2,8 +2,8 @@
 
 Date: 2026-12-04 (Asia/Calcutta)
 Author / branch: sam / `sam`
-Status: proposed; local, uncommitted and unmerged
-PR: not created
+Status: ready_for_review; user requested merge; consult PR/Git for final status
+PR: https://github.com/Samarth208P/Leash/pull/3
 
 ## Significant change notice
 
