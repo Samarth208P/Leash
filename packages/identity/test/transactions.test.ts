@@ -18,7 +18,9 @@ describe('durable transaction protocol', () => {
           find: async (id) => stored.get(id),
           nextNonce: async () => stored.size,
           save: async (entry) => {
-            stored.set(entry.operation_id, entry);
+            // PostgreSQL JSONB may reorder fields before resume reconstructs the intent.
+            const { value, data, ...rest } = entry.intent;
+            stored.set(entry.operation_id, { ...entry, intent: { value, data, ...rest } });
           },
         }),
     };
@@ -73,7 +75,7 @@ describe('durable transaction protocol', () => {
     expect(await restarted.resume(intent.operation_id, intent.authorization_digest)).toEqual(
       intent,
     );
-    await restarted(intent);
+    await restarted((await restarted.resume(intent.operation_id, intent.authorization_digest))!);
     expect(signTransaction).toHaveBeenCalledTimes(1);
     expect(broadcast[0]).toBe(broadcast[1]);
     await expect(restarted({ ...intent, data: '0x12' })).rejects.toThrow('different transaction');

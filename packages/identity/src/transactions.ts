@@ -33,8 +33,18 @@ export function transactionIntentHash(intent: TransactionIntent): Hex {
   return keccak256(
     toHex(
       JSON.stringify(
-        { ...intent, sender: intent.sender.toLowerCase(), to: intent.to.toLowerCase() },
-        (_key, value: unknown) => (typeof value === 'bigint' ? value.toString() : value),
+        // JSONB does not preserve object key order. Hash an explicit canonical projection,
+        // so a persisted intent and the original in-memory intent have the same identity.
+        {
+          operation_id: intent.operation_id,
+          authorization_digest: intent.authorization_digest.toLowerCase(),
+          chain_id: intent.chain_id,
+          sender: intent.sender.toLowerCase(),
+          to: intent.to.toLowerCase(),
+          data: intent.data.toLowerCase(),
+          value: intent.value.toString(),
+          gas: intent.gas?.toString() ?? null,
+        },
       ),
     ),
   );

@@ -121,7 +121,9 @@ export function identityPublication(
 ) {
   if (!/^[0-9a-f-]{36}$/i.test(requestId) || description.length > 500)
     throw new Error('Invalid public identity metadata');
-  const endpoint = httpsUrlSchema.parse(agent.endpoint);
+  // Zod projects fields in schema order, including nested account roles after JSONB storage.
+  const record = agentRecordSchema.parse(agent);
+  const endpoint = httpsUrlSchema.parse(record.endpoint);
   const label = `agent-${requestId.replaceAll('-', '').toLowerCase()}`;
   const name = normalize(`${label}.${normalize(config.parentName)}`);
   const metadata = {
@@ -134,7 +136,7 @@ export function identityPublication(
     ],
     active: true,
     x402Support: false,
-    ...(agent.governed_account ? { governed_account: agent.governed_account } : {}),
+    ...(record.governed_account ? { governed_account: record.governed_account } : {}),
   };
   const uri = `data:application/json;base64,${Buffer.from(JSON.stringify(metadata)).toString('base64')}`;
   // Bind approval to every published field and the exact registration destinations/expiry.

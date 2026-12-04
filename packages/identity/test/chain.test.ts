@@ -44,8 +44,28 @@ describe('identity publication and current chain evidence', () => {
       endpoint: 'https://agent.example',
       signing_key: 'unpublished signing key',
       wallets: [],
+      governed_account: {
+        chain_id: 11155111 as const,
+        address: config.universalResolver,
+        operator,
+        executor: registry,
+        broadcaster: config.resolver,
+        recovery: config.parentRegistry,
+      },
     };
     const original = identityPublication(id, agent, config, 'Public demo');
+    const { operator: owner, ...roles } = agent.governed_account;
+    expect(
+      identityPublication(
+        id,
+        {
+          ...agent,
+          governed_account: { ...roles, operator: owner },
+        },
+        config,
+        'Public demo',
+      ),
+    ).toEqual(original);
     expect(JSON.stringify(original.metadata)).not.toContain('unpublished');
     expect(
       identityPublication(
