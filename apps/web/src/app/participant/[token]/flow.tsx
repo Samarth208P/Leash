@@ -149,7 +149,7 @@ function Flow({ token, view, mock, githubReady, githubReturn }: FlowProps) {
       const signature = await signMessageAsync({ message: view.consent_statement });
       settle(
         'operator_consent',
-        await submitConsent(token, view.consent_statement, signature),
+        await submitConsent(token, view.consent_statement, signature, address ?? ''),
         "Leash couldn't verify that signature. Sign again with the wallet you connected.",
       );
     });

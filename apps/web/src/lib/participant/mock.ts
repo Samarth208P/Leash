@@ -122,7 +122,7 @@ export async function getParticipant(token: string): Promise<ApiResult<Participa
 
 export async function postConsent(
   token: string,
-  body: { statement: string; signature: string },
+  body: { statement: string; signature: string; operator: string },
 ): Promise<ApiResult<CheckResponse>> {
   const r = open(token);
   if (!r) return notFound;
@@ -143,6 +143,14 @@ export async function postConsent(
       detail: { mock: true, reason: 'unreadable_signature' },
     });
   }
+  // Any signature recovers some address; only the declared operator's signature counts.
+  if (operator.toLowerCase() !== body.operator.toLowerCase())
+    return record(r, 'operator_consent', {
+      result: 'failed',
+      method: 'operator_signature',
+      observed_at: new Date().toISOString(),
+      detail: { mock: true, reason: 'signer_mismatch' },
+    });
   return record(r, 'operator_consent', {
     result: 'verified',
     method: 'operator_signature',

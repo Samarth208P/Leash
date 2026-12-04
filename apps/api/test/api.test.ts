@@ -102,7 +102,11 @@ describe.skipIf(!databaseUrl)('PostgreSQL onboarding integration', () => {
     return app.inject({
       method: 'POST',
       url: `${path}/consent`,
-      payload: { statement: details.json().consent_statement, signature: 'test-only-consent' },
+      payload: {
+        statement: details.json().consent_statement,
+        signature: 'test-only-consent',
+        operator: '0x000000000000000000000000000000000000dEaD',
+      },
     });
   }
   async function detail(id: string) {
@@ -284,7 +288,11 @@ describe.skipIf(!databaseUrl)('PostgreSQL onboarding integration', () => {
         await app.inject({
           method: 'POST',
           url: `${new URL(created.setup_url).pathname}/consent`,
-          payload: { statement: 'generic consent', signature: 'x' },
+          payload: {
+            statement: 'generic consent',
+            signature: 'x',
+            operator: '0x000000000000000000000000000000000000dEaD',
+          },
         })
       ).statusCode,
     ).toBe(400);

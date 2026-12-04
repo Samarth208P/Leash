@@ -114,6 +114,7 @@ describe('participant adapters', () => {
       ...context,
       statement,
       signature: await account.signMessage({ message: statement }),
+      operator: account.address,
     });
     expect(validateOutcome('operator_consent', outcome).result).toBe('verified');
     expect(consents.get(row.id)?.operator).toBe(account.address);

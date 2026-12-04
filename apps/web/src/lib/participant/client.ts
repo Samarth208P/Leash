@@ -95,7 +95,7 @@ export function getParticipant(token: string): Promise<ApiResult<ParticipantView
 
 export function postConsent(
   token: string,
-  body: { statement: string; signature: string },
+  body: { statement: string; signature: string; operator: string },
 ): Promise<ApiResult<CheckResponse>> {
   if (isMockMode()) return mock.postConsent(token, body);
   return call(token, '/consent', checkResponseSchema, body);

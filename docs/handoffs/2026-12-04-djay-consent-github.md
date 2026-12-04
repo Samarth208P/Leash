@@ -15,6 +15,8 @@ Base: `main` at `2b58e07` (PR #8 merged)
 - **Action required (Supabase):** run `pnpm --filter @leash/api db:migrate` against the hosted database with the admin login, then re-run `supabase/harden.sql` so the three new tables get `leash_app` grants and row-level security. Please review the migration before it is applied.
 - **Package exports:** `@leash/operator` and `@leash/github` now export `dist` like `@leash/identity` and `@leash/shared`. Run `pnpm build:packages` before the compiled API.
 
+- **Consent request body (wire change):** `POST /participant/{token}/consent` now also requires `operator` (the signing wallet address). A real end-to-end run against a dev schema showed that, without it, a signature over a *different* message was accepted, because any signature recovers some address. The web flow and mock send the connected address.
+
 ## Summary
 
 - Operator consent is verified for real: EIP-191 signer recovery, stored per request until its deadline, re-verified on every refresh.
@@ -41,7 +43,7 @@ Decisions:
 
 ## Contracts and setup
 
-- **Wire formats:** unchanged. `docs/api-contract.md` now describes the consent and GitHub evidence and the new storage.
+- **Wire formats:** `/consent` gains the required `operator` address; nothing else changes. `docs/api-contract.md` now describes the consent and GitHub evidence and the new storage.
 - **New API environment variables (optional):** `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_FILE`, `LEASH_GITHUB_STATE_SECRET`.
 - **New web environment variables (optional):** `GITHUB_APP_SLUG`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `LEASH_GITHUB_STATE_SECRET`.
 - **Dependencies:** `apps/web` now depends on `@leash/github`; this adds a 3-line lockfile change.

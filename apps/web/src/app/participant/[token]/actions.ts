@@ -19,8 +19,9 @@ export async function submitConsent(
   token: string,
   statement: string,
   signature: string,
+  operator: string,
 ): Promise<ApiResult<CheckResponse>> {
-  return postConsent(token, { statement, signature });
+  return postConsent(token, { statement, signature, operator });
 }
 
 export async function submitGithubInstall(

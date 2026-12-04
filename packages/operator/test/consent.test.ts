@@ -33,6 +33,7 @@ async function signedRecord() {
     organizationId: 'o1',
     statement,
     signature,
+    operator: account.address,
     deadline,
     store,
     now,
@@ -74,7 +75,14 @@ describe('operator consent', () => {
   it('fails without storing when the deadline passed or the signature is unreadable', async () => {
     const { store, records } = memoryStore();
     const signature = await account.signMessage({ message: statement });
-    const base = { requestId: 'r1', organizationId: 'o1', statement, store, now };
+    const base = {
+      requestId: 'r1',
+      organizationId: 'o1',
+      statement,
+      store,
+      now,
+      operator: account.address,
+    };
     expect(await recordConsent({ ...base, signature, deadline: now })).toMatchObject({
       result: 'failed',
       detail: { reason: 'request_deadline_passed' },
@@ -82,6 +90,19 @@ describe('operator consent', () => {
     expect(await recordConsent({ ...base, signature: '0x00', deadline })).toMatchObject({
       result: 'failed',
       detail: { reason: 'signature_unreadable' },
+    });
+    // A signature over another message recovers some other address: it must not count.
+    const elsewhere = await account.signMessage({ message: 'something else' });
+    expect(await recordConsent({ ...base, signature: elsewhere, deadline })).toMatchObject({
+      result: 'failed',
+      detail: { reason: 'signer_mismatch' },
+    });
+    expect(
+      await recordConsent({ ...base, operator: other.address, signature, deadline }),
+    ).toMatchObject({ result: 'failed', detail: { reason: 'signer_mismatch' } });
+    expect(await recordConsent({ ...base, operator: 'nope', signature, deadline })).toMatchObject({
+      result: 'failed',
+      detail: { reason: 'operator_invalid' },
     });
     expect(records.size).toBe(0);
   });
