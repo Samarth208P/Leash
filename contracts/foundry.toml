@@ -15,3 +15,7 @@ remappings = [
   '@openzeppelin/contracts/=node_modules/@openzeppelin/contracts/',
   '@openzeppelin/contracts-upgradeable/=node_modules/@openzeppelin/contracts-upgradeable/'
 ]
+
+# Opt-in integration suite with read-only public RPC access.
+[profile.fork-demo]
+test = "fork-test"

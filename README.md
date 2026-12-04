@@ -24,6 +24,8 @@ The partner checklist is preserved verbatim as requested. Its historical `sampy`
 
 Start with the [identity and governed-account plan](docs/identity-and-accounts/README.md) for ownership, public Sepolia evidence, signer responsibilities and the three reviewable changes. Sam owns approvals, chain provisioning and policy readback. Djay owns the participant approval screens, runtime receipt tool and receiving portal. The parent name and upstream contracts exist. A live Leash agent identity, governed account and mined receipt are still pending. The first shared decision is who signs child-name issuance and what the participant approves.
 
+**Run the local identity and account MVP** with `pnpm db:up` followed by `pnpm demo:local`. Use `pnpm demo:review` for manual approval prompts. One request goes through signed consent, two wallet approvals, ENS discovery, a local agent task, permitted and rejected account execution, and signed result verification. See the [prerequisites, evidence and limits](docs/identity-and-accounts/README.md). No transaction is broadcast.
+
 ## Workspace layout
 
 | Paths | Responsibility |

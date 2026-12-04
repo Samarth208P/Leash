@@ -7,7 +7,14 @@ import {
   verifyOnleashParent,
 } from '../src/onleash.js';
 
-function fixture(options: { expired?: boolean; changedPointer?: boolean; outage?: boolean } = {}) {
+function fixture(
+  options: {
+    expired?: boolean;
+    changedPointer?: boolean;
+    outage?: boolean;
+    differentOwner?: boolean;
+  } = {},
+) {
   const client = {
     ccipRead: false,
     getChainId: vi.fn(async () => 11155111),
@@ -35,7 +42,10 @@ function fixture(options: { expired?: boolean; changedPointer?: boolean; outage?
       }) => {
         if (options.outage) throw new Error('RPC secret must not escape');
         if (functionName === 'isENSv2') return true;
-        if (functionName === 'getOwner') return config.owner;
+        if (functionName === 'getOwner')
+          return address === config.ethRegistry ? config.owner : config.factory;
+        if (functionName === 'ownerOf')
+          return options.differentOwner ? config.owner : config.factory;
         if (functionName === 'getExpiry')
           return options.expired ? 1800000000n : config.parentExpiry;
         if (functionName === 'getResolver') return config.resolver;
@@ -60,7 +70,7 @@ const agent = {
   registry: {
     chain_id: 11155111,
     standard: 'ERC-8004' as const,
-    address: '0x1111111111111111111111111111111111111111',
+    address: config.identityRegistry,
     agent_id: '1',
   },
 };
@@ -108,6 +118,24 @@ describe('live onleash configuration and discovery boundary', () => {
       ).toBe('failed');
     expect(client.getChainId).not.toHaveBeenCalled();
   });
+  it('checks the child owner against the official identity token owner', async () => {
+    expect(
+      (
+        await verifyOnleashDiscovery(
+          fixture({ differentOwner: true }) as unknown as PublicClient,
+          agent,
+        )
+      ).result,
+    ).toBe('failed');
+    expect(
+      (
+        await verifyOnleashDiscovery(fixture() as unknown as PublicClient, {
+          ...agent,
+          registry: { ...agent.registry, address: config.factory },
+        })
+      ).result,
+    ).toBe('failed');
+  });
   it('fails changed endpoint/context records instead of trusting supplied agent claims', async () => {
     const client = fixture();
     client.getEnsText.mockResolvedValue('https://unexpected.example');
@@ -116,11 +144,24 @@ describe('live onleash configuration and discovery boundary', () => {
     );
   });
   it('caps approved publication configuration at the real parent lifetime', () => {
+    const authorities = {
+      operator: config.factory,
+      issuer: config.ethRegistry,
+      recordWriter: config.resolver,
+    };
+    expect(onleashIdentityConfig(config.factory, 1900000000n, authorities)).toMatchObject(
+      authorities,
+    );
     expect(
-      onleashIdentityConfig(agent.registry.address as `0x${string}`, 1900000000n).parentRegistry,
+      onleashIdentityConfig(agent.registry.address as `0x${string}`, 1900000000n, authorities)
+        .parentRegistry,
     ).toBe(config.parentRegistry);
     expect(() =>
-      onleashIdentityConfig(agent.registry.address as `0x${string}`, config.parentExpiry + 1n),
+      onleashIdentityConfig(
+        agent.registry.address as `0x${string}`,
+        config.parentExpiry + 1n,
+        authorities,
+      ),
     ).toThrow('outlives');
   });
 });

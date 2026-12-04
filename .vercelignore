@@ -17,3 +17,4 @@ supabase/.branches/**
 contracts/out/**
 contracts/cache/**
 contracts/lib/**
+**/.leash/**
