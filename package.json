@@ -23,6 +23,9 @@
     "test": "vitest run",
     "test:smoke": "node apps/api/test/smoke.mjs",
     "test:e2e": "playwright test",
+    "chain:check": "pnpm build:packages && node packages/identity/dist/cli.js check-onleash",
+    "github:check": "node --env-file=packages/github/.env packages/github/scripts/check-app.mjs",
+    "supabase:link": "supabase link --project-ref shnmpodizdrwtgayfeds",
     "db:up": "docker compose up -d postgres",
     "db:down": "docker compose down"
   },
@@ -36,6 +39,7 @@
     "vitest": "5.1.2",
     "@playwright/test": "1.65.2",
     "tsx": "4.23.15",
-    "vite": "8.4.1"
+    "vite": "8.4.1",
+    "supabase": "3.5.0"
   }
 }

@@ -16,7 +16,7 @@ if (command === 'keygen') {
   );
 } else {
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required');
-  const sql = connectDatabase(process.env.DATABASE_URL);
+  const sql = connectDatabase(process.env.DATABASE_URL, process.env.DATABASE_SCHEMA ?? 'public');
   try {
     if (command === 'migrate') {
       await migrate(sql);

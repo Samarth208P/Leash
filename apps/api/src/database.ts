@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import postgres, { type TransactionSql } from 'postgres';
 import type {
   AgentRecord,
@@ -40,8 +41,20 @@ export interface RunRow {
 
 export function connectDatabase(url: string, schema = 'public') {
   if (!/^[a-z_][a-z0-9_]*$/.test(schema)) throw new Error('Invalid database schema');
+  const endpoint = new URL(url);
+  const hosted = /\.(supabase\.co|pooler\.supabase\.com)$/.test(endpoint.hostname);
+  if (hosted && endpoint.port === '6543')
+    throw new Error('Leash workers require Supabase session pooling on port 5432');
   return postgres(url, {
-    max: 10,
+    max: hosted ? 5 : 10,
+    ...(hosted
+      ? {
+          ssl: {
+            rejectUnauthorized: true,
+            ca: readFileSync(new URL('../certs/prod-ca-2021.crt', import.meta.url), 'utf8'),
+          },
+        }
+      : {}),
     connect_timeout: 5,
     idle_timeout: 20,
     connection: { search_path: schema, application_name: 'leash-api' },

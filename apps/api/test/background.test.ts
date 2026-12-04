@@ -1,0 +1,82 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { startBackgroundWorkers } from '../src/background.js';
+
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+describe('background workers', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it.each(['checks', 'webhooks'] as const)(
+    'keeps the other queue moving while %s is blocked without overlapping work',
+    async (blocked) => {
+      const pending = deferred();
+      const other = blocked === 'checks' ? 'webhooks' : 'checks';
+      const tasks = { checks: vi.fn(async () => {}), webhooks: vi.fn(async () => {}) };
+      tasks[blocked].mockImplementationOnce(() => pending.promise);
+      const workers = startBackgroundWorkers(tasks, vi.fn());
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(tasks[blocked]).toHaveBeenCalledTimes(1);
+      expect(tasks[other]).toHaveBeenCalledTimes(4);
+      pending.resolve();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(tasks[blocked]).toHaveBeenCalledTimes(2);
+      await workers.stop();
+    },
+  );
+
+  it('isolates synchronous and asynchronous failures and retries on the next tick', async () => {
+    const checks = vi
+      .fn(async () => {})
+      .mockImplementationOnce(() => {
+        throw new Error('sensitive provider error');
+      });
+    const webhooks = vi.fn(async () => {}).mockRejectedValueOnce(new Error('private URL'));
+    const onError = vi.fn();
+    const workers = startBackgroundWorkers({ checks, webhooks }, onError);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(checks).toHaveBeenCalledTimes(2);
+    expect(webhooks).toHaveBeenCalledTimes(2);
+    expect(onError.mock.calls).toEqual([['checks'], ['webhooks']]);
+    await workers.stop();
+  });
+
+  it('stops both timers immediately and waits for both active operations', async () => {
+    const check = deferred();
+    const delivery = deferred();
+    const checks = vi.fn(() => check.promise);
+    const webhooks = vi.fn(() => delivery.promise);
+    const workers = startBackgroundWorkers({ checks, webhooks }, vi.fn());
+    await vi.advanceTimersByTimeAsync(500);
+    const stopped = workers.stop();
+    expect(workers.stop()).toBe(stopped);
+    const drained = vi.fn();
+    void stopped.then(drained);
+    check.resolve();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(drained).not.toHaveBeenCalled();
+    expect(checks).toHaveBeenCalledTimes(1);
+    expect(webhooks).toHaveBeenCalledTimes(1);
+    delivery.resolve();
+    await stopped;
+    expect(drained).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('can stop before the first tick without claiming any work', async () => {
+    const checks = vi.fn(async () => {});
+    const webhooks = vi.fn(async () => {});
+    const workers = startBackgroundWorkers({ checks, webhooks }, vi.fn());
+    await workers.stop();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(checks).not.toHaveBeenCalled();
+    expect(webhooks).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});

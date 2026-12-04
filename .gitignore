@@ -8,6 +8,20 @@ test-results/
 .env
 .env.*
 !.env.example
+# Private signing/exported wallet material. Keep these outside the repository.
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+.secrets/
+.leash/
+private-keys/
+keystores/
+supabase/.temp/
+supabase/.branches/
+.vercel/
 *.log
 .DS_Store
 contracts/out/
