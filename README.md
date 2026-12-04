@@ -6,7 +6,7 @@ Managed onboarding, discoverable identity and governed accounts for AI agents. B
 
 **Budget: zero real-money spend.** Free tooling/local services or verified free tiers only; faucet-funded testnets, no paid API/hosting/mainnet fallback. The public demo must still work within those limits. See the shared idea and contribution guide for the full constraint.
 
-Backend implementation is proposed in [PR #4](https://github.com/Samarth208P/Leash/pull/4): tenant-scoped request API, PostgreSQL jobs/outbox, signed results, control challenges, identity/account helpers and tested receipt contracts. Frontends remain starter shells; real GitHub/operator/runtime adapters and live Sepolia evidence are still required. Local tests do not establish sponsor qualification or enterprise readiness. See [local setup](docs/local-setup.md).
+The backend landed in [PR #4](https://github.com/Samarth208P/Leash/pull/4), followed by worker isolation in [PR #6](https://github.com/Samarth208P/Leash/pull/6). [PR #7](https://github.com/Samarth208P/Leash/pull/7) configures the live `onleash.eth` Sepolia parent/discovery reads, hosted Supabase private-schema database and a verified read-only GitHub App setup diagnostic. Frontends on this branch remain starter shells; request-bound GitHub/operator/runtime adapters, approved identity/account provisioning and a complete public demo are still required. Parent registration and local tests do not establish sponsor qualification. See [local setup](docs/local-setup.md).
 
 ## Start here
 
@@ -41,12 +41,11 @@ Use Node 22.16+ within Node 22 and pnpm 11.9.0. From the repository root:
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm db:up
 pnpm build
 ```
 
-Follow [API setup](apps/api/README.md) to generate a persistent signing key/setup secret, apply migrations and create an organization key before starting the API. Web shells still run with `pnpm dev:web` and `pnpm dev:portal`. For watch mode, export the API environment first, then `pnpm dev`.
+The application database is hosted Supabase Postgres in a private schema. Follow [Supabase setup](docs/supabase-setup.md) and [API setup](apps/api/README.md) to provision a restricted SQL login, persistent deployment signing/setup secrets and an organization key. Administrator migrations use a separate private env; runtime receives only its restricted credentials. Web shells run with `pnpm dev:web` / `pnpm dev:portal`. For watch mode, export the API environment first, then `pnpm dev`. Local `pnpm db:up` is retained only for isolated test/CI databases.
 
 `pnpm check` checks types, lint and formatting; `pnpm build` builds all JS workspaces. Set `TEST_DATABASE_URL` for `pnpm test` and `pnpm test:smoke`; Foundry v1.10.1 runs `pnpm --filter @leash/contracts test`. `pnpm db:down` stops PostgreSQL without deleting its volume. [Backend CI](https://github.com/Samarth208P/Leash/actions/workflows/ci.yml) runs in Samarth208P/Leash only.
 
-Read the [API contract](docs/api-contract.md), [chain research/custody notes](docs/chain-integration.md), [feedback](FEEDBACK.md), and [backend handoff](docs/handoffs/2026-12-04-sam-backend.md). No hosted demo/video, deployed Leash account/name or sponsor-form submission exists yet. Playwright product scenarios await the real frontend flow.
+Run `pnpm chain:check` for fresh `onleash.eth` ownership/routing/provenance reads; no key is required. Set `LEASH_SEPOLIA_RPC_URL` in the API env for read-only `ens_resolution` on existing direct agent subnames. `pnpm github:check` verifies the configured `onleash-agents` App and a repository-scoped read-only token using a privately stored key; it does not implement participant GitHub authorization. Missing product checks stay unavailable. Read [configuration](docs/required-configuration.md), [djay's PC setup](docs/djay-local-setup.md), [deployment evidence](docs/deployments/onleash-sepolia.json), [API contract](docs/api-contract.md), [chain custody](docs/chain-integration.md), and [feedback](FEEDBACK.md). No registered agent subname, deployed governed account, complete hosted demo/video or sponsor-form submission exists yet. The two starter frontends are deployed through Vercel CLI; see [deployment details](docs/vercel-deployment.md). The API HTTP/worker and secret-loading layout still needs review. Playwright product scenarios await the real frontend flow.

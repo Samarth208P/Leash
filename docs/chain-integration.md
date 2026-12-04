@@ -1,6 +1,12 @@
 # Identity and governed execution
 
-Owner: sam. Local implementation proposed in [PR #4](https://github.com/Samarth208P/Leash/pull/4). No Leash Sepolia deployment, registered name, mined receipt or live rejection is claimed. The user selected local build/testing because no controlled parent or funded deployer is configured. G0–G3 remain open.
+Owner: sam. Base helpers landed in [PR #4](https://github.com/Samarth208P/Leash/pull/4). `onleash.eth` is registered on Sepolia for five ENS years, expiring 2031-12-03 at 14:38 UTC, with a controlled resolver/subregistry. [Public deployment evidence](deployments/onleash-sepolia.json) records the actual mined transactions. No registered agent identity/subname, governed account, mined research receipt or live policy rejection is claimed. G0 is partly evidenced; G0–G3 remain open.
+
+## Live parent integration
+
+`packages/identity/src/onleash.ts` owns runtime configuration for the parent. `pnpm chain:check` verifies live owner/expiry, resolver and subregistry pointers, factory provenance and resolved address at a single block. The API enables read-only `ens_resolution` when `LEASH_SEPOLIA_RPC_URL` is set. It rejects names outside the direct `*.onleash.eth` namespace and matches current endpoint/context records to the supplied agent. A parent check is not an agent check, and discovery is not proof of approved ERC-8004 metadata or endpoint reachability.
+
+The deployer is `0x2f35EBB0142Bf8195D599a46257D1dC9C6d49434`. Sam controls the dedicated faucet-only wallet; its key remains encrypted outside Git and the API. Recovery of this local key depends on the original Windows account/profile; a portable recovery workflow is not implemented. It is the parent administrator, not an agent executor or Bloxchain recovery key. [Configuration inventory](required-configuration.md) lists active variables and future GitHub/model/hosting requirements. No secret is needed for public RPC reads.
 
 ## Research and version boundary
 
@@ -21,7 +27,7 @@ Research checked 2026-12-04 against primary documentation and installed source:
 | Local Solidity | `0.8.35`, Cancun, optimizer 200, via IR |
 | Foundry / OpenZeppelin | `v1.10.1` / `5.6.1` |
 
-These are upstream addresses, not our account. ENS parent/registry/resolver/Universal Resolver and ERC-8004 registry have **no configured defaults**. Verify bytecode, permissions, ABIs, parent lifetime and faucet balance before deployment. Reconcile any changed upstream manifest deliberately.
+These Bloxchain addresses are upstream addresses, not our account. The verified ENS parent/subregistry/resolver/Universal Resolver are configured in `ONLEASH_SEPOLIA`; ERC-8004 registry selection and the Leash governed account remain unconfigured. Verify bytecode, permissions, ABIs, current parent lifetime and faucet balance before further deployment. Reconcile changed upstream manifests deliberately.
 
 ## Publication and readback
 
