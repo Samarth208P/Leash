@@ -2,7 +2,7 @@
 
 **Please take note — significant change:** the web app now uses real API requests in every runtime mode. **Impact:** the former mock switch no longer selects an in-memory participant flow. The organizer workspace accepts a real organization credential. **Action required:** configure the trusted API and receiving portal origins for deployment, install the updated lockfile, and review cookie and access-log settings.
 
-Owner: sam on `sam`. Status: proposed locally. The open identity PR #10 is separate. Keep this changeset out of that PR. Sync main after its merge, then publish the frontend for djay's review.
+Owner: sam. Status: ready for review in [PR #11](https://github.com/Samarth208P/Leash/pull/11), from `sam-scout-frontend` to `main`. This branch keeps the frontend separate from identity PR #10. Djay is the requested reviewer.
 
 ## Delivered
 
