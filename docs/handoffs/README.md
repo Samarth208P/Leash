@@ -34,6 +34,8 @@ Set the real PR link before merge when available. The PR's final merger comment 
 
 Current notes:
 
+- [2026-12-04 � sam � backend migration readiness](2026-12-04-sam-migration-readiness.md)
+
 - [2026-12-04 — sam — onleash integration](2026-12-04-sam-onleash-integration.md)
 
 - [2026-12-04 — sam — worker isolation](2026-12-04-sam-worker-isolation.md)

@@ -6,7 +6,7 @@ Managed onboarding, discoverable identity and governed accounts for AI agents. B
 
 **Budget: zero real-money spend.** Free tooling/local services or verified free tiers only; faucet-funded testnets, no paid API/hosting/mainnet fallback. The public demo must still work within those limits. See the shared idea and contribution guide for the full constraint.
 
-The backend landed in [PR #4](https://github.com/Samarth208P/Leash/pull/4), followed by worker isolation in [PR #6](https://github.com/Samarth208P/Leash/pull/6). [PR #7](https://github.com/Samarth208P/Leash/pull/7) configures the live `onleash.eth` Sepolia parent/discovery reads, hosted Supabase private-schema database and a verified read-only GitHub App setup diagnostic. Frontends on this branch remain starter shells; request-bound GitHub/operator/runtime adapters, approved identity/account provisioning and a complete public demo are still required. Parent registration and local tests do not establish sponsor qualification. See [local setup](docs/local-setup.md).
+The backend landed in [PR #4](https://github.com/Samarth208P/Leash/pull/4), followed by worker isolation in [PR #6](https://github.com/Samarth208P/Leash/pull/6). [PR #7](https://github.com/Samarth208P/Leash/pull/7) configures the live `onleash.eth` Sepolia parent/discovery reads, hosted Supabase private-schema database and a verified read-only GitHub App setup diagnostic. The first participant setup UI landed in [PR #5](https://github.com/Samarth208P/Leash/pull/5), with a labeled development mock. The hosted starter deployments predate that merge; request-bound GitHub/operator/runtime adapters, approved identity/account provisioning and a complete public demo are still required. Parent registration and local tests do not establish sponsor qualification. See [local setup](docs/local-setup.md).
 
 ## Start here
 
@@ -19,6 +19,10 @@ The backend landed in [PR #4](https://github.com/Samarth208P/Leash/pull/4), foll
 `main` is the default integration branch. djay works on `djay` with Claude; sam works on `sam` with Codex. Both own the product. Changes reach `main` through a focused PR reviewed by the other contributor. This documents policy; GitHub settings must be verified separately.
 
 The partner checklist is preserved verbatim as requested. Its historical `sampy` / Part 2 label refers to sam; Part 1 refers to djay. Current contributor names and paths are `sam.md` and `djay.md`.
+
+## Agent identity and governed accounts
+
+Start with the [identity and governed-account plan](docs/identity-and-accounts/README.md) for ownership, public Sepolia evidence, signer responsibilities and the three reviewable changes. Sam owns approvals, chain provisioning and policy readback. Djay owns the participant approval screens, runtime receipt tool and receiving portal. The parent name and upstream contracts exist. A live Leash agent identity, governed account and mined receipt are still pending. The first shared decision is who signs child-name issuance and what the participant approves.
 
 ## Workspace layout
 
@@ -44,7 +48,7 @@ pnpm install --frozen-lockfile
 pnpm build
 ```
 
-The application database is hosted Supabase Postgres in a private schema. Follow [Supabase setup](docs/supabase-setup.md) and [API setup](apps/api/README.md) to provision a restricted SQL login, persistent deployment signing/setup secrets and an organization key. Administrator migrations use a separate private env; runtime receives only its restricted credentials. Web shells run with `pnpm dev:web` / `pnpm dev:portal`. For watch mode, export the API environment first, then `pnpm dev`. Local `pnpm db:up` is retained only for isolated test/CI databases.
+Supabase hosts the PostgreSQL database used by the API and workers. PostgreSQL stores organization-scoped requests, consent and check outcomes, worker leases, signed results and pending webhook deliveries so processing can resume after a restart. The browser calls the API and has no access to the private database schema. Follow [Supabase setup](docs/supabase-setup.md) and [API setup](apps/api/README.md) to provision a restricted SQL login, persistent deployment signing/setup secrets and an organization key. Administrator migrations use a separate private env; runtime receives only its restricted credentials. Web shells run with `pnpm dev:web` / `pnpm dev:portal`. For watch mode, export the API environment first, then `pnpm dev`. Local `pnpm db:up` is retained only for isolated test/CI databases.
 
 `pnpm check` checks types, lint and formatting; `pnpm build` builds all JS workspaces. Set `TEST_DATABASE_URL` for `pnpm test` and `pnpm test:smoke`; Foundry v1.10.1 runs `pnpm --filter @leash/contracts test`. `pnpm db:down` stops PostgreSQL without deleting its volume. [Backend CI](https://github.com/Samarth208P/Leash/actions/workflows/ci.yml) runs in Samarth208P/Leash only.
 

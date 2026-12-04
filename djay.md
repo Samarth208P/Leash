@@ -25,7 +25,7 @@ Part 1 is the work you run on your own machine and check by looking at it: the w
 
 ## Shared contract
 
-This section is identical in both docs. Changes are proposed in PR #4 for both contributors to review before merge; update both files together. Runtime schemas in packages/shared and docs/api-contract.md specify exact v1 fields. The tables below describe responsibilities; adapters.ts defines executable function signatures.
+This section is identical in both docs. The v1 baseline landed in PR #4. Update both files together when changing the contract. Runtime schemas in packages/shared and docs/api-contract.md specify exact v1 fields. The tables below describe responsibilities; adapters.ts defines executable function signatures.
 
 **Layout:** `apps/web`, `apps/sample-portal`, `packages/github`, `packages/operator`, `packages/agent` (Part 1). `apps/api`, `packages/identity`, `contracts/` (Part 2). `packages/shared` belongs to both of us. **Starter stack:** TypeScript, Node 22, pnpm, Next.js/React/Tailwind, Fastify, Postgres/Drizzle, viem, wagmi/RainbowKit, Octokit, Zod and Bloxchain SDK/contracts. Vitest/Playwright and ESLint/Prettier are configured; Docker/Foundry are separate prerequisites. See [local setup](docs/local-setup.md). **Testnet:** Sepolia.
 
@@ -99,7 +99,7 @@ Creation/refresh require Idempotency-Key. Results use versioned Ed25519 envelope
 
 ## Milestones
 
-Backend API, domain schemas and local identity/contract tests are proposed in PR #4. GitHub App setup, runtime provisioning, live partner integration and frontend flows remain pending; M0 and the live milestones are not complete. See the backend handoff for actual evidence.
+PR #4 landed the backend and local identity/contract tests. [PR #5](https://github.com/Samarth208P/Leash/pull/5) landed the first participant UI and its development mock. PR #7 verified the GitHub App setup. Request-bound adapters, the organizer dashboard, the receiving portal, and live agent/account provisioning remain pending.
 
 | # | Part 1 (djay) | Together |
 | --- | --- | --- |
@@ -109,9 +109,13 @@ Backend API, domain schemas and local identity/contract tests are proposed in PR
 | **M3** | "Connect an existing agent" path in the participant UI. Declined-consent case with a clear "one action left". | The same request with an existing agent returns the same result shape. |
 | **M4** | Runtime metrics from your side: setup time, health-check latency, run duration, cost. | Demo run. |
 
+## Next identity and account work
+
+Build request-bound consent and GitHub verification next. Coordinate the two approval previews with sam, then deliver the runtime receipt tool and independent portal discovery. The organizer dashboard can proceed separately. Follow the [identity and governed-account plan](docs/identity-and-accounts/README.md) for dependencies, dated evidence and acceptance checks.
+
 ## How to work through it
 
-Start with the [backend integration guide](docs/djay-integration-guide.md). It maps the implemented API to your service adapters, gives local setup and flow steps, and identifies the chain/approval dependencies to coordinate with sam. PR #4 must be reviewed and synchronized before treating it as the integration baseline.
+Start with the [backend integration guide](docs/djay-integration-guide.md). It maps the implemented API to your service adapters, gives local setup and flow steps, and identifies the chain/approval dependencies to coordinate with sam. Use the merged v1 API as the baseline and coordinate new approval interfaces before implementation.
 
 - Take one numbered row at a time, so each piece of work stays small.
 - For rows 1–3, start the dev server and check the pages in a browser, not just that the code builds.

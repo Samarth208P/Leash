@@ -1,3 +1,4 @@
+import { createReadinessCheck } from './readiness.js';
 import { createHmac, randomUUID } from 'node:crypto';
 import Fastify, { LogController } from 'fastify';
 import rateLimitPlugin from '@fastify/rate-limit';
@@ -19,6 +20,7 @@ import {
 } from '@leash/identity';
 import { bounded, unavailable, type Adapters, type OperationContext } from './adapters.js';
 import {
+  assertMigrationReady,
   jsonValue,
   rateLimit,
   requestView,
@@ -242,10 +244,10 @@ export function buildApp(options: AppOptions) {
     });
   };
   app.get('/health', async () => ({ status: 'ok' }));
+  const checkReadiness = createReadinessCheck((signal) => assertMigrationReady(sql, signal));
   app.get('/ready', async (_request, reply) => {
     try {
-      const versions = await sql`SELECT version FROM leash_migrations WHERE version = 1`;
-      if (!versions.length) return reply.code(503).send({ status: 'unavailable' });
+      await checkReadiness();
       return { status: 'ready', integrations: 'adapters_required' };
     } catch {
       return reply.code(503).send({ status: 'unavailable' });
