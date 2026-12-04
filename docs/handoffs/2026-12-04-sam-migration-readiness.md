@@ -9,7 +9,7 @@
 
 ## Task and scope
 
-Sam owns this change on branch `sam` against `main`. It builds on merged PRs #4 through #7 with no dependency on open peer work. Status is ready_for_review.
+Sam owns this change on branch `sam` against `main`. It builds on merged PRs #4 through #7 with no dependency on open peer work. Status is ready_for_review in [PR #8](https://github.com/Samarth208P/Leash/pull/8).
 
 ## Detailed work completed
 
