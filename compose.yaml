@@ -1,0 +1,18 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    ports:
+      - '127.0.0.1:5432:5432'
+    environment:
+      POSTGRES_DB: leash
+      POSTGRES_USER: leash
+      POSTGRES_PASSWORD: leash_local_only
+    volumes:
+      - leash-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U leash -d leash']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+volumes:
+  leash-postgres:

@@ -27,7 +27,7 @@ Part 2 is backend and on-chain work with no UI: the API server, its database and
 
 This section is identical in both docs. Change it only by agreement and update both files in the same commit.
 
-**Layout:** `apps/web`, `apps/sample-portal`, `packages/github`, `packages/operator`, `packages/agent` (Part 1). `apps/api`, `packages/identity`, `contracts/` (Part 2). `packages/shared` belongs to both of us. **Proposed stack:** TypeScript, Node, Postgres, Next.js for the web apps, viem for chain work, Docker for agent containers. **Testnet:** Sepolia.
+**Layout:** `apps/web`, `apps/sample-portal`, `packages/github`, `packages/operator`, `packages/agent` (Part 1). `apps/api`, `packages/identity`, `contracts/` (Part 2). `packages/shared` belongs to both of us. **Starter stack:** TypeScript, Node 22, pnpm, Next.js/React/Tailwind, Fastify, Postgres/Drizzle, viem, wagmi/RainbowKit, Octokit, Zod and Bloxchain SDK/contracts. Vitest/Playwright and ESLint/Prettier are configured; Docker/Foundry are separate prerequisites. See [local setup](docs/local-setup.md). **Testnet:** Sepolia.
 
 ### Shared types (`packages/shared`)
 
@@ -96,6 +96,8 @@ Provisioning is idempotent on `requestId`: retries reuse the same agent, identit
 Webhooks are `POST`ed to the organizer's URL with the signed result, `request_id` and a unique `delivery_id`.
 
 ## Milestones
+
+Starter folders and dependencies are initialized. GitHub App setup, runtime provisioning, domain types and live partner integrations remain unimplemented; the starter alone does not complete M0.
 
 | # | Part 2 (sam) | Together |
 | --- | --- | --- |

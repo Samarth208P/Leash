@@ -1,0 +1,39 @@
+{
+  "name": "leash",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.9.0",
+  "engines": {
+    "node": ">=22.16.0 <23",
+    "pnpm": "11.9.0"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter \"./apps/*\" dev",
+    "dev:web": "pnpm --filter @leash/web dev",
+    "dev:portal": "pnpm --filter @leash/sample-portal dev",
+    "dev:api": "pnpm --filter @leash/api dev",
+    "build": "pnpm --filter \"./packages/*\" --filter \"./apps/*\" -r build",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose down"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "@types/node": "22.20.7",
+    "eslint": "10.16.0",
+    "@eslint/js": "10.0.1",
+    "typescript-eslint": "8.74.0",
+    "prettier": "3.10.2",
+    "vitest": "5.1.2",
+    "@playwright/test": "1.65.2",
+    "tsx": "4.23.15",
+    "vite": "8.4.1"
+  }
+}
