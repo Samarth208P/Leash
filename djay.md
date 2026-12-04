@@ -1,12 +1,16 @@
 # Leash — Part 1: Web apps, GitHub and the agent runtime
 
-**Built by:** djay · **Owners:** djay and sampy, together. The split only decides who builds which part. Either of us can review and change anything in the project.
+**Built by:** djay · **Owners:** djay and sam, together. The split only decides who builds which part. Either of us can review and change anything in the project.
 
-**Partner doc:** [idea2.md](idea2.md) (sampy) · **Full idea:** [IDEA.md](IDEA.md)
+**Partner doc:** [sam.md](sam.md) (sam) · **Full idea:** [IDEA.md](IDEA.md)
+
+**Workflow:** Read [contributing.md](contributing.md) before work. Use the `djay` branch; target `main` through a PR reviewed by the other contributor.
 
 ## What this part covers
 
-Part 1 is the work you run on your own machine and check by looking at it: the web pages, the GitHub App configured on github.com, and the agent container started with Docker. Part 2 (sampy) is the backend and on-chain work, each module with a clear spec and tests.
+**ENS + ParticleCS additions:** Follow [PARTNER_REQUIREMENTS.md](PARTNER_REQUIREMENTS.md). Part 1 owns the hosted live demo, consent/policy UI, real ENS-based discovery in the portal, agent receipt-submission tool, and presentation of successful and rejected on-chain actions. Show evidence supplied by Part 2; do not mock qualification results in the submission demo. Complete the partner integration gates before secondary requester demos. Shared-contract additions are proposed in that checklist and must be applied identically to both part documents during implementation.
+
+Part 1 is the work you run on your own machine and check by looking at it: the web pages, the GitHub App configured on github.com, and the agent container started with Docker. Part 2 (sam) is the backend and on-chain work, each module with a clear spec and tests.
 
 ## What Part 1 owns
 
@@ -57,7 +61,7 @@ interface AgentRecord {
 
 ### Functions Part 1 provides (called by Part 2's orchestrator)
 
-Every call is idempotent on `requestId`: a retry returns the same agent and never starts a second one.
+Provisioning is idempotent on `requestId`: retries reuse the same agent, identity and governed account. Check refreshes perform fresh observations; a check-run ID distinguishes a new run from a retry of that run. Never reuse a stale check just because the request ID matches.
 
 | Function | Returns |
 | --- | --- |

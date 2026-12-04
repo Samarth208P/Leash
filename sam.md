@@ -1,10 +1,14 @@
 # Leash — Part 2: Core API and on-chain identity
 
-**Built by:** sampy · **Owners:** djay and sampy, together. The split only decides who builds which part. Either of us can review and change anything in the project.
+**Built by:** sam · **Owners:** djay and sam, together. The split only decides who builds which part. Either of us can review and change anything in the project.
 
-**Partner doc:** [idea1.md](idea1.md) (djay) · **Full idea:** [IDEA.md](IDEA.md)
+**Partner doc:** [djay.md](djay.md) (djay) · **Full idea:** [IDEA.md](IDEA.md)
+
+**Workflow:** Read [contributing.md](contributing.md) before work. Use the `sam` branch; target `main` through a PR reviewed by the other contributor.
 
 ## What this part covers
+
+**ENS + ParticleCS additions:** Follow [PARTNER_REQUIREMENTS.md](PARTNER_REQUIREMENTS.md). Part 2 owns real ENSv2 registration/resolution, Bloxchain governed-account provisioning and policy readback, the research-receipt contract, and on-chain success/rejection evidence. Row 6 below is a baseline identity requirement; ENSIP-25 alone is not the complete ENSv2 integration. Add governed-account integration alongside it. Complete the partner integration gates before secondary requester demos. Shared-contract additions are proposed in that checklist and must be applied identically to both part documents during implementation.
 
 Part 2 is backend and on-chain work with no UI: the API server, its database and orchestration, signing, and the identity library. Each row below is a self-contained module with a clear spec and tests. Part 1 (djay) is the web pages, GitHub App and Docker agent runtime.
 
@@ -57,7 +61,7 @@ interface AgentRecord {
 
 ### Functions Part 1 provides (called by Part 2's orchestrator)
 
-Every call is idempotent on `requestId`: a retry returns the same agent and never starts a second one.
+Provisioning is idempotent on `requestId`: retries reuse the same agent, identity and governed account. Check refreshes perform fresh observations; a check-run ID distinguishes a new run from a retry of that run. Never reuse a stale check just because the request ID matches.
 
 | Function | Returns |
 | --- | --- |
@@ -93,7 +97,7 @@ Webhooks are `POST`ed to the organizer's URL with the signed result, `request_id
 
 ## Milestones
 
-| # | Part 2 (sampy) | Together |
+| # | Part 2 (sam) | Together |
 | --- | --- | --- |
 | **M0** | Repo skeleton for your folders. A funded Sepolia deployer wallet. Pick or deploy the ERC‑8004 registry and pick the ENS parent name. | Agree on the contract above and write `packages/shared`. |
 | **M1** | API, state machine and orchestrator running against mocked Part 1 functions. Challenges, ERC‑8004 and ENS registration working from a test script on Sepolia. | — |
