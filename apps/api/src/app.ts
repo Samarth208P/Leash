@@ -1,0 +1,568 @@
+import { createHmac, randomUUID } from 'node:crypto';
+import Fastify, { LogController } from 'fastify';
+import rateLimitPlugin from '@fastify/rate-limit';
+import { z, ZodError } from 'zod';
+import {
+  addressSchema,
+  createRequestSchema,
+  refreshSchema,
+  walletRoleSchema,
+  type CheckName,
+  type CheckOutcome,
+} from '@leash/shared';
+import {
+  assertAgentPublicKey,
+  createChallenge,
+  createResultSigner,
+  verifyChallenge,
+  type Challenge,
+} from '@leash/identity';
+import { bounded, unavailable, type Adapters, type OperationContext } from './adapters.js';
+import {
+  jsonValue,
+  rateLimit,
+  requestView,
+  sha256,
+  type Database,
+  type RequestRow,
+} from './database.js';
+import { ApiError } from './errors.js';
+import { validateOutcome } from './outcomes.js';
+
+export interface AppOptions {
+  sql: Database;
+  signingKey: string;
+  setupSecret: string;
+  publicUrl: string;
+  adapters?: Adapters;
+  organizationRateLimit?: number;
+  logger?: boolean;
+}
+const idSchema = z.string().uuid();
+const idempotencySchema = z
+  .string()
+  .min(8)
+  .max(128)
+  .regex(/^[A-Za-z0-9_.:-]+$/);
+const consentSchema = z
+  .object({ statement: z.string().min(1).max(10000), signature: z.string().min(1).max(4096) })
+  .strict();
+const verifySchema = z
+  .object({ challenge_id: idSchema, signature: z.string().min(1).max(4096) })
+  .strict();
+const participantNames: CheckName[] = [
+  'operator_consent',
+  'github_access',
+  'agent_wallet_control',
+  'agent_control',
+];
+
+export function consentStatement(row: RequestRow) {
+  return [
+    'Leash onboarding consent v1',
+    `Organization: ${row.organization_id}`,
+    `Request: ${row.id}`,
+    `Scope digest (SHA-256): ${row.input_hash}`,
+    `Action: ${row.input.action}`,
+    `Repository: ${row.input.resource_scope.repo}`,
+    `Checks: ${row.input.checks.join(', ')}`,
+    `Deadline: ${row.deadline.toISOString()}`,
+    'I authorize the stated read-only repository onboarding and sharing its check results with this organization.',
+    'This statement does not approve public metadata publication or wallet transactions.',
+  ].join('\n');
+}
+export function buildApp(options: AppOptions) {
+  if (Buffer.byteLength(options.setupSecret) < 32)
+    throw new Error('Setup secret must be at least 32 bytes');
+  const publicUrl = new URL(options.publicUrl);
+  if (
+    !(
+      publicUrl.protocol === 'https:' ||
+      (publicUrl.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(publicUrl.hostname))
+    ) ||
+    publicUrl.username ||
+    publicUrl.password ||
+    publicUrl.search ||
+    publicUrl.hash ||
+    publicUrl.pathname !== '/'
+  )
+    throw new Error('PUBLIC_API_URL must be an HTTPS origin (loopback HTTP allowed locally)');
+  const { sql } = options;
+  const adapters = options.adapters ?? {};
+  const signer = createResultSigner(options.signingKey);
+  const tokenFor = (id: string) =>
+    createHmac('sha256', options.setupSecret).update(`leash.setup.v1:${id}`).digest('base64url');
+  const app = Fastify({
+    bodyLimit: 32_768,
+    requestTimeout: 30_000,
+    connectionTimeout: 10_000,
+    trustProxy: false,
+    logController: new LogController({ disableRequestLogging: true }),
+    logger: options.logger
+      ? { redact: ['req.headers.authorization', 'req.url', 'req.body', 'res.headers.location'] }
+      : false,
+  });
+  void app.register(rateLimitPlugin, { max: 120, timeWindow: '1 minute' });
+  app.addHook('onSend', async (_request, reply) => {
+    reply
+      .header('Cache-Control', 'no-store')
+      .header('Referrer-Policy', 'no-referrer')
+      .header('X-Content-Type-Options', 'nosniff');
+  });
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof ZodError)
+      return reply.code(400).send({
+        error: {
+          code: 'invalid_request',
+          message: 'Invalid request',
+          fields: error.issues.map((issue) => issue.path.join('.')),
+        },
+        request_id: request.id,
+      });
+    if (error instanceof ApiError) {
+      if (error.statusCode === 429) reply.header('Retry-After', '60');
+      return reply
+        .code(error.statusCode)
+        .send({ error: { code: error.code, message: error.message }, request_id: request.id });
+    }
+    const status =
+      typeof error === 'object' && error !== null && 'statusCode' in error
+        ? Number(error.statusCode)
+        : 500;
+    // Do not log SQL parameters, capability URLs, provider messages or body data.
+    if (status >= 500) app.log.error({ requestId: request.id }, 'Request failed');
+    return reply.code(status >= 400 && status < 500 ? status : 500).send({
+      error: {
+        code: status === 429 ? 'rate_limited' : status < 500 ? 'invalid_request' : 'internal_error',
+        message: status < 500 ? 'Request rejected' : 'Request could not be processed',
+      },
+      request_id: request.id,
+    });
+  });
+  const authenticate = async (authorization: string | undefined) => {
+    if (!authorization?.startsWith('Bearer ') || authorization.length > 256)
+      throw new ApiError(401, 'unauthorized', 'A valid organization API key is required');
+    const [org] = await sql<
+      { id: string }[]
+    >`SELECT id FROM organizations WHERE api_key_hash = ${sha256(authorization.slice(7))} AND disabled = false`;
+    if (!org) throw new ApiError(401, 'unauthorized', 'A valid organization API key is required');
+    await rateLimit(sql, `org:${org.id}`, options.organizationRateLimit ?? 60);
+    return org.id;
+  };
+  const owned = async (orgId: string, id: string) => {
+    idSchema.parse(id);
+    const [row] = await sql<
+      RequestRow[]
+    >`SELECT * FROM agent_requests WHERE id = ${id} AND organization_id = ${orgId}`;
+    if (!row) throw new ApiError(404, 'not_found', 'Request not found');
+    return row;
+  };
+  const participant = async (token: string) => {
+    if (!/^[A-Za-z0-9_-]{43}$/.test(token))
+      throw new ApiError(404, 'not_found', 'Setup link not found or expired');
+    const [row] = await sql<
+      RequestRow[]
+    >`SELECT r.* FROM agent_requests r JOIN organizations o ON o.id = r.organization_id
+      WHERE setup_token_hash = ${sha256(token)} AND setup_expires_at > now() AND deadline > now() AND o.disabled = false`;
+    if (!row) throw new ApiError(404, 'not_found', 'Setup link not found or expired');
+    await rateLimit(sql, `participant:${row.id}`, 30);
+    return row;
+  };
+  const context = (row: RequestRow, operation: string, signal: AbortSignal): OperationContext => ({
+    requestId: row.id,
+    organizationId: row.organization_id,
+    operationId: `${row.id}:${operation}`,
+    input: row.input,
+    signal,
+  });
+  const saveParticipant = async (
+    row: RequestRow,
+    name: CheckName | null,
+    outcome: CheckOutcome,
+    proof?: Challenge,
+  ) => {
+    await sql.begin(async (tx) => {
+      const [locked] = await tx<
+        RequestRow[]
+      >`SELECT * FROM agent_requests WHERE id = ${row.id} FOR UPDATE`;
+      if (
+        !locked ||
+        locked.latest_run_id ||
+        locked.deadline <= new Date() ||
+        locked.setup_expires_at <= new Date()
+      )
+        throw new ApiError(
+          409,
+          'request_locked',
+          'Participant actions are closed for this request',
+        );
+      if (proof) {
+        const [current] = await tx<
+          { data: { challenge_id: string } }[]
+        >`SELECT data FROM steps WHERE request_id = ${row.id} AND name = ${`challenge:${proof.kind}`}`;
+        if (current?.data.challenge_id !== proof.id)
+          throw new ApiError(409, 'challenge_replaced', 'A newer challenge has replaced this one');
+        if (proof.kind === 'wallet' && outcome.result === 'verified') {
+          await tx`INSERT INTO steps(request_id, name, data) VALUES (${row.id}, ${`wallet:${proof.role}`}, ${tx.json({ role: proof.role, chain_id: 11155111, address: proof.subject })}) ON CONFLICT(request_id, name) DO UPDATE SET data = EXCLUDED.data`;
+        }
+      }
+      if (name)
+        await tx`INSERT INTO participant_checks(request_id, name, outcome) VALUES (${row.id}, ${name}, ${tx.json(jsonValue(outcome))})
+          ON CONFLICT(request_id, name) DO UPDATE SET outcome = EXCLUDED.outcome`;
+    });
+  };
+  const maybeStart = async (row: RequestRow) => {
+    await sql.begin(async (tx) => {
+      const [locked] = await tx<
+        RequestRow[]
+      >`SELECT * FROM agent_requests WHERE id = ${row.id} FOR UPDATE`;
+      if (!locked || locked.latest_run_id || locked.deadline <= new Date()) return;
+      const observations = await tx<
+        { name: CheckName; outcome: CheckOutcome }[]
+      >`SELECT name, outcome FROM participant_checks WHERE request_id = ${row.id}`;
+      const required = participantNames.filter(
+        (name) =>
+          row.input.checks.includes(name) &&
+          !(name === 'agent_control' && row.input.action === 'provision'),
+      );
+      if (
+        !required.every((name) =>
+          observations.some(
+            (item) =>
+              item.name === name &&
+              item.outcome.result === 'verified' &&
+              (!item.outcome.expires_at || Date.parse(item.outcome.expires_at) > Date.now()),
+          ),
+        )
+      )
+        return;
+      const runId = randomUUID();
+      await tx`INSERT INTO check_runs(id, request_id, checks, idempotency_key, input_hash) VALUES (${runId}, ${row.id}, ${tx.json(row.input.checks)}, 'initial', ${sha256(JSON.stringify(row.input.checks))})`;
+      await tx`UPDATE agent_requests SET latest_run_id = ${runId}, state = 'provisioning' WHERE id = ${row.id}`;
+    });
+  };
+  app.get('/health', async () => ({ status: 'ok' }));
+  app.get('/ready', async (_request, reply) => {
+    try {
+      const versions = await sql`SELECT version FROM leash_migrations WHERE version = 1`;
+      if (!versions.length) return reply.code(503).send({ status: 'unavailable' });
+      return { status: 'ready', integrations: 'adapters_required' };
+    } catch {
+      return reply.code(503).send({ status: 'unavailable' });
+    }
+  });
+  app.get('/.well-known/leash-keys', async () => signer.jwks);
+  app.post('/v1/agent-requests', async (request, reply) => {
+    const orgId = await authenticate(request.headers.authorization);
+    const key = idempotencySchema.parse(request.headers['idempotency-key']);
+    const input = createRequestSchema.parse(request.body);
+    const hash = sha256(JSON.stringify(input));
+    // Replay lookup precedes time validation so a successful create can be retried after its deadline.
+    const [prior] = await sql<
+      RequestRow[]
+    >`SELECT * FROM agent_requests WHERE organization_id = ${orgId} AND idempotency_key = ${key}`;
+    let row = prior;
+    if (!row) {
+      const deadline = Date.parse(input.deadline);
+      if (deadline <= Date.now() || deadline > Date.now() + 30 * 86400_000)
+        throw new ApiError(400, 'invalid_deadline', 'Deadline must be in the next 30 days');
+      if (input.existing_agent?.signing_key) {
+        try {
+          assertAgentPublicKey(input.existing_agent.signing_key);
+        } catch {
+          throw new ApiError(400, 'invalid_key', 'An Ed25519 public key is required');
+        }
+      }
+      const id = randomUUID();
+      const expiry = new Date(Math.min(deadline, Date.now() + 3600_000));
+      await sql`INSERT INTO agent_requests(id, organization_id, input, state, idempotency_key, input_hash, setup_token_hash, setup_expires_at, deadline)
+        VALUES (${id}, ${orgId}, ${sql.json(jsonValue(input))}, 'participant_action_required', ${key}, ${hash}, ${sha256(tokenFor(id))}, ${expiry}, ${new Date(deadline)}) ON CONFLICT(organization_id, idempotency_key) DO NOTHING`;
+      [row] = await sql<
+        RequestRow[]
+      >`SELECT * FROM agent_requests WHERE organization_id = ${orgId} AND idempotency_key = ${key}`;
+    }
+    if (!row || row.input_hash !== hash)
+      throw new ApiError(
+        409,
+        'idempotency_conflict',
+        'Idempotency-Key was used with different input',
+      );
+    return reply.code(prior ? 200 : 201).send({
+      ...(await requestView(sql, row)),
+      setup_url: `${publicUrl.origin}/participant/${tokenFor(row.id)}`,
+      setup_expires_at: row.setup_expires_at.toISOString(),
+    });
+  });
+  app.get('/v1/agent-requests', async (request) => {
+    const orgId = await authenticate(request.headers.authorization);
+    const query = z
+      .object({
+        limit: z.coerce.number().int().min(1).max(100).default(25),
+        before: idSchema.optional(),
+      })
+      .strict()
+      .parse(request.query);
+    const anchor = query.before ? await owned(orgId, query.before) : null;
+    const rows = await sql<
+      RequestRow[]
+    >`SELECT * FROM agent_requests WHERE organization_id = ${orgId}
+      ${anchor ? sql`AND (created_at, id) < (${anchor.created_at}, ${anchor.id}::uuid)` : sql``}
+      ORDER BY created_at DESC, id DESC LIMIT ${query.limit + 1}`;
+    return {
+      items: await Promise.all(rows.slice(0, query.limit).map((row) => requestView(sql, row))),
+      next_cursor: rows.length > query.limit ? rows[query.limit - 1]?.id : null,
+    };
+  });
+  app.get<{ Params: { requestId: string } }>('/v1/agent-requests/:requestId', async (request) => {
+    const row = await owned(
+      await authenticate(request.headers.authorization),
+      request.params.requestId,
+    );
+    const view = await requestView(sql, row);
+    const [run] =
+      view.latest_run_id && view.state !== 'provisioning'
+        ? await sql<
+            { result: unknown }[]
+          >`SELECT result FROM check_runs WHERE id = ${view.latest_run_id}`
+        : [];
+    return { ...view, signed_result: run?.result ?? null };
+  });
+  app.post<{ Params: { requestId: string } }>(
+    '/v1/agent-requests/:requestId/refresh',
+    async (request, reply) => {
+      const row = await owned(
+        await authenticate(request.headers.authorization),
+        request.params.requestId,
+      );
+      const key = idempotencySchema.parse(request.headers['idempotency-key']);
+      const { checks } = refreshSchema.parse(request.body);
+      if (checks.some((name) => !row.input.checks.includes(name)))
+        throw new ApiError(
+          400,
+          'scope_expansion',
+          'Refresh checks must be within the original request',
+        );
+      const hash = sha256(JSON.stringify([...checks].sort()));
+      const runId = await sql.begin(async (tx) => {
+        const [locked] = await tx<
+          RequestRow[]
+        >`SELECT * FROM agent_requests WHERE id = ${row.id} FOR UPDATE`;
+        const [prior] = await tx<
+          { id: string; input_hash: string }[]
+        >`SELECT id, input_hash FROM check_runs WHERE request_id = ${row.id} AND idempotency_key = ${`refresh:${key}`}`;
+        if (prior) {
+          if (prior.input_hash !== hash)
+            throw new ApiError(
+              409,
+              'idempotency_conflict',
+              'Idempotency-Key was used with different checks',
+            );
+          return prior.id;
+        }
+        if (!locked?.latest_run_id)
+          throw new ApiError(409, 'participant_required', 'Participant setup must finish first');
+        if (locked.deadline <= new Date())
+          throw new ApiError(410, 'expired', 'Request deadline has passed');
+        const [active] =
+          await tx`SELECT id FROM check_runs WHERE request_id = ${row.id} AND state IN ('queued', 'running')`;
+        if (active) throw new ApiError(409, 'run_active', 'A check run is already active');
+        const id = randomUUID();
+        await tx`INSERT INTO check_runs(id, request_id, checks, idempotency_key, input_hash) VALUES (${id}, ${row.id}, ${tx.json(checks)}, ${`refresh:${key}`}, ${hash})`;
+        await tx`UPDATE agent_requests SET latest_run_id = ${id}, state = 'provisioning' WHERE id = ${row.id}`;
+        return id;
+      });
+      return reply.code(202).send({ request_id: row.id, run_id: runId });
+    },
+  );
+  app.get<{ Params: { setupToken: string } }>('/participant/:setupToken', async (request) => {
+    const row = await participant(request.params.setupToken);
+    const observations = await sql<
+      { name: CheckName; outcome: CheckOutcome }[]
+    >`SELECT name, outcome FROM participant_checks WHERE request_id = ${row.id}`;
+    return {
+      request_id: row.id,
+      reference: row.input.reference,
+      state: row.state,
+      action: row.input.action,
+      checks: row.input.checks,
+      resource_scope: row.input.resource_scope,
+      deadline: row.deadline.toISOString(),
+      consent_statement: consentStatement(row),
+      remaining: participantNames.filter(
+        (name) =>
+          row.input.checks.includes(name) &&
+          !(name === 'agent_control' && row.input.action === 'provision') &&
+          !observations.some(
+            (item) =>
+              item.name === name &&
+              item.outcome.result === 'verified' &&
+              (!item.outcome.expires_at || Date.parse(item.outcome.expires_at) > Date.now()),
+          ),
+      ),
+    };
+  });
+  app.post<{ Params: { setupToken: string } }>(
+    '/participant/:setupToken/consent',
+    async (request) => {
+      const row = await participant(request.params.setupToken);
+      const body = consentSchema.parse(request.body);
+      if (body.statement !== consentStatement(row))
+        throw new ApiError(400, 'consent_mismatch', 'Sign the exact current request statement');
+      if (!adapters.verifyConsent)
+        throw new ApiError(
+          503,
+          'adapter_unavailable',
+          'Operator consent verification is not configured',
+        );
+      const outcome = validateOutcome(
+        'operator_consent',
+        await bounded((signal) =>
+          adapters.verifyConsent!({ ...context(row, 'consent', signal), ...body }),
+        ),
+      );
+      await saveParticipant(row, 'operator_consent', outcome);
+      await maybeStart(row);
+      return { check: outcome };
+    },
+  );
+  app.post<{ Params: { setupToken: string } }>(
+    '/participant/:setupToken/github-installed',
+    async (request) => {
+      const row = await participant(request.params.setupToken);
+      if (!row.input.checks.includes('github_access'))
+        throw new ApiError(400, 'not_requested', 'GitHub verification was not requested');
+      const body = z
+        .object({
+          installation_id: z.number().int().positive().safe(),
+          state: z.string().min(16).max(1024),
+        })
+        .strict()
+        .parse(request.body);
+      if (!adapters.githubInstalled)
+        throw new ApiError(
+          503,
+          'adapter_unavailable',
+          'GitHub installation verification is not configured',
+        );
+      const outcome = validateOutcome(
+        'github_access',
+        await bounded((signal) =>
+          adapters.githubInstalled!({
+            ...context(row, 'github', signal),
+            installationId: body.installation_id,
+            state: body.state,
+          }),
+        ),
+      );
+      await saveParticipant(row, 'github_access', outcome);
+      await maybeStart(row);
+      return { check: outcome };
+    },
+  );
+  for (const kind of ['wallet', 'agent'] as const) {
+    app.post<{ Params: { setupToken: string } }>(
+      `/participant/:setupToken/${kind}-challenge`,
+      async (request) => {
+        const row = await participant(request.params.setupToken);
+        const name = kind === 'wallet' ? 'agent_wallet_control' : 'agent_control';
+        if (!row.input.checks.includes(name))
+          throw new ApiError(400, 'not_requested', 'This check was not requested');
+        const body =
+          kind === 'wallet'
+            ? z
+                .object({ address: addressSchema, role: walletRoleSchema })
+                .strict()
+                .parse(request.body)
+            : z.object({}).strict().parse(request.body);
+        const existing = row.input.existing_agent;
+        if (kind === 'agent' && (!existing?.endpoint || !existing.signing_key))
+          throw new ApiError(409, 'agent_required', 'A connected agent is required');
+        const wallet = body as {
+          address: string;
+          role: 'agent_wallet' | 'operator_wallet' | 'payment_address';
+        };
+        const challenge = createChallenge({
+          id: randomUUID(),
+          request_id: row.id,
+          kind,
+          subject: kind === 'wallet' ? wallet.address : existing!.signing_key!,
+          role: kind === 'wallet' ? wallet.role : 'agent_signing',
+          audience: publicUrl.origin,
+          ...(kind === 'agent' ? { endpoint: existing!.endpoint! } : {}),
+        });
+        await sql.begin(async (tx) => {
+          const [locked] = await tx<
+            RequestRow[]
+          >`SELECT * FROM agent_requests WHERE id = ${row.id} FOR UPDATE`;
+          if (!locked || locked.latest_run_id || locked.setup_expires_at <= new Date())
+            throw new ApiError(409, 'request_locked', 'Participant actions are closed');
+          await tx`UPDATE challenges SET consumed_at = now() WHERE request_id = ${row.id} AND kind = ${kind} AND consumed_at IS NULL`;
+          await tx`INSERT INTO challenges(id, request_id, kind, data, expires_at) VALUES (${challenge.id}, ${row.id}, ${kind}, ${tx.json(jsonValue(challenge))}, ${new Date(challenge.expires_at)})`;
+          await tx`INSERT INTO steps(request_id, name, data) VALUES (${row.id}, ${`challenge:${kind}`}, ${tx.json({ challenge_id: challenge.id })}) ON CONFLICT(request_id, name) DO UPDATE SET data = EXCLUDED.data`;
+        });
+        return {
+          challenge_id: challenge.id,
+          message: challenge.message,
+          expires_at: challenge.expires_at,
+        };
+      },
+    );
+    app.post<{ Params: { setupToken: string } }>(
+      `/participant/:setupToken/${kind}-verify`,
+      async (request) => {
+        const row = await participant(request.params.setupToken);
+        const body = verifySchema.parse(request.body);
+        // Consume atomically before verification: a nonce grants one attempt, including a bad signature.
+        const challenge = await sql.begin(async (tx) => {
+          const [locked] = await tx<
+            RequestRow[]
+          >`SELECT * FROM agent_requests WHERE id = ${row.id} FOR UPDATE`;
+          if (!locked || locked.latest_run_id || locked.setup_expires_at <= new Date())
+            throw new ApiError(409, 'request_locked', 'Participant actions are closed');
+          const [found] = await tx<
+            { data: Challenge }[]
+          >`UPDATE challenges SET consumed_at = now() WHERE id = ${body.challenge_id} AND request_id = ${row.id} AND kind = ${kind} AND consumed_at IS NULL AND expires_at > now() RETURNING data`;
+          if (!found)
+            throw new ApiError(
+              409,
+              'challenge_used_or_expired',
+              'Challenge is used, expired or belongs to another request',
+            );
+          return found.data;
+        });
+        let outcome = await verifyChallenge(challenge, body.signature);
+        if (kind === 'agent' && outcome.result === 'verified') {
+          if (!adapters.verifyAgentEndpoint)
+            outcome = unavailable('agent_endpoint_verifier_not_configured');
+          else if (
+            !(await bounded((signal) =>
+              adapters.verifyAgentEndpoint!({
+                ...context(row, `agent:${challenge.id}`, signal),
+                endpoint: challenge.endpoint!,
+                challengeId: challenge.id,
+                signature: body.signature,
+              }),
+            ))
+          )
+            outcome = { ...outcome, result: 'failed' };
+        }
+        // The challenge expires quickly; a successful control observation has its own short validity.
+        if (outcome.result === 'verified')
+          outcome.expires_at = new Date(Date.now() + 3600_000).toISOString();
+        await saveParticipant(
+          row,
+          kind === 'agent'
+            ? 'agent_control'
+            : challenge.role === 'agent_wallet'
+              ? 'agent_wallet_control'
+              : null,
+          outcome,
+          challenge,
+        );
+        await maybeStart(row);
+        return { check: outcome };
+      },
+    );
+  }
+  return app;
+}

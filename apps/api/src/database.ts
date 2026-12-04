@@ -1,0 +1,157 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import postgres, { type TransactionSql } from 'postgres';
+import type {
+  AgentRecord,
+  CheckMap,
+  CheckName,
+  CheckOutcome,
+  CreateRequest,
+  RequestState,
+  RequestView,
+  SignedEnvelope,
+} from '@leash/shared';
+import { checkNames, isSuccessfulCheck } from '@leash/shared';
+import { ApiError } from './errors.js';
+
+export const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
+export const jsonValue = (value: unknown) => JSON.parse(JSON.stringify(value));
+export interface RequestRow {
+  id: string;
+  organization_id: string;
+  input: CreateRequest;
+  state: RequestState;
+  input_hash: string;
+  setup_expires_at: Date;
+  deadline: Date;
+  created_at: Date;
+  latest_run_id: string | null;
+}
+export interface RunRow {
+  id: string;
+  request_id: string;
+  checks: CheckName[];
+  state: string;
+  lease_token: string;
+  attempts: number;
+  input_hash: string;
+  result: SignedEnvelope | null;
+}
+
+export function connectDatabase(url: string, schema = 'public') {
+  if (!/^[a-z_][a-z0-9_]*$/.test(schema)) throw new Error('Invalid database schema');
+  return postgres(url, {
+    max: 10,
+    connect_timeout: 5,
+    idle_timeout: 20,
+    connection: { search_path: schema, application_name: 'leash-api' },
+    onnotice: () => {},
+  });
+}
+export type Database = ReturnType<typeof connectDatabase>;
+export async function migrate(sql: Database) {
+  const migration = await readFile(
+    new URL('../migrations/0001_onboarding.sql', import.meta.url),
+    'utf8',
+  ).catch(() => readFile(new URL('../../migrations/0001_onboarding.sql', import.meta.url), 'utf8'));
+  const checksum = sha256(migration.replace(/\r\n/g, '\n'));
+  await sql.begin(async (tx) => {
+    await tx`SELECT pg_advisory_xact_lock(707184001)`;
+    await tx`CREATE TABLE IF NOT EXISTS leash_migrations (version integer PRIMARY KEY, checksum text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())`;
+    const [prior] = await tx`SELECT checksum FROM leash_migrations WHERE version = 1`;
+    if (prior) {
+      if (prior.checksum !== checksum) throw new Error('Applied migration checksum mismatch');
+      return;
+    }
+    await tx.unsafe(migration);
+    await tx`INSERT INTO leash_migrations(version, checksum) VALUES (1, ${checksum})`;
+  });
+}
+export async function createOrganization(sql: Database, name: string) {
+  if (!name.trim() || name.length > 200)
+    throw new Error('Organization name must be 1-200 characters');
+  const apiKey = `leash_${randomBytes(32).toString('base64url')}`;
+  const id = randomUUID();
+  await sql`INSERT INTO organizations(id, name, api_key_hash) VALUES (${id}, ${name.trim()}, ${sha256(apiKey)})`;
+  return { organization_id: id, api_key: apiKey };
+}
+export async function rateLimit(sql: Database, subject: string, limit: number) {
+  const [bucket] = await sql`
+    INSERT INTO rate_buckets(subject, window_start, count) VALUES (${subject}, date_trunc('minute', now()), 1)
+    ON CONFLICT(subject) DO UPDATE SET
+      count = CASE WHEN rate_buckets.window_start = date_trunc('minute', now()) THEN rate_buckets.count + 1 ELSE 1 END,
+      window_start = date_trunc('minute', now()) RETURNING count`;
+  if (Number(bucket?.count) > limit)
+    throw new ApiError(429, 'rate_limited', 'Rate limit exceeded; retry after one minute');
+}
+export async function requestView(sql: Database, row: RequestRow): Promise<RequestView> {
+  return sql.begin('isolation level repeatable read read only', async (tx) => {
+    const [current] = await tx<
+      RequestRow[]
+    >`SELECT * FROM agent_requests WHERE id = ${row.id} AND organization_id = ${row.organization_id}`;
+    if (!current) throw new ApiError(404, 'not_found', 'Request not found');
+    return readView(tx, current);
+  });
+}
+async function readView(sql: TransactionSql, row: RequestRow): Promise<RequestView> {
+  const checks = Object.fromEntries(
+    checkNames.map((name) => [
+      name,
+      {
+        result: row.input.checks.includes(name) ? 'pending' : 'not_requested',
+        observed_at: row.created_at.toISOString(),
+      },
+    ]),
+  ) as CheckMap;
+  // Carry forward only completed observations, then overlay the active run's pending checks.
+  const observations = await sql<{ name: CheckName; outcome: CheckOutcome }[]>`
+    SELECT DISTINCT ON(o.name) o.name, o.outcome FROM check_outcomes o
+    JOIN check_runs r ON r.id = o.run_id WHERE r.request_id = ${row.id}
+    ORDER BY o.name, r.created_at DESC, r.id DESC`;
+  for (const observation of observations) checks[observation.name] = observation.outcome;
+  if (row.latest_run_id) {
+    const [run] = await sql<
+      { checks: CheckName[]; state: string; created_at: Date }[]
+    >`SELECT checks, state, created_at FROM check_runs WHERE id = ${row.latest_run_id}`;
+    if (run && ['queued', 'running'].includes(run.state)) {
+      const finished = await sql<
+        { name: CheckName }[]
+      >`SELECT name FROM check_outcomes WHERE run_id = ${row.latest_run_id}`;
+      for (const name of run.checks)
+        if (!finished.some((item) => item.name === name))
+          checks[name] = { result: 'pending', observed_at: run.created_at.toISOString() };
+    }
+  }
+  const participant = await sql<
+    { name: CheckName; outcome: CheckOutcome }[]
+  >`SELECT name, outcome FROM participant_checks WHERE request_id = ${row.id}`;
+  for (const item of participant)
+    if (row.input.checks.includes(item.name) && !row.latest_run_id)
+      checks[item.name] = item.outcome;
+  const [agent] = await sql<
+    { record: AgentRecord }[]
+  >`SELECT record FROM agents WHERE request_id = ${row.id}`;
+  return {
+    request_id: row.id,
+    organization_id: row.organization_id,
+    reference: row.input.reference,
+    state: row.state,
+    requested_checks: row.input.checks,
+    created_at: row.created_at.toISOString(),
+    deadline: row.deadline.toISOString(),
+    agent: agent?.record ?? null,
+    checks,
+    latest_run_id: row.latest_run_id,
+    failed_steps:
+      row.state === 'action_required'
+        ? [
+            ...(!agent ? ['provision_agent'] : []),
+            ...row.input.checks.filter(
+              (name) =>
+                !isSuccessfulCheck(name, checks[name]) ||
+                (checks[name].expires_at && Date.parse(checks[name].expires_at!) <= Date.now()),
+            ),
+          ]
+        : [],
+  };
+}

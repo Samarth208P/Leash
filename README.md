@@ -6,7 +6,7 @@ Managed onboarding, discoverable identity and governed accounts for AI agents. B
 
 **Budget: zero real-money spend.** Free tooling/local services or verified free tiers only; faucet-funded testnets, no paid API/hosting/mainnet fallback. The public demo must still work within those limits. See the shared idea and contribution guide for the full constraint.
 
-Starter stage: dependencies/tooling, two minimal Next.js shells and an API health endpoint are present. No product features, contracts or partner integrations are implemented. See [local setup](docs/local-setup.md) for prerequisites and commands.
+Backend implementation is proposed in [PR #4](https://github.com/Samarth208P/Leash/pull/4): tenant-scoped request API, PostgreSQL jobs/outbox, signed results, control challenges, identity/account helpers and tested receipt contracts. Frontends remain starter shells; real GitHub/operator/runtime adapters and live Sepolia evidence are still required. Local tests do not establish sponsor qualification or enterprise readiness. See [local setup](docs/local-setup.md).
 
 ## Start here
 
@@ -39,11 +39,12 @@ Use Node 22.16+ within Node 22 and pnpm 11.9.0. From the repository root:
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm dev
+pnpm db:up
+pnpm build
 ```
 
-Web: http://127.0.0.1:3000 · Sample portal: http://127.0.0.1:3001 · API health: http://127.0.0.1:3002/health. No accounts, keys or database are needed for the starter shells.
+Follow [API setup](apps/api/README.md) to generate a persistent signing key/setup secret, apply migrations and create an organization key before starting the API. Web shells still run with `pnpm dev:web` and `pnpm dev:portal`. For watch mode, export the API environment first, then `pnpm dev`.
 
-`pnpm check` runs typechecking, lint and formatting checks. `pnpm build` builds JavaScript workspaces. PostgreSQL is optional: start a local Docker engine, then `pnpm db:up`; `pnpm db:down` stops it without deleting the volume. Foundry is a separate prerequisite for the empty contracts workspace.
+`pnpm check` checks types, lint and formatting; `pnpm build` builds all JS workspaces. Set `TEST_DATABASE_URL` for `pnpm test` and `pnpm test:smoke`; Foundry v1.10.1 runs `pnpm --filter @leash/contracts test`. `pnpm db:down` stops PostgreSQL without deleting its volume. [Backend CI](https://github.com/Samarth208P/Leash/actions/workflows/ci.yml) runs in Samarth208P/Leash only.
 
-Test tooling is installed but product suites do not exist yet. `pnpm test` and `pnpm test:e2e` report no tests rather than pretend acceptance checks passed.
+Read the [API contract](docs/api-contract.md), [chain research/custody notes](docs/chain-integration.md), [feedback](FEEDBACK.md), and [backend handoff](docs/handoffs/2026-12-04-sam-backend.md). No hosted demo/video, deployed Leash account/name or sponsor-form submission exists yet. Playwright product scenarios await the real frontend flow.

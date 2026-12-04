@@ -4,7 +4,7 @@
 
 Built and owned together by **djay and sam** for ETHGlobal Agentic Markets. We target **ENS and ParticleCS**. This document defines the common product; [djay.md](djay.md) and [sam.md](sam.md) divide implementation responsibilities, not ownership. Follow [contributing.md](contributing.md) for collaboration. Individual partner requirements remain in [PARTNER_REQUIREMENTS.md](PARTNER_REQUIREMENTS.md).
 
-**Current state:** starter stage. Workspace configuration, dependencies, minimal web shells and an API health endpoint exist. Product behavior below is still a specification requiring implementation and evidence.
+**Current state:** backend implementation is proposed in PR #4: durable API/orchestration, signatures, control challenges and identity/account helpers with local tests. Web apps remain starter shells; real runtime/operator/GitHub adapters and live chain evidence are missing. Product behavior below remains the target, not a claim of end-to-end completion.
 
 ## Problem and customer
 
@@ -43,9 +43,9 @@ Use a public demo repository. The receipt contains a result hash, never private 
 
 ## API and shared behavior
 
-The proposed API exposes request creation, list/detail and refresh; participant details, consent, GitHub callback and wallet challenges; and public signature-verification keys. Detailed baseline types/functions/API tables are identical in [djay.md](djay.md) and [sam.md](sam.md); update both together. These are specifications, not implemented routes.
+The API implements request creation, list/detail/refresh; participant details, consent, GitHub callback and wallet/agent challenges; and public signature-verification keys. Exact wire behavior and adapter requirements are in [API v1](docs/api-contract.md). Shared tables remain identical in [djay.md](djay.md) and [sam.md](sam.md); update both together. Routes needing absent real adapters report unavailable, not simulated success.
 
-Required integration additions are `ens_resolution` and `account_policy` outcomes, governed-account roles and policy evidence. Finalize these schemas together before either consumer relies on them. Existing-agent support also needs participant endpoints for agent-control challenges before exposing that path in the UI.
+Shared schemas now include `ens_resolution`, `account_policy` and governed-account operator/executor/broadcaster/recovery roles. Agent challenge endpoints support the existing-agent API boundary. These changes require djay's review before integration; the existing-agent UI and real endpoint verifier remain pending.
 
 Every result includes the request and organization reference, agent identity, role-labeled addresses, check outcomes, observation/expiry times and evidence references. Keep ENS binding, ENS resolution, account control and account policy separate. Contract accounts need an appropriate verification method; an EOA signature alone does not prove smart-account control.
 
@@ -63,7 +63,7 @@ Starter stack: TypeScript, Node 22, pnpm workspaces, Next.js/React/Tailwind, Fas
 | sam / Codex / `sam` | `apps/api`, `packages/identity`, `contracts/`; storage, orchestration, signatures, ENSv2, governed account, receipt contract and evidence. |
 | Both | `packages/shared`, product decisions, integration, submission and review. |
 
-These folders exist as starter boundaries; product modules remain unimplemented. Either person may improve any area, with coordination before overlapping edits and review of shared interfaces.
+Backend modules now have implementation and local validation; Part 1 modules remain starter boundaries. Either person may improve any area, with coordination before overlapping edits and review of shared interfaces.
 
 ## Build order
 
@@ -86,7 +86,7 @@ Existing-agent support, a second requester and richer metrics follow the complet
 
 ## Open decisions
 
-Choose the controlled ENS parent, supported deployments, ERC-8004 registry, model provider, qualification rubric, signing format, hosting and Bloxchain restriction configuration during the initial spike. Record decisions and evidence in the PR and handoff. Example addresses and names are not deployment claims.
+Choose the controlled ENS parent, ERC-8004 registry, model provider, qualification rubric and free hosting during the live spike. Ed25519 envelopes and Bloxchain receipt restrictions are implemented for review; see [chain integration](docs/chain-integration.md) for pinned upstream deployments and remaining network gates. Example addresses and names are not Leash deployment claims.
 
 Validate the onboarding checklist with actual organizers as time permits. Longer-term demand depends on reducing setup time and manual intervention, not only on minting an identity.
 

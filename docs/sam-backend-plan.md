@@ -1,6 +1,6 @@
 # Sam backend implementation
 
-Owner: sam. Branch: `sam`. Status: `in_progress`. Base: `main` at `2a5108e`.
+Owner: sam. Branch: `sam`. Status: `ready_for_review`. Base: `main` at `2a5108e`. Changes proposed in [PR #4](https://github.com/Samarth208P/Leash/pull/4); consult GitHub for merge/CI state.
 
 **Please take note — significant change:** this task introduces the backend persistence, authentication and signing contracts. **Impact:** djay's consumers must use the documented versioned API and shared schemas. **Action required:** review these contracts before integration; do not merge until the other contributor has reviewed the final head.
 
@@ -26,3 +26,5 @@ These are reversible implementation proposals for review, not an assertion of bo
 The user confirmed no ENS parent or funded deployer is configured and requested local build/testing. Live registration, governed-account transactions, hosted demo and sponsor acceptance remain external gates. Part 1 functions are currently empty. Test doubles will be confined to tests; the running API reports missing adapters explicitly.
 
 Acceptance: cross-tenant 404s, setup expiry, invalid/replayed signatures, concurrent idempotency, durable restart and step reuse, refresh freshness, truthful partial failures, signature tampering rejection, outbox retry/deduplication, restrictive webhook egress, and governed receipt authorization. Run relevant unit/integration/contract tests, `pnpm check`, `pnpm build`, compiled-server smoke and diff/doc consistency checks. No assertion of enterprise readiness without deployment/load/security review.
+
+Implementation and validation evidence are in the [backend handoff](handoffs/2026-12-04-sam-backend.md). The scope proposal is implemented for review; network acceptance remains blocked on the listed prerequisites. CI is restricted to public `Samarth208P/Leash` under the user's explicit account constraint.
