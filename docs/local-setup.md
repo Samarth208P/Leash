@@ -1,6 +1,6 @@
 # Local setup
 
-Use Node **22.16.0 or newer within Node 22** and **pnpm 11.9.0**. The frozen lockfile is authoritative. Use free local PostgreSQL 17 or a locally licensed/free-eligible Docker engine with Compose. The API requires PostgreSQL; web shells run independently. Compose binds PostgreSQL to loopback and retains its named data volume.
+Use Node **22.16.0 or newer within Node 22** and **pnpm 11.9.0**. The frozen lockfile is authoritative. The API uses hosted Supabase PostgreSQL; see [hosted setup](supabase-setup.md) for CLI linking, the private schema and restricted SQL credentials. Local PostgreSQL 17 / free-eligible Docker Compose remains optional for isolated tests and CI, bound to loopback with its named volume retained. Web shells run independently.
 
 Solidity tests require free Foundry **v1.10.1**, available from [official releases](https://github.com/foundry-rs/foundry/releases/tag/v1.10.1). Verify `forge --version` and PATH. First compilation downloads solc 0.8.35. No paid services are used. `onleash.eth` and its resolver/subregistry are deployed on Sepolia using a dedicated faucet-funded wallet; automatic chain provisioning remains unconfigured. See [required configuration](required-configuration.md) and [djay's fresh-PC guide](djay-local-setup.md).
 
@@ -10,15 +10,13 @@ From the repository root:
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm db:up
 pnpm build
 node apps/api/dist/cli.js keygen <private-file-outside-repository>
 ```
 
-The last command prints a separate setup secret once. Protect both, preserve them across restarts and never commit them. Copy `apps/api/.env.example` to `apps/api/.env`, then fill the key path and secret. The API does not automatically load files. From root:
+The last command prints a setup secret once. Protect both, retain them across restarts and never commit them. Copy `apps/api/.env.example` to `apps/api/.env` without overwriting an existing file, then fill the private SQL DSN/schema, key path and secret. Independent local APIs require an isolated schema/project; do not mix separate signing/setup identities in the shared schema. The API does not automatically load files. After the administrator has provisioned/migrated/hardened the hosted schema, from root:
 
 ```sh
-node --env-file=apps/api/.env apps/api/dist/cli.js migrate
 node --env-file=apps/api/.env apps/api/dist/cli.js organization "Demo organizer"
 node --env-file=apps/api/.env apps/api/dist/index.js
 ```
@@ -31,6 +29,8 @@ Save the organization API key printed once. Use it as a Bearer token for `/v1` r
 | `pnpm dev:portal` | Portal shell on 127.0.0.1:3001 |
 | `pnpm dev:api` | API on 127.0.0.1:3002; requires environment |
 | `pnpm chain:check` | Read-only onleash.eth deployment check on Sepolia; no key required |
+| `pnpm github:check` | Setup-only live App/installation/repository-token check; private key stays outside Git |
+| `pnpm supabase:link` | Link pinned Supabase CLI to the configured hosted project; no schema reset |
 | `pnpm check` | Build packages, strict TypeScript including tests, ESLint and Prettier |
 | `pnpm build` | JavaScript packages/apps; Foundry remains separate |
 | `pnpm test` | Unit tests and configured PostgreSQL integration tests |
@@ -38,7 +38,7 @@ Save the organization API key printed once. Use it as a Bearer token for `/v1` r
 | `pnpm --filter @leash/contracts test` | Foundry receipt and Bloxchain tests |
 | `pnpm db:down` | Stop database without deleting its volume |
 
-Set `TEST_DATABASE_URL` before integration/smoke tests. PowerShell: `$env:TEST_DATABASE_URL='postgres://leash:leash_local_only@127.0.0.1:5432/leash'`. POSIX shells: `export TEST_DATABASE_URL=...`. Integration tests create/drop unique `test_*` schemas. Smoke creates/drops its own `smoke_*` database and needs `CREATEDB`. Never use production. Database tests explicitly skip without the variable; smoke refuses to run. CI always supplies a database. Playwright has no product scenarios yet; no browser acceptance is claimed.
+For integration/smoke tests, start the optional local test database with `pnpm db:up` and set `TEST_DATABASE_URL`. PowerShell: `$env:TEST_DATABASE_URL='postgres://leash:leash_local_only@127.0.0.1:5432/leash'`. POSIX shells: `export TEST_DATABASE_URL=...`. Integration tests create/drop unique `test_*` schemas. Smoke creates/drops its own `smoke_*` database and needs `CREATEDB`. Never point these suites at hosted Supabase or production. Database tests explicitly skip without the variable; smoke refuses to run. CI always supplies an isolated database. Playwright has no product scenarios yet; no browser acceptance is claimed.
 
 ## Dependencies and CI
 

@@ -9,7 +9,7 @@ import { startBackgroundWorkers } from './background.js';
 
 const config = await loadConfig();
 const adapters = createAdapters(config);
-const sql = connectDatabase(config.DATABASE_URL);
+const sql = connectDatabase(config.DATABASE_URL, config.DATABASE_SCHEMA);
 const app = buildApp({
   sql,
   signingKey: config.signingKey,

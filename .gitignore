@@ -19,6 +19,9 @@ test-results/
 .leash/
 private-keys/
 keystores/
+supabase/.temp/
+supabase/.branches/
+.vercel/
 *.log
 .DS_Store
 contracts/out/

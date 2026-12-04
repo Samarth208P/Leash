@@ -5,6 +5,10 @@ export async function loadConfig(env = process.env) {
   const config = z
     .object({
       DATABASE_URL: z.string().url(),
+      DATABASE_SCHEMA: z
+        .string()
+        .regex(/^[a-z_][a-z0-9_]*$/)
+        .default('public'),
       LEASH_SIGNING_KEY_FILE: z.string().min(1),
       LEASH_SETUP_SECRET: z.string().min(32),
       PUBLIC_API_URL: z.string().url().default('http://127.0.0.1:3002'),

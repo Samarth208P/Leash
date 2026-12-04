@@ -1,0 +1,12 @@
+{
+  "name": "leash",
+  "project_ref": "shnmpodizdrwtgayfeds",
+  "organization": "Leash",
+  "organization_id": "trzvzglmwdyziisyonbn",
+  "region": "ap-south-1",
+  "database_schema": "leash",
+  "connection_mode": "session",
+  "pooler_host": "aws-0-ap-south-1.pooler.supabase.com",
+  "pooler_port": 5432,
+  "dashboard_url": "https://supabase.com/dashboard/project/shnmpodizdrwtgayfeds"
+}
