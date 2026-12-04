@@ -2,8 +2,8 @@
 
 Date: 2026-12-04 (Asia/Calcutta)
 Author / branch: djay / `djay`
-Status: proposed; local only until committed and pushed
-PR: not created yet
+Status: ready for review
+PR: https://github.com/Samarth208P/Leash/pull/5
 Base: `main` at `e3574eb` (PR #4 merged)
 
 ## Significant change notice
