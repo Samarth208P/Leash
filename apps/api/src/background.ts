@@ -1,0 +1,38 @@
+type BackgroundTask = 'checks' | 'webhooks';
+
+/** Independent queues, with at most one active operation per queue in this process. */
+export function startBackgroundWorkers(
+  tasks: Record<BackgroundTask, () => Promise<unknown>>,
+  onError: (task: BackgroundTask) => void,
+) {
+  const workers = (Object.keys(tasks) as BackgroundTask[]).map((name) => {
+    let active: Promise<void> | undefined;
+    const interval = setInterval(() => {
+      if (active) return;
+      active = (async () => {
+        try {
+          await tasks[name]();
+        } catch {
+          // Never pass provider errors to logs: they can contain URLs or credentials.
+          onError(name);
+        }
+      })().finally(() => {
+        active = undefined;
+      });
+    }, 500);
+    return {
+      cancel: () => clearInterval(interval),
+      drain: () => active,
+    };
+  });
+  let stopped: Promise<void> | undefined;
+  return {
+    stop(): Promise<void> {
+      if (!stopped) {
+        for (const worker of workers) worker.cancel();
+        stopped = Promise.all(workers.map((worker) => worker.drain())).then(() => {});
+      }
+      return stopped;
+    },
+  };
+}
