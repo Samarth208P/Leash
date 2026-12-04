@@ -257,6 +257,22 @@ export async function configureReceiptPolicy(input: {
   const block = await client.getBlock({ blockTag: 'latest' });
   if (!(await matchesGovernedAccount(client, input.requestId, account, policy, block.number)))
     throw new Error('Account does not match the approved request clone');
+  const read = getContract({ client, address: account, abi: accountViews }).read;
+  const at = { blockNumber: block.number, account: policy.operator };
+  const [owner, recovery, broadcasters, timeLock] = await Promise.all([
+    read.owner(at),
+    read.getRecovery(at),
+    read.getBroadcasters(at),
+    read.getTimeLockPeriodSec(at),
+  ]);
+  if (
+    !isAddressEqual(owner, policy.operator) ||
+    !isAddressEqual(recovery, policy.recovery) ||
+    broadcasters.length !== 1 ||
+    !isAddressEqual(broadcasters[0]!, policy.broadcaster) ||
+    timeLock !== 86400n
+  )
+    throw new Error('Account administration differs from the approved roles');
   const { network } = officialSepolia();
   const guard = new GuardController(client, undefined, account, sepolia, policy.operator);
   const guardDefinition = getOfficialAddress(network, 'GuardControllerDefinitions');

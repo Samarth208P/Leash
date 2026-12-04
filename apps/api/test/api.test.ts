@@ -10,6 +10,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { privateKeyToAccount, generatePrivateKey } from 'viem/accounts';
 import { createResultSigner, verifyEnvelope, verifyResult } from '@leash/identity';
 import type { DeliveryPayload, ResultPayload, CheckOutcome, CheckName } from '@leash/shared';
+import { createRuntimeAdapters } from '../src/services/runtime.js';
+import { sqlParticipantStore } from '../src/participant-store.js';
 import { createAdapters } from '../src/integrations.js';
 import { buildApp } from '../src/app.js';
 import {
@@ -315,6 +317,69 @@ describe.skipIf(!databaseUrl)('PostgreSQL onboarding integration', () => {
         );
     },
   );
+  it('does not start a research job when consent is withdrawn during the GitHub check', async () => {
+    const operator = privateKeyToAccount(generatePrivateKey());
+    adapters.verifyConsent = createAdapters({}, { sql }).verifyConsent!;
+    const created = await create(['operator_consent', 'github_access', 'sample_task']);
+    await consent(created, operator);
+    const store = sqlParticipantStore(sql),
+      row = (await store.getRequest(created.request_id))!;
+    await store.saveInstallation({
+      requestId: row.id,
+      installationId: 111,
+      githubUserId: 22,
+      githubLogin: 'developer',
+      repo: row.input.resource_scope.repo,
+      permissions: { contents: 'read', metadata: 'read' },
+      repositorySelection: 'selected',
+      verifiedAt: new Date(),
+    });
+    const runtime = createRuntimeAdapters(
+      { LEASH_RUNTIME_URL: 'https://agents.example', LEASH_RUNTIME_SECRET: 's'.repeat(48) },
+      sql,
+      {
+        getInstallation: async () => ({
+          id: 111,
+          suspended_at: null,
+          permissions: { metadata: 'read', contents: 'read' },
+          repository_selection: 'selected',
+          account: { login: 'example' },
+        }),
+        createRepoToken: async () => ({
+          token: 'disposable',
+          expires_at: new Date(Date.now() + 60000).toISOString(),
+        }),
+        readRepo: async () => {
+          await sql`UPDATE consent_records SET revoked_at=now() WHERE request_id=${row.id}`;
+        },
+      },
+    );
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValue(Error('unexpected runtime request'));
+    try {
+      await expect(
+        runtime.check!({
+          requestId: row.id,
+          organizationId: row.organization_id,
+          operationId: 'check',
+          input: row.input,
+          signal: new AbortController().signal,
+          name: 'sample_task',
+          agent: {
+            id: row.id,
+            mode: 'provisioned',
+            endpoint: 'https://agents.example/agents/' + row.id,
+            signing_key: 'not-used',
+            wallets: [],
+          },
+        }),
+      ).rejects.toThrow('Current request-bound consent required');
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      fetch.mockRestore();
+    }
+  });
   it('discloses only whether a matching signed result is current and consent remains active', async () => {
     const operator = privateKeyToAccount(generatePrivateKey());
     adapters.verifyConsent = createAdapters({}, { sql }).verifyConsent!;

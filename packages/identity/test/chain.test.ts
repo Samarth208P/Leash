@@ -301,9 +301,9 @@ describe('identity publication and current chain evidence', () => {
           ? 'attested'
           : key === 'agent-context'
             ? JSON.stringify({
-                name: agent.ens,
-                registry: `eip155:11155111:${registry}`,
                 agent_id: '7',
+                registry: `eip155:11155111:${registry}`,
+                name: agent.ens,
               })
             : endpoint,
       ),

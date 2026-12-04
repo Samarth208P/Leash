@@ -190,7 +190,9 @@ try {
   await receiver.getByLabel('Expected request ID').fill(view.request_id);
   await receiver.getByLabel('Signed envelope').fill('{}');
   await receiver.getByRole('button', { name: 'Verify signed result' }).click();
-  await expect(receiver.getByRole('alert')).toContainText('Could not verify the report');
+  await expect(receiver.locator('main').getByRole('alert')).toContainText(
+    'Could not verify the report',
+  );
   await receiver.close();
   api.kill();
   await new Promise((r) => api.once('exit', r));

@@ -21,7 +21,7 @@ node --env-file=apps/api/.env apps/api/dist/cli.js organization "Demo organizer"
 node --env-file=apps/api/.env apps/api/dist/index.js
 ```
 
-Save the organization API key printed once. Use it as a Bearer token for `/v1` routes. Migrations are explicit, checksummed and repeatable. For watch mode, export the same variables into your shell, then `pnpm dev:api`; `pnpm dev` also starts both web shells. `/health` checks process liveness; `/ready` checks database readiness and reports missing adapters. The server cannot complete onboarding until real adapters are wired. See [API README](../apps/api/README.md), [API contract](api-contract.md) and [chain integration](chain-integration.md).
+Save the organization API key printed once. Use it as a Bearer token for `/v1` routes. Migrations are explicit, checksummed and repeatable. For watch mode, export the same variables into your shell, then `pnpm dev:api`; `pnpm dev` also starts both web shells. `/health` checks process liveness; `/ready` checks database readiness and reports missing adapters. For governed onboarding, configure the GitHub callback, managed runtime and signer roles in the [operating guide](identity-governance-operations.md). See [API README](../apps/api/README.md), [API contract](api-contract.md) and [chain integration](chain-integration.md).
 
 | Command | Purpose |
 | --- | --- |

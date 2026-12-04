@@ -26,3 +26,15 @@ Sam owns the identity package, receipt and policy checks, and operator execution
 Follow the [operating guide](../identity-governance-operations.md). Use the combined API’s migrations including 0002 from PR #12. Preserve the database journal, signer isolation and revocation records during recovery. Stop signing before reverting application code. An older API cannot serve a newer migration ledger. Roll back using a compatible build or a reviewed database backup. Public chain history cannot be rolled back.
 
 Sam verifies the real Sepolia deployment, narrow ENS grants, signers and faucet funds. Djay reviews the consent/runtime/receiver changes and configures the hosted GitHub callback and trusted origins. Both rehearse the final journey with a new participant. Hosted services, OAuth with a real participant, live account and child issuance, mined policy enforcement and a sponsor submission remain unverified.
+
+## Validation for review
+
+| Check | Observed result |
+| --- | --- |
+| Frozen install, workspace build and `pnpm check` | Production builds, TypeScript, lint and format checks exercised locally. |
+| `pnpm test` with loopback PostgreSQL | 187 tests passed across 23 files. Includes withdrawn consent, a late worker result, result-status changes, receiver rejection and signer substitution. |
+| `pnpm test:smoke` and Edge via `node apps/web/test/live-frontend.mjs` | Compiled HTTP server, migrations, setup link, both real typed wallet signatures with a disposable wallet, receiver failure states, mobile layout and unavailable API. |
+| `forge test --root contracts` | 11 Solidity tests passed, including forbidden target and executor administration denial. |
+| `pnpm demo:local` | Scenario with disposable wallets, scoped signatures, local signed agent response, identity/account simulation, permitted receipt and forbidden-target rejection. |
+| `node packages/identity/test/governance-fork.mjs --with-identity --with-db` | Exit 0 at fork block 12270791. Two test requests on one fork exercised TypeScript publication, name resolution, SQL-backed wallet RPC commands, deterministic account policy, permitted receipt, retry, withdrawal and revocation. Test-only grants and fixture qualification were confined to the local fork/database. |
+| Public reads | GitHub App repository read verified. Managed runtime independently exercised a public README at 7c358545. The real Sepolia parent read passed at block 12270800. No public issuance, live OAuth approval or hosted acceptance claimed. |

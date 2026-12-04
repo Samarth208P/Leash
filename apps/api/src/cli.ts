@@ -20,7 +20,15 @@ if (command === 'keygen') {
   try {
     if (command === 'chain') {
       const { runChainCommand } = await import('./chain-command.js');
-      const result = await runChainCommand(sql, process.argv.slice(3));
+      const { BaseError } = await import('viem');
+      const result = await runChainCommand(sql, process.argv.slice(3)).catch((error: unknown) => {
+        // Provider errors may include signed bytes or credentials embedded in an RPC URL.
+        if (error instanceof BaseError)
+          throw new Error(
+            'Wallet or Sepolia RPC operation failed. Check signer access, fee cap and journal before retrying.',
+          );
+        throw error;
+      });
       process.stdout.write(
         JSON.stringify(result, (_, v) => (typeof v === 'bigint' ? v.toString() : v)) + '\n',
       );
@@ -31,7 +39,10 @@ if (command === 'keygen') {
       process.stdout.write(
         `${JSON.stringify(await createOrganization(sql, process.argv[3] ?? ''))}\n`,
       );
-    else throw new Error('Commands: migrate, organization <name>, keygen <path>');
+    else
+      throw new Error(
+        'Commands: migrate, organization <name>, keygen <path>, chain <action> <request-id>',
+      );
   } finally {
     await sql.end();
   }

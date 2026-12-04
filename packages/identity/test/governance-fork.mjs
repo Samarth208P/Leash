@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import process from 'node:process';
 import { URL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { setInterval, clearInterval } from 'node:timers';
 import {
   createPublicClient,
   createWalletClient,
@@ -57,6 +58,7 @@ const server = spawn(
   { windowsHide: true, stdio: ['ignore', 'ignore', 'inherit'] },
 );
 let startupError;
+let miner;
 server.on('error', (error) => {
   startupError = error;
 });
@@ -139,6 +141,8 @@ try {
       rpcUrl: `http://127.0.0.1:${port}`,
     });
   } else {
+    // Continue producing confirmations across retries, including after an identity snapshot reverts.
+    miner = setInterval(() => void client.request({ method: 'evm_mine' }).catch(() => {}), 2000);
     const requestId = randomUUID(),
       account = await predictGovernedAccount(client, requestId, policy.operator);
     const resultHash = keccak256(toHex('local research report'));
@@ -254,5 +258,6 @@ try {
     );
   }
 } finally {
+  clearInterval(miner);
   server.kill();
 }

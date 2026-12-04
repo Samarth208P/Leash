@@ -172,6 +172,15 @@ describe('request-scoped governance', () => {
     expect(sign).not.toHaveBeenCalled();
     expect(common.execute).not.toHaveBeenCalled();
   });
+  it('refuses configuration signatures when recovery authority has changed', async () => {
+    const { common } = setup({ getRecovery: addr(9) });
+    const signConfiguration = vi.fn();
+    await expect(
+      configureReceiptPolicy({ ...common, signConfiguration, maxGasPrice: 1n }),
+    ).rejects.toThrow('Account administration');
+    expect(signConfiguration).not.toHaveBeenCalled();
+    expect(common.execute).not.toHaveBeenCalled();
+  });
   it('does not authorize an already granted request or let another organizer sign', async () => {
     const { common, now } = setup();
     await expect(

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import {
   createPublicClient,
   http,
@@ -448,24 +449,26 @@ export async function verifyIdentity({
       expiry > BigInt(Math.floor(Date.now() / 1000)) &&
       uri === expectedUri &&
       !!binding;
-    const expectedContext = JSON.stringify({
-      name: agent.ens,
+    const expectedContext = {
+      name: normalized,
       registry: `eip155:${SEPOLIA_CHAIN_ID}:${config.registry}`,
       agent_id: agent.registry.agent_id,
-      ...(agent.governed_account
-        ? {
-            governed_account: agentRecordSchema.shape.governed_account.parse(
-              agent.governed_account,
-            ),
-          }
-        : {}),
-    });
+      ...(agent.governed_account && { governed_account: agent.governed_account }),
+    };
+    let contextMatches = false;
+    if (contextText && contextText.length <= 4096) {
+      try {
+        contextMatches = isDeepStrictEqual(JSON.parse(contextText), expectedContext);
+      } catch {
+        /* malformed public metadata fails the check */
+      }
+    }
     const resolutionValid =
       bindingValid &&
       !!endpoint &&
       endpoint === agent.endpoint &&
       httpsUrlSchema.safeParse(endpoint).success &&
-      contextText === expectedContext;
+      contextMatches;
     const expiresAt = new Date(Math.min(Date.now() + 300_000, Number(expiry) * 1000)).toISOString();
     const evidence = [{ kind: 'block', ref: `eip155:${SEPOLIA_CHAIN_ID}:${blockNumber}` }];
     return {
