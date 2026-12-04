@@ -192,7 +192,7 @@ function Flow({ token, view, githubReady, githubReturn }: FlowProps) {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-lg border border-gray-200 bg-white p-5">
+      <section className="card">
         <h2 className="text-lg font-semibold">What&apos;s left</h2>
         {closed ? (
           <p
@@ -213,12 +213,12 @@ function Flow({ token, view, githubReady, githubReturn }: FlowProps) {
       </section>
 
       <Card title="Connect your wallet" done={isConnected} keepOpen>
-        <p className="text-sm text-gray-600">
+        <p className="muted text-sm">
           Your wallet identifies you as the agent&apos;s operator. Leash never asks for your keys.
         </p>
         {isConnected ? (
           <div className="mt-3 flex items-center gap-3">
-            <code className="rounded bg-gray-100 px-2 py-1 text-sm">{address}</code>
+            <code className="ref rounded-full border px-3 py-1 text-sm">{address}</code>
             <button className="text-sm underline" onClick={() => disconnect()}>
               Disconnect
             </button>
@@ -253,12 +253,12 @@ function Flow({ token, view, githubReady, githubReturn }: FlowProps) {
           done={isDone('operator_consent')}
           notice={notices.operator_consent}
         >
-          <p className="text-sm text-gray-600">
+          <p className="muted text-sm">
             Read the statement below. Signing it lets Leash set up a read-only agent for this
             request and share its check results with the organizer. It does not approve any
             transaction or public listing.
           </p>
-          <pre className="mt-3 max-h-64 overflow-auto rounded bg-gray-50 p-3 text-xs whitespace-pre-wrap">
+          <pre className="mt-3 max-h-64 overflow-auto rounded-2xl border p-3 text-xs whitespace-pre-wrap">
             {view.consent_statement}
           </pre>
           {!isDone('operator_consent') && open ? (
@@ -288,7 +288,7 @@ function Flow({ token, view, githubReady, githubReturn }: FlowProps) {
           done={isDone('github_access')}
           notice={notices.github_access}
         >
-          <p className="text-sm text-gray-600">
+          <p className="muted text-sm">
             Install the Leash GitHub App on <strong>{view.resource_scope.repo}</strong> only. It can
             read the repository&apos;s contents and nothing else.
           </p>
@@ -325,7 +325,7 @@ function Flow({ token, view, githubReady, githubReturn }: FlowProps) {
           done={isDone('agent_wallet_control')}
           notice={notices.agent_wallet_control}
         >
-          <p className="text-sm text-gray-600">
+          <p className="muted text-sm">
             Connect the wallet the agent will use, then sign a one-time challenge. Signing costs
             nothing and sends no transaction.
           </p>
@@ -391,14 +391,14 @@ function Flow({ token, view, githubReady, githubReturn }: FlowProps) {
         </Card>
       ) : null}
 
-      <section className="rounded-lg border border-gray-200 bg-white p-5">
+      <section className="card">
         <h2 className="text-lg font-semibold">What the organizer asked Leash to check</h2>
         <ul className="mt-3 grid gap-1 text-sm sm:grid-cols-2">
           {view.checks.map((check) => (
             <li key={check}>• {checkLabels[check]}</li>
           ))}
         </ul>
-        <p className="mt-3 text-xs text-gray-500">Deadline: {formatTime(view.deadline)}</p>
+        <p className="mt-3 text-xs muted">Deadline: {formatTime(view.deadline)}</p>
       </section>
     </div>
   );
@@ -413,14 +413,10 @@ function Card(props: {
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-lg border border-gray-200 bg-white p-5">
+    <section className="card">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">{props.title}</h2>
-        <span
-          className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-            props.done ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-700'
-          }`}
-        >
+        <h2>{props.title}</h2>
+        <span className={`status ${props.done ? 'ready' : 'wait'}`}>
           {props.done ? 'Done' : 'To do'}
         </span>
       </div>
@@ -428,7 +424,7 @@ function Card(props: {
       {props.notice ? (
         <p
           role={props.notice.tone === 'error' ? 'alert' : 'status'}
-          className={`mt-3 text-sm ${props.notice.tone === 'error' ? 'text-red-700' : 'text-gray-700'}`}
+          className={`mt-3 text-sm ${props.notice.tone === 'error' ? 'error' : ''}`}
         >
           {props.notice.text}
         </p>
@@ -438,7 +434,7 @@ function Card(props: {
 }
 
 function Blocked() {
-  return <p className="mt-2 text-xs text-gray-500">Agree to the request first.</p>;
+  return <p className="mt-2 text-xs muted">Agree to the request first.</p>;
 }
 
 function Button(props: {
@@ -452,11 +448,7 @@ function Button(props: {
       type="button"
       onClick={props.onClick}
       disabled={props.disabled}
-      className={`rounded-md px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 ${
-        props.variant === 'secondary'
-          ? 'border border-gray-300 bg-white text-gray-900 hover:bg-gray-50'
-          : 'bg-gray-900 text-white hover:bg-gray-700'
-      }`}
+      className={`btn small ${props.variant === 'secondary' ? '' : 'black'}`}
     >
       {props.children}
     </button>
