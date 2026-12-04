@@ -147,6 +147,37 @@ describe.skipIf(!databaseUrl)('PostgreSQL onboarding integration', () => {
     ).toBe(404);
     expect((await app.inject({ method: 'GET', url: '/v1/agent-requests' })).statusCode).toBe(401);
   });
+  it('paginates every request once with microsecond timestamps and UUID ties', async () => {
+    for (const timestamp of [
+      '2026-12-04T00:00:00.123900Z',
+      '2026-12-04T00:00:00.123900Z',
+      '2026-12-04T00:00:00.123800Z',
+      '2026-12-04T00:00:00.123100Z',
+      '2026-12-04T00:00:00.122999Z',
+    ]) {
+      const created = await create();
+      await sql`UPDATE agent_requests SET created_at = ${timestamp}::timestamptz WHERE id = ${created.request_id}`;
+    }
+    const expected = await sql<
+      { id: string }[]
+    >`SELECT id FROM agent_requests WHERE organization_id = ${org.organization_id} ORDER BY created_at DESC, id DESC`;
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < expected.length; page++) {
+      const response = await app.inject({
+        method: 'GET',
+        url: `/v1/agent-requests?limit=1${cursor ? `&before=${cursor}` : ''}`,
+        headers: headers(),
+      });
+      expect(response.statusCode).toBe(200);
+      const body: { items: { request_id: string }[]; next_cursor: string | null } = response.json();
+      seen.push(...body.items.map((item) => item.request_id));
+      cursor = body.next_cursor;
+      if (!cursor) break;
+    }
+    expect(cursor).toBeNull();
+    expect(seen).toEqual(expected.map((row) => row.id));
+  });
   it('serializes signer nonce reservations in PostgreSQL and preserves signed transactions across reconnect', async () => {
     const sender = '0x1111111111111111111111111111111111111111';
     const journal = postgresTransactionJournal(sql);
@@ -198,6 +229,9 @@ describe.skipIf(!databaseUrl)('PostgreSQL onboarding integration', () => {
         app.inject({ method: 'POST', url: '/v1/agent-requests', headers: h, payload: body }),
       ),
     );
+    expect(responses.map((response) => response.statusCode).sort()).toEqual([
+      200, 200, 200, 200, 200, 200, 200, 201,
+    ]);
     expect(new Set(responses.map((r) => r.json().request_id)).size).toBe(1);
     expect(new Set(responses.map((r) => r.json().setup_url)).size).toBe(1);
     expect((await sql`SELECT id FROM agent_requests`).length).toBe(1);
@@ -312,6 +346,103 @@ describe.skipIf(!databaseUrl)('PostgreSQL onboarding integration', () => {
       }),
     ).toThrow('expired');
   });
+  it.each(['throws', 'missing', 'unavailable'])(
+    'recovers consent refresh after a transient verifier failure (%s)',
+    async (failure) => {
+      const created = await create();
+      await consent(created);
+      await runOnce(sql, adapters, signer);
+      const [prior] =
+        await sql`SELECT outcome FROM participant_checks WHERE request_id = ${created.request_id} AND name = 'operator_consent'`;
+      const failedCheck = vi.fn(async (): Promise<CheckOutcome> => {
+        if (failure === 'throws') throw new Error('temporary verifier outage');
+        return { result: 'unavailable', observed_at: new Date().toISOString() };
+      });
+      if (failure === 'missing') delete adapters.check;
+      else adapters.check = failedCheck;
+      const refresh = () =>
+        app.inject({
+          method: 'POST',
+          url: `/v1/agent-requests/${created.request_id}/refresh`,
+          headers: headers(),
+          payload: { checks: ['runtime', 'operator_consent'] },
+        });
+      expect((await refresh()).statusCode).toBe(202);
+      await runOnce(sql, adapters, signer);
+      const failed = await detail(created.request_id);
+      expect(failed.state).toBe('action_required');
+      expect(failed.checks.operator_consent.result).toBe('unavailable');
+      expect(failed.checks.runtime.detail.reason).toBe('valid_consent_required');
+      expect(failedCheck).toHaveBeenCalledTimes(failure === 'missing' ? 0 : 1);
+      const [stored] =
+        await sql`SELECT outcome FROM participant_checks WHERE request_id = ${created.request_id} AND name = 'operator_consent'`;
+      expect(stored?.outcome).toEqual(prior?.outcome);
+      expect(
+        verifyEnvelope<ResultPayload>(failed.signed_result, signer.jwks).checks.operator_consent
+          .result,
+      ).toBe('unavailable');
+
+      adapters.check = vi.fn(async ({ name }) => success(name));
+      expect((await refresh()).statusCode).toBe(202);
+      await runOnce(sql, adapters, signer);
+      const recovered = await detail(created.request_id);
+      expect(recovered.state).toBe('completed');
+      expect(recovered.checks.operator_consent.result).toBe('verified');
+      expect(recovered.checks.runtime.result).toBe('reachable');
+      expect(adapters.check).toHaveBeenCalledTimes(2);
+      expect(adapters.provisionAgent).toHaveBeenCalledTimes(1);
+    },
+  );
+  it('keeps an unavailable consent checkpoint blocking when a worker resumes the same run', async () => {
+    const created = await create();
+    await consent(created);
+    await runOnce(sql, adapters, signer);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/v1/agent-requests/${created.request_id}/refresh`,
+          headers: headers(),
+          payload: { checks: ['operator_consent', 'runtime'] },
+        })
+      ).statusCode,
+    ).toBe(202);
+    const first = (await claimRun(sql))!;
+    const unavailable = { result: 'unavailable', observed_at: new Date().toISOString() };
+    await sql`INSERT INTO check_outcomes(run_id, name, outcome) VALUES (${first.id}, 'operator_consent', ${sql.json(unavailable)})`;
+    await sql`UPDATE check_runs SET lease_until = now() - interval '1 second' WHERE id = ${first.id}`;
+    adapters.check = vi.fn(async ({ name }) => success(name));
+    await processRun(sql, (await claimRun(sql))!, adapters, signer);
+    expect(adapters.check).not.toHaveBeenCalled();
+    const view = await detail(created.request_id);
+    expect(view.checks.operator_consent.result).toBe('unavailable');
+    expect(view.checks.runtime.detail.reason).toBe('valid_consent_required');
+  });
+  it('does not let a refresh revive expired consent', async () => {
+    const created = await create();
+    await consent(created);
+    await runOnce(sql, adapters, signer);
+    const expired = {
+      ...success('operator_consent'),
+      observed_at: new Date(Date.now() - 2000).toISOString(),
+      expires_at: new Date(Date.now() - 1000).toISOString(),
+    };
+    await sql`UPDATE participant_checks SET outcome = ${sql.json(jsonValue(expired))} WHERE request_id = ${created.request_id} AND name = 'operator_consent'`;
+    adapters.check = vi.fn(async ({ name }) => success(name));
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/v1/agent-requests/${created.request_id}/refresh`,
+          headers: headers(),
+          payload: { checks: ['operator_consent', 'runtime'] },
+        })
+      ).statusCode,
+    ).toBe(202);
+    await runOnce(sql, adapters, signer);
+    expect(adapters.check).not.toHaveBeenCalled();
+    expect((await detail(created.request_id)).state).toBe('action_required');
+  });
   it('stops later operations after a fresh consent check reports revocation', async () => {
     const created = await create();
     await consent(created);
@@ -331,6 +462,21 @@ describe.skipIf(!databaseUrl)('PostgreSQL onboarding integration', () => {
     expect(view.failed_steps).toContain('operator_consent');
     expect(adapters.check).toHaveBeenCalledTimes(1);
     expect(adapters.provisionAgent).toHaveBeenCalledTimes(1);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/v1/agent-requests/${created.request_id}/refresh`,
+          headers: headers(),
+          payload: { checks: ['operator_consent', 'runtime'] },
+        })
+      ).statusCode,
+    ).toBe(202);
+    await runOnce(sql, adapters, signer);
+    expect(adapters.check).toHaveBeenCalledTimes(1);
+    const [stored] =
+      await sql`SELECT outcome FROM participant_checks WHERE request_id = ${created.request_id} AND name = 'operator_consent'`;
+    expect(stored?.outcome.result).toBe('failed');
   });
   it('reports missing provisioning explicitly without creating an agent', async () => {
     delete adapters.provisionAgent;

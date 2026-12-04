@@ -50,11 +50,16 @@ export async function processRun(
     { name: CheckName; outcome: CheckOutcome }[]
   >`SELECT name, outcome FROM participant_checks WHERE request_id = ${row.id}`;
   const consent = participant.find((item) => item.name === 'operator_consent')?.outcome;
+  const finished = await sql<
+    { name: CheckName; outcome: CheckOutcome }[]
+  >`SELECT name, outcome FROM check_outcomes WHERE run_id = ${run.id}`;
+  let runConsent = finished.find((item) => item.name === 'operator_consent')?.outcome;
   const [organization] = await sql<
     { disabled: boolean }[]
   >`SELECT disabled FROM organizations WHERE id = ${row.organization_id}`;
   const allowed =
     consent?.result === 'verified' &&
+    (!runConsent || runConsent.result === 'verified') &&
     (!consent.expires_at || Date.parse(consent.expires_at) > Date.now()) &&
     row.deadline > new Date() &&
     !organization?.disabled &&
@@ -101,9 +106,6 @@ export async function processRun(
       provisionError = 'provision_failed';
     }
   }
-  const finished = await sql<
-    { name: CheckName }[]
-  >`SELECT name FROM check_outcomes WHERE run_id = ${run.id}`;
   for (const name of [...run.checks].sort(
     (a, b) => Number(b === 'operator_consent') - Number(a === 'operator_consent'),
   )) {
@@ -118,6 +120,7 @@ export async function processRun(
     >`SELECT disabled FROM organizations WHERE id = ${row.organization_id}`;
     const canCheck =
       allowed &&
+      (!runConsent || runConsent.result === 'verified') &&
       !currentOrganization?.disabled &&
       row.deadline > new Date() &&
       currentConsent?.outcome.result === 'verified' &&
@@ -170,9 +173,12 @@ export async function processRun(
       outcome = unavailable('observation_expired');
     await withLease(async (tx) => {
       await tx`INSERT INTO check_outcomes(run_id, name, outcome) VALUES (${run.id}, ${name}, ${tx.json(jsonValue(outcome))}) ON CONFLICT(run_id, name) DO NOTHING`;
-      if (name === 'operator_consent')
+      // An outage is not a new consent decision. Keep the last real observation for retries.
+      if (name === 'operator_consent' && ['verified', 'failed'].includes(outcome.result))
         await tx`UPDATE participant_checks SET outcome = ${tx.json(jsonValue(outcome))} WHERE request_id = ${row.id} AND name = 'operator_consent'`;
     });
+    // Still fail closed for this run, including when its checkpoints are resumed after a crash.
+    if (name === 'operator_consent') runConsent = outcome;
   }
   const view = await requestView(sql, row);
   const now = new Date();

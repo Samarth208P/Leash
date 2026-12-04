@@ -30,6 +30,19 @@ Ed25519 envelopes bind exact encoded bytes/key ID. JWKS exposes only the public 
 
 ## Validation
 
+### Djay review corrections
+
+Review: https://github.com/Samarth208P/Leash/pull/4#pullrequestreview-6185304004 (reviewed head `38bb6d1`). Owner: sam; status: ready_for_review; unmerged. Changes are confined to API code/tests, API documentation and this existing PR/handoff. Djay's participant flow depends on this prerequisite PR merging first, then syncing `main` into `djay`.
+
+**Please take note — significant change:** transient consent refresh failures no longer overwrite the stored consent decision. **Impact:** a new refresh can recover while the prior consent remains verified and unexpired; the failing run and its resumed checkpoints still block later checks. **Action required:** djay must re-review consent recovery and the final head before merge. Actual revoked/expired consent remains blocked; no schema, environment or adapter interface change is required.
+
+- `apps/api/src/worker.ts`: persist verified/failed consent decisions separately from unavailable run outcomes; restore the current run's consent checkpoint before work resumes. A transient outage remains visible in signed results. Previously overwritten stored decisions are not automatically repaired.
+- `apps/api/src/app.ts`: compare pagination anchors inside PostgreSQL at full timestamp precision while preserving organization scoping; return 201 only for the winning insert and 200 for concurrent replays; build list views sequentially so a page cannot enqueue 100 simultaneous transactions on the shared pool. Views remain individually consistent, not a single page-wide snapshot.
+- `apps/api/test/api.test.ts`: regressions cover microsecond ordering/UUID ties, concurrent response statuses, thrown/missing/unavailable consent verifiers, resumed unavailable checkpoints, expired consent and persistent revocation. Seven assertions failed against the prior implementation; the corrected API suite passes all 22 tests.
+- Validation: `TEST_DATABASE_URL=<local PostgreSQL> pnpm test` passed all **54 tests across five files**, none skipped; `pnpm check` passed TypeScript, ESLint and Prettier; `pnpm --filter @leash/api build` and `TEST_DATABASE_URL=<local PostgreSQL> pnpm test:smoke` passed; `git diff --check` passed. The API's 22-test suite passed again after the final fixture/type corrections. No new live-chain or frontend evidence is claimed for these API-only fixes; unchanged Solidity/frontend builds are left to CI. The list change bounds concurrency but does not establish production capacity or latency; load testing remains deferred.
+
+### Original backend validation
+
 - `pnpm install --frozen-lockfile`: passed; CI repeats from a clean checkout.
 - `TEST_DATABASE_URL=<local PostgreSQL> pnpm test`: **48 passed across five files**, none skipped. Includes tenant isolation, concurrent retries, expired links, challenge replay, durable lease recovery/reconnect, fresh refresh/revocation, signature admission, outbox and transaction nonce recovery. Database suite creates unique throwaway schemas; provider/chain clients are labeled doubles.
 - `pnpm check`: passed strict app/package/test TypeScript, ESLint and Prettier.

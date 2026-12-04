@@ -262,6 +262,7 @@ export function buildApp(options: AppOptions) {
       RequestRow[]
     >`SELECT * FROM agent_requests WHERE organization_id = ${orgId} AND idempotency_key = ${key}`;
     let row = prior;
+    let created = false;
     if (!row) {
       const deadline = Date.parse(input.deadline);
       if (deadline <= Date.now() || deadline > Date.now() + 30 * 86400_000)
@@ -275,8 +276,10 @@ export function buildApp(options: AppOptions) {
       }
       const id = randomUUID();
       const expiry = new Date(Math.min(deadline, Date.now() + 3600_000));
-      await sql`INSERT INTO agent_requests(id, organization_id, input, state, idempotency_key, input_hash, setup_token_hash, setup_expires_at, deadline)
-        VALUES (${id}, ${orgId}, ${sql.json(jsonValue(input))}, 'participant_action_required', ${key}, ${hash}, ${sha256(tokenFor(id))}, ${expiry}, ${new Date(deadline)}) ON CONFLICT(organization_id, idempotency_key) DO NOTHING`;
+      const inserted =
+        await sql`INSERT INTO agent_requests(id, organization_id, input, state, idempotency_key, input_hash, setup_token_hash, setup_expires_at, deadline)
+        VALUES (${id}, ${orgId}, ${sql.json(jsonValue(input))}, 'participant_action_required', ${key}, ${hash}, ${sha256(tokenFor(id))}, ${expiry}, ${new Date(deadline)}) ON CONFLICT(organization_id, idempotency_key) DO NOTHING RETURNING id`;
+      created = inserted.length === 1;
       [row] = await sql<
         RequestRow[]
       >`SELECT * FROM agent_requests WHERE organization_id = ${orgId} AND idempotency_key = ${key}`;
@@ -287,7 +290,7 @@ export function buildApp(options: AppOptions) {
         'idempotency_conflict',
         'Idempotency-Key was used with different input',
       );
-    return reply.code(prior ? 200 : 201).send({
+    return reply.code(created ? 201 : 200).send({
       ...(await requestView(sql, row)),
       setup_url: `${publicUrl.origin}/participant/${tokenFor(row.id)}`,
       setup_expires_at: row.setup_expires_at.toISOString(),
@@ -306,10 +309,13 @@ export function buildApp(options: AppOptions) {
     const rows = await sql<
       RequestRow[]
     >`SELECT * FROM agent_requests WHERE organization_id = ${orgId}
-      ${anchor ? sql`AND (created_at, id) < (${anchor.created_at}, ${anchor.id}::uuid)` : sql``}
+      ${anchor ? sql`AND (created_at, id) < (SELECT created_at, id FROM agent_requests WHERE id = ${anchor.id} AND organization_id = ${orgId})` : sql``}
       ORDER BY created_at DESC, id DESC LIMIT ${query.limit + 1}`;
+    // Keep one list request from queuing a transaction for every item on the shared pool.
+    const items = [];
+    for (const row of rows.slice(0, query.limit)) items.push(await requestView(sql, row));
     return {
-      items: await Promise.all(rows.slice(0, query.limit).map((row) => requestView(sql, row))),
+      items,
       next_cursor: rows.length > query.limit ? rows[query.limit - 1]?.id : null,
     };
   });
