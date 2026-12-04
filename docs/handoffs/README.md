@@ -1,0 +1,37 @@
+# Shared handoffs
+
+One note per logical PR, named `YYYY-MM-DD-<author>-<topic>.md` using IST dates. Read relevant notes after syncing, then verify actual code, Git history and PR state. Notes capture changes, not an independent declaration that work has merged.
+
+Use this outline:
+
+```markdown
+# Short change title
+Date: YYYY-MM-DD (Asia/Calcutta)
+Author / branch: djay or sam
+Status: proposed / ready_for_review
+PR: not created yet, or real URL
+
+## Significant change notice
+What changed, impact, action required; or none.
+
+## Summary
+What this changeset introduces, in a few bullets.
+
+## Detailed work completed
+Behavior, meaningful paths, before/after and decisions with reasons.
+
+## Contracts and setup
+API/types/schema/env/dependency/deployment changes; or none.
+
+## Validation
+Exact commands/manual steps, observed results, missing checks and why.
+
+## Limitations and next actions
+Incomplete work and next owner; what the next assistant must preserve.
+```
+
+Set the real PR link before merge when available. The PR's final merger comment records the merge SHA and shipped status; do not create a recursive documentation-only PR just to mark a note merged. Do not include private chat transcripts or secrets.
+
+Current notes:
+
+- [2026-12-04 — sam — shared workflow](2026-12-04-sam-shared-workflow.md)
