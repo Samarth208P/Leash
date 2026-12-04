@@ -34,6 +34,8 @@ Set the real PR link before merge when available. The PR's final merger comment 
 
 Current notes:
 
+- [2026-12-04 — djay — consent and GitHub verification](2026-12-04-djay-consent-github.md)
+
 - [Local identity and governed-account MVP](2026-12-04-sam-local-identity-mvp.md)
 
 - [2026-12-04 — sam — backend migration readiness](2026-12-04-sam-migration-readiness.md)

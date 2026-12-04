@@ -34,12 +34,22 @@ describe('mock participant API', () => {
     const mismatch = await mock.postConsent(token, {
       statement: `${statement} `,
       signature: await operator.signMessage({ message: `${statement} ` }),
+      operator: operator.address,
     });
     expect(mismatch).toMatchObject({ ok: false, code: 'consent_mismatch' });
+
+    const other = privateKeyToAccount(generatePrivateKey());
+    const wrongSigner = await mock.postConsent(token, {
+      statement,
+      signature: await other.signMessage({ message: statement }),
+      operator: operator.address,
+    });
+    expect(wrongSigner).toMatchObject({ ok: true, data: { check: { result: 'failed' } } });
 
     const result = await mock.postConsent(token, {
       statement,
       signature: await operator.signMessage({ message: statement }),
+      operator: operator.address,
     });
     expect(result).toMatchObject({ ok: true, data: { check: { result: 'verified' } } });
     if (result.ok) {
@@ -110,6 +120,7 @@ describe('mock participant API', () => {
     await mock.postConsent(token, {
       statement,
       signature: await operator.signMessage({ message: statement }),
+      operator: operator.address,
     });
     await mock.postGithubInstalled(token, {
       installation_id: mock.MOCK_INSTALLATION_GRANTED,
@@ -174,7 +185,9 @@ describe('participant API client', () => {
         ),
       ),
     );
-    expect(await client.postConsent(token, { statement: 's', signature: '0x' })).toEqual({
+    expect(
+      await client.postConsent(token, { statement: 's', signature: '0x', operator: '0x' }),
+    ).toEqual({
       ok: false,
       status: 503,
       code: 'adapter_unavailable',

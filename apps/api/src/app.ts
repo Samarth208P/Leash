@@ -47,7 +47,11 @@ const idempotencySchema = z
   .max(128)
   .regex(/^[A-Za-z0-9_.:-]+$/);
 const consentSchema = z
-  .object({ statement: z.string().min(1).max(10000), signature: z.string().min(1).max(4096) })
+  .object({
+    statement: z.string().min(1).max(10000),
+    signature: z.string().min(1).max(4096),
+    operator: addressSchema,
+  })
   .strict();
 const verifySchema = z
   .object({ challenge_id: idSchema, signature: z.string().min(1).max(4096) })

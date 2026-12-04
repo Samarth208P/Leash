@@ -10,11 +10,11 @@ import {
   type ParticipantStep,
   type ParticipantView,
 } from '@/lib/participant/schema';
-import { closedMessage, outcomeMessage } from '@/lib/participant/messages';
+import { closedMessage, githubReturnMessage, outcomeMessage } from '@/lib/participant/messages';
 import {
   requestWalletChallenge,
+  startGithubInstall,
   submitConsent,
-  submitGithubInstall,
   submitWalletSignature,
 } from './actions';
 import { ErrorBubble, notify as bubble } from '../../chrome';
@@ -70,7 +70,16 @@ function formatTime(iso: string): string {
   return `${iso.slice(0, 16).replace('T', ' ')} UTC`;
 }
 
-export function ParticipantFlow(props: { token: string; view: ParticipantView }) {
+interface FlowProps {
+  token: string;
+  view: ParticipantView;
+  /** True when this server can send participants to the real GitHub App. */
+  githubReady: boolean;
+  /** Set when GitHub has just sent the participant back. */
+  githubReturn?: string | undefined;
+}
+
+export function ParticipantFlow(props: FlowProps) {
   return (
     <WalletProviders>
       <Flow {...props} />
@@ -78,7 +87,7 @@ export function ParticipantFlow(props: { token: string; view: ParticipantView })
   );
 }
 
-function Flow({ token, view }: { token: string; view: ParticipantView }) {
+function Flow({ token, view, githubReady, githubReturn }: FlowProps) {
   const [proof, setProof] = useState<{ challenge_id: string; message: string } | null>(null);
   const [sig, setSig] = useState('');
   const router = useRouter();
@@ -87,7 +96,9 @@ function Flow({ token, view }: { token: string; view: ParticipantView }) {
   const { disconnect } = useDisconnect();
   const { signMessageAsync } = useSignMessage();
   const [outcomes, setOutcomes] = useState<Partial<Record<CheckName, CheckOutcome>>>({});
-  const [notices, setNotices] = useState<Partial<Record<ParticipantStep, Notice | null>>>({});
+  const [notices, setNotices] = useState<Partial<Record<ParticipantStep, Notice | null>>>(() => ({
+    github_access: githubReturnMessage(githubReturn, view.resource_scope.repo),
+  }));
   const [busy, setBusy] = useState<ParticipantStep | null>(null);
 
   const open = view.state === 'participant_action_required';
@@ -137,9 +148,16 @@ function Flow({ token, view }: { token: string; view: ParticipantView }) {
       const signature = await signMessageAsync({ message: view.consent_statement });
       settle(
         'operator_consent',
-        await submitConsent(token, view.consent_statement, signature),
+        await submitConsent(token, view.consent_statement, signature, address ?? ''),
         "Leash couldn't verify that signature. Sign again with the wallet you connected.",
       );
+    });
+
+  const installGithub = () =>
+    run('github_access', async () => {
+      // On success the action redirects to GitHub and does not return.
+      const result = await startGithubInstall(token);
+      notify('github_access', { tone: 'error', text: result.error });
     });
 
   const proveWallet = () =>
@@ -275,36 +293,27 @@ function Flow({ token, view }: { token: string; view: ParticipantView }) {
             read the repository&apos;s contents and nothing else.
           </p>
           {!isDone('github_access') && open ? (
-            <form
-              className="field"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const f = new FormData(e.currentTarget);
-                void run('github_access', async () =>
-                  settle(
-                    'github_access',
-                    await submitGithubInstall(
-                      token,
-                      Number(f.get('installation')),
-                      String(f.get('state')),
-                    ),
-                    'The installation did not grant the requested access.',
-                  ),
-                );
-              }}
-            >
-              <label>
-                GitHub App installation ID
-                <input required name="installation" type="number" min="1" />
-              </label>
-              <label>
-                Installation state
-                <input type="text" required name="state" autoComplete="off" />
-              </label>
-              <button className="btn black" disabled={!consentDone || busy !== null}>
-                Verify GitHub installation
-              </button>
-            </form>
+            githubReady ? (
+              <div className="actions">
+                <button
+                  type="button"
+                  className="btn black"
+                  disabled={!consentDone || busy !== null}
+                  onClick={installGithub}
+                >
+                  {busy === 'github_access' ? 'Opening GitHub…' : 'Install the Leash GitHub App'}
+                </button>
+                <p>
+                  GitHub will ask you to choose repositories and sign in. Select only{' '}
+                  {view.resource_scope.repo}; you come back here afterwards.
+                </p>
+              </div>
+            ) : (
+              <p>
+                The GitHub App isn&apos;t set up on this Leash server yet, so this step can&apos;t
+                be completed here.
+              </p>
+            )
           ) : null}
           {!consentDone && open ? <Blocked /> : null}
         </Card>

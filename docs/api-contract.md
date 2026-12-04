@@ -33,8 +33,8 @@ Creation returns 201 only for the call that inserts the request; replays, includ
 
 | POST suffix | JSON body | Behavior |
 | --- | --- | --- |
-| `/consent` | `statement`, `signature` | Exact issued statement required; real operator adapter verifies authentication/signature. Missing adapter: 503. |
-| `/github-installed` | positive `installation_id`, opaque `state` | Adapter must validate the server-issued OAuth/install state, operator and approved repository permissions. An installation ID alone is not accepted as proof. |
+| `/consent` | `statement`, `signature`, `operator` (address) | Exact issued statement required. The API recovers the EIP-191 signer and requires it to equal the declared `operator` (any signature recovers *some* address, so the declared address is what binds it to the participant's wallet), stores the consent until the request deadline and returns `eip191_operator_signature` evidence (operator address, statement SHA-256). Refreshes rebuild the statement and verify the stored signature again; revoked or expired consent fails. Missing adapter: 503. |
+| `/github-installed` | positive `installation_id`, opaque `state` | `state` is the web server's HMAC-signed *verified* state: it binds the request, the one-time nonce, the installation and the GitHub user the web server confirmed through OAuth. The API checks signature, expiry, request and installation, consumes the nonce (a replay fails), then requires an active installation on the repository owner with only Contents/Metadata read and a one-repository token that can read the repository. An installation ID alone is not accepted as proof. Missing GitHub configuration: 503. |
 | `/wallet-challenge` | `address`, `role` | Issues one-use EIP-191 challenge for Sepolia. New challenge invalidates prior challenge of this kind. |
 | `/wallet-verify` | `challenge_id`, `signature` | Atomically consumes the nonce before verification, including invalid attempts. Only `agent_wallet` satisfies `agent_wallet_control`; operator/payment proofs remain separate. |
 | `/agent-challenge` | `{}` | Uses the existing agent's declared Ed25519 public key and endpoint. |
@@ -43,6 +43,8 @@ Creation returns 201 only for the call that inserts the request; replays, includ
 Challenges bind request, audience, chain, role, subject, endpoint and random nonce. They expire after five minutes. A successful control observation is valid for at most one hour. The API persists challenge use, wallet role and check outcomes; races cannot replace a newer challenge's result. Once initial processing starts, participant mutations close. Refreshing an interactive check requires an integration that can perform a fresh check; an old signature is never silently reissued as a fresh observation.
 
 ## Adapters and durable execution
+
+Storage for these routes is migration `0002_participant_services.sql`: `consent_records`, `github_install_nonces` and `github_installations`. Installation tokens are never stored; they are minted per use and kept out of outcomes and logs.
 
 `apps/api/src/adapters.ts` defines the integration boundary. `src/integrations.ts` is the one runtime wiring point. `provisionAgent` receives a stable `requestId:provision` operation ID. Check operations receive `runId:checkName`. Adapters must be idempotent/reconcilable, honor the abort signal, bound output and omit credentials/private logs. Successful outcomes need a matching check-specific result, method, observation time and evidence. Errors become explicit unavailable outcomes; independent checks remain visible. Fresh consent failures prevent later checks from using the old consent snapshot.
 

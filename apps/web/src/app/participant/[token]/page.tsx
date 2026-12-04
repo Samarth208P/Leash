@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getParticipant } from '@/lib/participant/client';
+import { callbackStatuses, githubInstallConfig } from '@/lib/participant/github';
 import { RequestControls } from './offline';
 import { ParticipantFlow } from './flow';
 import { ErrorBubble, Info } from '../../chrome';
@@ -10,8 +11,16 @@ export const metadata: Metadata = {
   referrer: 'no-referrer',
   robots: { index: false, follow: false },
 };
-export default async function ParticipantPage({ params }: { params: Promise<{ token: string }> }) {
+export default async function ParticipantPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ token: string }>;
+  searchParams: Promise<{ github?: string | string[] }>;
+}) {
   const { token } = await params;
+  const { github } = await searchParams;
+  const githubReturn = callbackStatuses.find((status) => status === github);
   const r = await getParticipant(token);
   return (
     <main className="work participant">
@@ -36,7 +45,12 @@ export default async function ParticipantPage({ params }: { params: Promise<{ to
         </div>
       </section>
       {r.ok ? (
-        <ParticipantFlow token={token} view={r.data} />
+        <ParticipantFlow
+          token={token}
+          view={r.data}
+          githubReady={githubInstallConfig() !== null}
+          githubReturn={githubReturn}
+        />
       ) : (
         <>
           <ErrorBubble
