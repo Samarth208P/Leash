@@ -1,8 +1,8 @@
 # One discoverable agent and one governed action on Sepolia
 
-Decision proposal for sam and djay · 4 December 2026 · no runtime configuration changes
+Local implementation and hosted integration plan for Sam and Djay · 4 December 2026
 
-Read this alongside the [implemented chain helpers and custody limits](../chain-integration.md), [partner acceptance checklist](../../PARTNER_REQUIREMENTS.md), [sam’s plan](../../sam.md) and [djay’s plan](../../djay.md). The three changes below are proposed work. The public HTTP contract is unchanged. The typed approval format and signer changes are proposed for review.
+Read this alongside the [implemented chain helpers and custody limits](../chain-integration.md), [partner acceptance checklist](../../PARTNER_REQUIREMENTS.md), [sam’s plan](../../sam.md) and [djay’s plan](../../djay.md). [PR #10](https://github.com/Samarth208P/Leash/pull/10) implements the typed approvals, separate signer roles and a local end-to-end demonstration. The public HTTP contract is unchanged. The hosted acceptance criteria below remain open.
 
 ## Local evidence and commands
 
@@ -61,8 +61,8 @@ Record the chain ID, observed block/hash, registry and implementation, token ID,
 
 Sam owns the backend, identity package and contracts. Djay owns the participant flow, organizer dashboard, receiving portal, GitHub/operator adapters, bounded agent runtime, qualification and receipt tool. Both review shared schemas and the hosted flow.
 
-Djay contributed to the initial work split in [PR #1](https://github.com/Samarth208P/Leash/pull/1). His [merged participant PR #5](https://github.com/Samarth208P/Leash/pull/5) added the first setup page, server-side API client, wallet connection, request-specific consent signing, wallet challenge, GitHub step and remaining-action messages. Its development mock can simulate GitHub outcomes; real request-bound adapters are pending. The [handoff](https://github.com/Samarth208P/Leash/blob/main/docs/handoffs/2026-12-04-djay-participant-flow.md) records 12 participant tests and a browser walkthrough. He also approved backend PRs #6 and #7. At the research snapshot, origin/djay (25866d2) and origin/main (b24d44f) had identical tracked file contents. Private or unpushed work cannot be inferred.
+Djay contributed to the initial work split in [PR #1](https://github.com/Samarth208P/Leash/pull/1). His [merged participant PR #5](https://github.com/Samarth208P/Leash/pull/5) added the first setup page, server-side API client, wallet connection, request-specific consent signing, wallet challenge, GitHub step and remaining-action messages. Its development mock can simulate GitHub outcomes; real request-bound adapters are pending. The [handoff](https://github.com/Samarth208P/Leash/blob/main/docs/handoffs/2026-12-04-djay-participant-flow.md) records 12 participant tests and a browser walkthrough. He also reviewed and approved backend PRs #6, #7 and [#8](https://github.com/Samarth208P/Leash/pull/8). At the research snapshot, origin/djay (25866d2) and origin/main (b24d44f) had identical tracked file contents. Private or unpushed work cannot be inferred.
 
 ## Recommendation for the next PR
 
-After the separate readiness PR, sam should propose the publication/policy approval payloads and a signer-by-operation table, with fixtures that djay can render before any chain write. In parallel djay can complete real operator consent and request-bound GitHub authorization. Do not make the identity work depend on a finished organizer dashboard.
+Djay can run `pnpm demo:review` to inspect the two previews, integrate them into the participant flow and complete request-bound GitHub authorization. Sam should verify parent issuance grants and test journal recovery before enabling hosted writes. Keep live signing disabled until the operator and separate recovery authority approve the exact configuration.

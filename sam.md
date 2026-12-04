@@ -125,7 +125,7 @@ The [local MVP](docs/identity-and-accounts/README.md) now persists publication a
 
 ## Next identity and account work
 
-Propose the two approval payloads and identify the authorized signer for each operation before enabling writes. Verify parent issuance grants separately from agent ownership. Coordinate previews with djay and test crash recovery with the same account, token and name. Follow the [identity and governed-account plan](docs/identity-and-accounts/README.md) for dependencies, dated evidence and acceptance checks.
+Review the two implemented approval payloads and per-operation signers with djay using `pnpm demo:review`. Verify parent issuance grants separately from agent ownership. Coordinate previews with djay and test crash recovery with the same account, token and name. Follow the [identity and governed-account plan](docs/identity-and-accounts/README.md) for dependencies, dated evidence and acceptance checks.
 
 ## How to work through it
 
