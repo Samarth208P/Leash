@@ -110,12 +110,12 @@ try {
     assert.equal(waiting, 0, 'Timed-out readiness query must release its database waiter');
   });
   assert.equal((await globalThis.fetch(`${origin}/ready`)).status, 200);
-  await sql`INSERT INTO leash_migrations(version, checksum) VALUES (2, 'future')`;
+  await sql`INSERT INTO leash_migrations(version, checksum) VALUES (3, 'future')`;
   const drift = await globalThis.fetch(`${origin}/ready`);
   assert.equal(drift.status, 503);
   assert.deepEqual(await drift.json(), { status: 'unavailable' });
   assert.equal((await globalThis.fetch(`${origin}/health`)).status, 200);
-  await sql`DELETE FROM leash_migrations WHERE version = 2`;
+  await sql`DELETE FROM leash_migrations WHERE version = 3`;
   assert.equal((await globalThis.fetch(`${origin}/ready`)).status, 200);
   assert.equal((await globalThis.fetch(`${origin}/v1/agent-requests`)).status, 401);
   const keys = await (await globalThis.fetch(`${origin}/.well-known/leash-keys`)).json();

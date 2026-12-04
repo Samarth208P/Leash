@@ -43,3 +43,46 @@ export function outcomeMessage(
     text: "Leash couldn't check this step right now. Nothing is wrong with what you did and nothing was confirmed. Try again in a few minutes.",
   };
 }
+
+/** The notice shown after GitHub sends the participant back. `null` when it worked. */
+export function githubReturnMessage(
+  status: string | undefined,
+  repo: string,
+): { tone: 'error' | 'info'; text: string } | null {
+  switch (status) {
+    case undefined:
+    case 'verified':
+      return null;
+    case 'failed':
+      return {
+        tone: 'error',
+        text: `The installation doesn't give read access to ${repo}. Install the Leash GitHub App again, select that repository and grant only the requested access.`,
+      };
+    case 'requested':
+      return {
+        tone: 'info',
+        text: 'GitHub sent an install request to the owner of that account. Once they approve it, install again from this page.',
+      };
+    case 'not_yours':
+      return {
+        tone: 'error',
+        text: "The GitHub account you signed in with can't see that installation. Sign in as the account that installed the App and try again.",
+      };
+    case 'incomplete':
+      return {
+        tone: 'error',
+        text: "GitHub didn't finish the installation. Install the Leash GitHub App again.",
+      };
+    case 'github_unreachable':
+    case 'unavailable':
+      return {
+        tone: 'info',
+        text: "Leash couldn't reach GitHub to check the installation. Nothing is wrong on your side. Try again in a few minutes.",
+      };
+    default:
+      return {
+        tone: 'info',
+        text: "Leash couldn't record the installation. Try again in a moment.",
+      };
+  }
+}

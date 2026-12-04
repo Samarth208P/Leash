@@ -1,11 +1,32 @@
 # @leash/github
 
-Owner: djay for the request-bound adapter; sam prepared and verified App setup. The runtime integration is not implemented. The setup diagnostic is real and can authenticate the App, obtain a short-lived token scoped to the demonstration repository and read its README.
+Owner: djay for the request-bound adapter; sam prepared and verified App setup. The setup diagnostic is real and can authenticate the App, obtain a short-lived token scoped to the demonstration repository and read its README.
 
-From root: `pnpm --filter @leash/github typecheck` and `pnpm --filter @leash/github build`. No standalone server. Source exports target Next.js/tsx consumers; compiled production packaging remains to be agreed when real modules exist.
+From root: `pnpm --filter @leash/github build`, `pnpm --filter @leash/github typecheck`, `pnpm exec vitest run packages/github`. No standalone server. The package exports compiled `dist` (with a `development` condition pointing at `src`); build it before running the compiled API.
 
-The shared App is `onleash-agents`, ID `6059958`, owned by `Samarth208P`, with Contents/Metadata read-only permissions. Installation `189051315` was verified on `Samarth208P/Leash`. No OAuth callback or webhook handler is configured yet. App registration alone does not implement the request-bound consent/installation/state verification.
+The shared App is `onleash-agents`, ID `6059958`, owned by `Samarth208P`, with Contents/Metadata read-only permissions. Installation `189051315` was verified on `Samarth208P/Leash`. App registration alone does not implement the request-bound consent/installation/state verification.
 
 Copy `.env.example` to ignored `.env`, fill the absolute private-key path, then run `pnpm github:check` from root. This setup-only command consumes `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY_FILE`, and `GITHUB_DEMO_REPOSITORY`. Its JWT is RS256, valid for five minutes with clock-skew allowance. It verifies identity/permissions/selected-repository installation, then requests a one-repository read-only installation token. Keys/JWTs/tokens/README content are never printed or written; output contains public identifiers and the observed token expiry. The short-lived diagnostic token expires normally; no long-lived token is cached. Do not add the `.pem` to Git or a frontend bundle.
 
 Sam's private key is outside the repository under his protected user profile. Djay needs his own securely provisioned App key/path; never transfer it through chat, Git or PRs. Real runtime provisioning, user/installation callback validation, revocation checks and scoped token injection remain djay's next work. No setup diagnostic may be substituted for a participant's request-specific GitHub access check. Read [configuration](../../docs/required-configuration.md) and [djay setup](../../docs/djay-local-setup.md).
+
+## Request-bound runtime
+
+All calls use `fetch` with a 15-second limit. Keys, JWTs, OAuth codes and tokens are never logged, stored or put in outcomes.
+
+- `signStartState` / `signVerifiedState` / `verifyInstallState`: HMAC-SHA256 tokens (`LEASH_GITHUB_STATE_SECRET`, at least 32 bytes) carrying the request ID, a one-time nonce and an expiry. The *start* state (15 minutes) goes to GitHub; the *verified* state (5 minutes) also carries the installation and GitHub user and is posted to the API, which consumes the nonce.
+- `confirmInstaller({ code, installationId }, client)`: exchanges the OAuth code from the install callback, checks that `GET /user/installations` includes the installation, returns the GitHub user, then revokes the user token.
+- `checkGithubAccess(api, { installationId, repo })`: `verified` only when the installation is active, belongs to the repository owner, has no permission other than Contents/Metadata read (and has Contents read), and a token narrowed to that one repository can read it. 4xx is `failed`; network errors, 5xx, 429 and Leash's own App authentication failures are `unavailable`.
+- `getRepoToken(api, { installationId, repo })`: a short-lived one-repository read token for the agent tools in row 5.
+- `createGithubAppApi({ appId, privateKey })` signs App JWTs (RS256, five minutes).
+
+### Create your own test App (free)
+
+1. GitHub → Settings → Developer settings → GitHub Apps → **New GitHub App**.
+2. Name it anything unique (for example `leash-dev-<you>`); homepage `http://127.0.0.1:3000`.
+3. **Callback URL**: `http://127.0.0.1:3000/github/callback`. Tick **Request user authorization (OAuth) during installation**. Leave "Expire user authorization tokens" ticked.
+4. **Webhook**: untick Active.
+5. **Repository permissions**: Contents → Read-only. Metadata stays Read-only. Nothing else.
+6. **Where can this GitHub App be installed?** Only on this account. Create.
+7. On the App page: note the App ID and slug, copy the Client ID, **Generate a new client secret**, and **Generate a private key** (save the `.pem` outside the repository).
+8. API `.env`: `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_FILE` (absolute path), `LEASH_GITHUB_STATE_SECRET`. Web `apps/web/.env.local`: `GITHUB_APP_SLUG`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, the same `LEASH_GITHUB_STATE_SECRET`. Generate the secret with `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.

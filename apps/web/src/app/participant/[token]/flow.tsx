@@ -14,7 +14,7 @@ import { closedMessage, outcomeMessage } from '@/lib/participant/messages';
 import {
   requestWalletChallenge,
   submitConsent,
-  submitGithubInstall,
+  startGithubInstall,
   submitWalletSignature,
 } from './actions';
 import { ErrorBubble, notify as bubble } from '../../chrome';
@@ -71,7 +71,7 @@ function formatTime(iso: string): string {
   return `${iso.slice(0, 16).replace('T', ' ')} UTC`;
 }
 
-export function ParticipantFlow(props: { token: string; view: ParticipantView }) {
+export function ParticipantFlow(props: { token: string; view: ParticipantView; githubReady: boolean }) {
   return (
     <WalletProviders>
       <Flow {...props} />
@@ -79,7 +79,7 @@ export function ParticipantFlow(props: { token: string; view: ParticipantView })
   );
 }
 
-function Flow({ token, view }: { token: string; view: ParticipantView }) {
+function Flow({ token, view, githubReady }: { token: string; view: ParticipantView; githubReady: boolean }) {
   const [proof, setProof] = useState<{ challenge_id: string; message: string } | null>(null);
   const [sig, setSig] = useState('');
   const router = useRouter();
@@ -282,36 +282,11 @@ function Flow({ token, view }: { token: string; view: ParticipantView }) {
             read the repository&apos;s contents and nothing else.
           </p>
           {!isDone('github_access') && open ? (
-            <form
-              className="field"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const f = new FormData(e.currentTarget);
-                void run('github_access', async () =>
-                  settle(
-                    'github_access',
-                    await submitGithubInstall(
-                      token,
-                      Number(f.get('installation')),
-                      String(f.get('state')),
-                    ),
-                    'The installation did not grant the requested access.',
-                  ),
-                );
-              }}
-            >
-              <label>
-                GitHub App installation ID
-                <input required name="installation" type="number" min="1" />
-              </label>
-              <label>
-                Installation state
-                <input type="text" required name="state" autoComplete="off" />
-              </label>
-              <button className="btn black" disabled={!consentDone || busy !== null}>
-                Verify GitHub installation
-              </button>
-            </form>
+            githubReady ? <form action={async () => {
+              const r = await startGithubInstall(token);
+              notify('github_access', {tone:'error', text:r.error});
+            }}><button className="btn black" disabled={!consentDone || busy !== null}>Install the Leash GitHub App</button></form> :
+              <p>The GitHub App is not configured on this server.</p>
           ) : null}
           {!consentDone && open ? <Blocked /> : null}
         </Card>

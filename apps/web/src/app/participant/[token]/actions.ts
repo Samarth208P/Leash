@@ -1,11 +1,14 @@
 'use server';
 
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
 import {
+  getParticipant,
   postConsent,
-  postGithubInstalled,
   postWalletChallenge,
   postWalletVerify,
 } from '@/lib/participant/client';
+import { githubInstallConfig, startInstall } from '@/lib/participant/github';
 import type { ApiResult, ChallengeResponse, CheckResponse } from '@/lib/participant/schema';
 
 // Thin proxies so the browser reaches the API only through this server. Each call is scoped by the
@@ -19,12 +22,25 @@ export async function submitConsent(
   return postConsent(token, { statement, signature });
 }
 
-export async function submitGithubInstall(
-  token: string,
-  installationId: number,
-  state: string,
-): Promise<ApiResult<CheckResponse>> {
-  return postGithubInstalled(token, { installation_id: installationId, state });
+/** Sends the participant to GitHub. The request ID comes from the API, not the browser. */
+export async function startGithubInstall(token: string): Promise<{ error: string }> {
+  const config = githubInstallConfig();
+  if (!config) return { error: "The GitHub App isn't set up on this Leash server yet." };
+  const view = await getParticipant(token);
+  if (!view.ok) return { error: view.message };
+  const start = startInstall(
+    { token, requestId: view.data.request_id },
+    config,
+    process.env.NODE_ENV === 'production',
+  );
+  (await cookies()).set(start.cookie.name, start.cookie.value, {
+    path: '/github/callback',
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    maxAge: start.cookie.maxAge,
+  });
+  redirect(start.url);
 }
 
 export async function requestWalletChallenge(

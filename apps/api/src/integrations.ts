@@ -1,12 +1,117 @@
-import { verifyAgentEndpoint } from './endpoint-proof.js';
+import type { CheckOutcome } from '@leash/shared';
 import type { Adapters } from './adapters.js';
-import type { Database } from './database.js';
+import { unavailable } from './adapters.js';
 import { createChainCheck, type ChainAdapterConfig } from './services/chain-check.js';
+import { verifyAgentEndpoint } from './endpoint-proof.js';
+import { recheckConsent, recordConsent } from '@leash/operator';
+import {
+  accessMethod,
+  checkGithubAccess,
+  createGithubAppApi,
+  verifyInstallState,
+  type GithubAppApi,
+} from '@leash/github';
+import { consentStatement } from './app.js';
+import { sqlParticipantStore, type ParticipantStore } from './participant-store.js';
+import type { Database } from './database.js';
 
+export interface AdapterConfig extends ChainAdapterConfig {
+  GITHUB_APP_ID?: string | undefined;
+  githubPrivateKey?: string | undefined;
+  LEASH_GITHUB_STATE_SECRET?: string | undefined;
+}
+
+const failed = (reason: string, method: string): CheckOutcome => ({
+  result: 'failed',
+  method,
+  observed_at: new Date().toISOString(),
+  detail: { reason },
+});
+
+/** Integration entry point owned jointly with djay.
+ * ENS discovery is read-only. Missing services stay unavailable; never install test doubles.
+ * Resource provisioning may compose identity/account helpers only after separately persisted approvals.
+ * Check refreshes are read-only and must not call registration/configuration helpers.
+ * Consent needs the database; GitHub needs the database, App credentials and the state secret. */
 export function createAdapters(
-  config: ChainAdapterConfig,
-  deps: { sql?: Database } = {},
+  config: AdapterConfig,
+  deps: { sql?: Database; store?: ParticipantStore; github?: GithubAppApi } = {},
 ): Adapters {
-  const check = createChainCheck(config, deps.sql);
-  return { ...(check ? { check } : {}), ...(deps.sql ? { verifyAgentEndpoint } : {}) };
+  const chain = createChainCheck(config, deps.sql);
+  const store = deps.store ?? (deps.sql ? sqlParticipantStore(deps.sql) : undefined);
+  const stateSecret = config.LEASH_GITHUB_STATE_SECRET;
+  const github =
+    store && stateSecret
+      ? (deps.github ??
+        (config.GITHUB_APP_ID && config.githubPrivateKey
+          ? createGithubAppApi({ appId: config.GITHUB_APP_ID, privateKey: config.githubPrivateKey })
+          : undefined))
+      : undefined;
+  if (!chain && !store) return {};
+  const adapters: Adapters = {
+    ...(deps.sql ? { verifyAgentEndpoint } : {}),
+    check: async (context) => {
+      const { name, requestId, signal } = context;
+      signal.throwIfAborted();
+      if (chain && ['ens_resolution', 'ens_binding', 'account_policy'].includes(name))
+        return chain(context);
+      if (name === 'operator_consent' && store) {
+        const row = await store.getRequest(requestId);
+        if (!row) return unavailable('request_unavailable');
+        return recheckConsent(await store.consent.get(requestId), consentStatement(row));
+      }
+      if (name === 'github_access' && store && github) {
+        const installation = await store.getInstallation(requestId);
+        if (!installation) return failed('installation_missing', accessMethod);
+        return checkGithubAccess(github, installation, { signal });
+      }
+      if (name === 'team_membership') return unavailable('roster_not_configured');
+      return unavailable('check_adapter_not_configured');
+    },
+  };
+  if (store)
+    adapters.verifyConsent = async ({ requestId, organizationId, input, statement, signature }) =>
+      recordConsent({
+        requestId,
+        organizationId,
+        statement,
+        signature,
+        deadline: new Date(input.deadline),
+        store: store.consent,
+      });
+  if (store && github && stateSecret)
+    adapters.githubInstalled = async ({ requestId, input, installationId, state, signal }) => {
+      const verified = verifyInstallState(state, 'verified', stateSecret);
+      if (!verified) return failed('state_invalid', accessMethod);
+      if (verified.requestId !== requestId) return failed('state_request_mismatch', accessMethod);
+      if (verified.installationId !== installationId)
+        return failed('state_installation_mismatch', accessMethod);
+      if (!(await store.consumeNonce(verified.nonce, requestId)))
+        return failed('state_replayed', accessMethod);
+      const repo = input.resource_scope.repo;
+      const outcome = await checkGithubAccess(github, { installationId, repo }, { signal });
+      if (outcome.result !== 'verified') return outcome;
+      const detail = outcome.detail as {
+        permissions: Record<string, string>;
+        repository_selection: 'all' | 'selected';
+      };
+      await store.saveInstallation({
+        requestId,
+        installationId,
+        githubUserId: verified.githubUserId,
+        githubLogin: verified.githubLogin,
+        repo,
+        permissions: detail.permissions,
+        repositorySelection: detail.repository_selection,
+        verifiedAt: new Date(outcome.observed_at),
+      });
+      return {
+        ...outcome,
+        evidence: [
+          ...(outcome.evidence ?? []),
+          { kind: 'github_installer', ref: verified.githubLogin },
+        ],
+      };
+    };
+  return adapters;
 }
