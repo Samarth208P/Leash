@@ -31,6 +31,8 @@ The partner checklist is preserved verbatim as requested. Its historical `sampy`
 
 ## Documentation
 
+For djay's next implementation, follow the [backend integration guide](docs/djay-integration-guide.md): setup, adapter responsibilities, participant flow, result/webhook verification and acceptance checks in integration order.
+
 Each implemented app/package needs a concise README covering purpose, owner, prerequisites, exact commands, environment-variable names without values, interfaces, tests and limitations. Keep setup instructions executable from a fresh clone. PRs include a short summary and detailed handoff so the other person and assistant can continue without a private chat.
 
 ## Local commands

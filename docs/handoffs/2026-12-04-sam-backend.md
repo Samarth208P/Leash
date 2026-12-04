@@ -37,6 +37,7 @@ Ed25519 envelopes bind exact encoded bytes/key ID. JWKS exposes only the public 
 - `TEST_DATABASE_URL=<local PostgreSQL> pnpm test:smoke`: passed actual compiled Node startup, migration replay, HTTP readiness/auth/JWKS/request creation with an isolated temporary database.
 - `forge test --root contracts` with Foundry v1.10.1: **11 passed**, including 256 fuzz cases. Upstream compiler warnings are not suppressed; via IR is needed for the upstream contract compilation.
 - Shared-plan parity, local Markdown links, preserved partner-checklist SHA256 and `git diff --check` reviewed. No frontend implementation/browser acceptance performed.
+- Integration-guide follow-up: rechecked routes, adapter signatures, package exports, current verifier limits, Markdown links, both-plan parity, PowerShell example syntax and diff hygiene against the implementation. No runtime behavior changed; the existing CI still runs on the pushed documentation head.
 - [GitHub Backend CI](https://github.com/Samarth208P/Leash/actions/workflows/ci.yml) runs on PR/push with PostgreSQL and pinned tools. Consult final PR checks for the head/run result; this note is not an assertion of an unobserved hosted result.
 
 ## Setup, risk and rollback
@@ -46,6 +47,8 @@ Follow `docs/local-setup.md` and `apps/api/README.md`. Generate signing key outs
 No production database has been migrated. Do not edit migration 0001 after deployment. Stop the new server and restore the prior app for code rollback; preserve database backups/signing keys/journal and reconcile on-chain transactions before resuming. Do not drop persisted data or reset nonce counters as a rollback shortcut. There is no automated key rotation, database backup/retention scheduler, queue operations UI, link renewal or fee replacement. These are documented operational gaps, not implied enterprise readiness.
 
 ## Next owners and acceptance limits
+
+Use [Djay's integration guide](../djay-integration-guide.md) as the step-by-step handover. It covers branch synchronization, local setup, exact adapter obligations, UI routing, consent/proof order, durable receiver deduplication and superseded-run handling, chain approval/persistence gaps, validation and troubleshooting. This follow-up changes documentation only; it does not implement or imply completed Part 1 services.
 
 1. **djay:** review PR/shared contracts; implement authenticated consent, installation state verification, bounded agent/runtime/check adapters and receiver signature verification; connect through `src/integrations.ts`. Generic onboarding consent cannot authorize publication or policy transactions.
 2. **sam:** with a controlled ENSv2 parent and faucet-funded test keys, verify actual deployments, run registration/resolution/policy/readback and collect mined permitted/rejected evidence. No such local configuration exists yet, per the user. Check `docs/chain-integration.md` for custody, recovery, gas and nonce boundaries.

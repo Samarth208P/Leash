@@ -111,6 +111,8 @@ Backend API, domain schemas and local identity/contract tests are proposed in PR
 
 ## How to work through it
 
+Start with the [backend integration guide](docs/djay-integration-guide.md). It maps the implemented API to your service adapters, gives local setup and flow steps, and identifies the chain/approval dependencies to coordinate with sam. PR #4 must be reviewed and synchronized before treating it as the integration baseline.
+
 - Take one numbered row at a time, so each piece of work stays small.
 - For rows 1–3, start the dev server and check the pages in a browser, not just that the code builds.
 - Treat this file and the shared contract as the spec. The "Done when" column is the test.
