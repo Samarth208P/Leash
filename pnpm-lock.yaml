@@ -121,6 +121,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@leash/github':
+        specifier: workspace:*
+        version: link:../../packages/github
       '@leash/shared':
         specifier: workspace:*
         version: link:../../packages/shared

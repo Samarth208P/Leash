@@ -99,7 +99,7 @@ Creation/refresh require Idempotency-Key. Results use versioned Ed25519 envelope
 
 ## Milestones
 
-PR #4 landed the backend and local identity/contract tests. [PR #5](https://github.com/Samarth208P/Leash/pull/5) landed the first participant UI and its development mock. PR #7 verified the GitHub App setup. Request-bound adapters, the organizer dashboard, the receiving portal, and live agent/account provisioning remain pending.
+PR #4 landed the backend and local identity/contract tests. [PR #5](https://github.com/Samarth208P/Leash/pull/5) landed the first participant UI and its development mock. PR #7 verified the GitHub App setup. Request-bound consent and GitHub verification are implemented on `djay` (see the [handoff](docs/handoffs/2026-12-04-djay-consent-github.md)). The organizer dashboard, the receiving portal, and live agent/account provisioning remain pending.
 
 | # | Part 1 (djay) | Together |
 | --- | --- | --- |

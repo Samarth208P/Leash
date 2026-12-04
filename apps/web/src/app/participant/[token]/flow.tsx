@@ -10,9 +10,10 @@ import {
   type ParticipantStep,
   type ParticipantView,
 } from '@/lib/participant/schema';
-import { closedMessage, outcomeMessage } from '@/lib/participant/messages';
+import { closedMessage, githubReturnMessage, outcomeMessage } from '@/lib/participant/messages';
 import {
   requestWalletChallenge,
+  startGithubInstall,
   submitConsent,
   submitGithubInstall,
   submitWalletSignature,
@@ -73,7 +74,17 @@ function formatTime(iso: string): string {
   return `${iso.slice(0, 16).replace('T', ' ')} UTC`;
 }
 
-export function ParticipantFlow(props: { token: string; view: ParticipantView; mock: boolean }) {
+interface FlowProps {
+  token: string;
+  view: ParticipantView;
+  mock: boolean;
+  /** True when this server can send participants to the real GitHub App. */
+  githubReady: boolean;
+  /** Set when GitHub has just sent the participant back. */
+  githubReturn?: string | undefined;
+}
+
+export function ParticipantFlow(props: FlowProps) {
   return (
     <WalletProviders mock={props.mock}>
       <Flow {...props} />
@@ -81,14 +92,16 @@ export function ParticipantFlow(props: { token: string; view: ParticipantView; m
   );
 }
 
-function Flow({ token, view, mock }: { token: string; view: ParticipantView; mock: boolean }) {
+function Flow({ token, view, mock, githubReady, githubReturn }: FlowProps) {
   const router = useRouter();
   const { address, isConnected } = useAccount();
   const { connect, connectors, isPending: connecting, error: connectError } = useConnect();
   const { disconnect } = useDisconnect();
   const { signMessageAsync } = useSignMessage();
   const [outcomes, setOutcomes] = useState<Partial<Record<CheckName, CheckOutcome>>>({});
-  const [notices, setNotices] = useState<Partial<Record<ParticipantStep, Notice | null>>>({});
+  const [notices, setNotices] = useState<Partial<Record<ParticipantStep, Notice | null>>>(() => ({
+    github_access: githubReturnMessage(githubReturn, view.resource_scope.repo),
+  }));
   const [busy, setBusy] = useState<ParticipantStep | null>(null);
 
   const open = view.state === 'participant_action_required';
@@ -148,6 +161,13 @@ function Flow({ token, view, mock }: { token: string; view: ParticipantView; moc
         await submitGithubInstall(token, installationId, 'mock-install-state-not-verified'),
         `The installation doesn't include ${view.resource_scope.repo}. Install the Leash GitHub App again and select that repository.`,
       );
+    });
+
+  const installGithub = () =>
+    run('github_access', async () => {
+      // On success the action redirects to GitHub and does not return.
+      const result = await startGithubInstall(token);
+      notify('github_access', { tone: 'error', text: result.error });
     });
 
   const proveWallet = () =>
@@ -303,6 +323,16 @@ function Flow({ token, view, mock }: { token: string; view: ParticipantView; moc
                 >
                   Simulate GitHub not answering (mock)
                 </Button>
+              </div>
+            ) : githubReady ? (
+              <div className="mt-3 space-y-2">
+                <Button disabled={!consentDone || busy !== null} onClick={installGithub}>
+                  {busy === 'github_access' ? 'Opening GitHub…' : 'Install the Leash GitHub App'}
+                </Button>
+                <p className="text-xs text-gray-500">
+                  GitHub will ask you to choose repositories and sign in. Select only{' '}
+                  {view.resource_scope.repo}; you come back here afterwards.
+                </p>
               </div>
             ) : (
               <p className="mt-3 text-sm text-amber-800">

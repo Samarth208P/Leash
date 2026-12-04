@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { getParticipant, isMockMode } from '@/lib/participant/client';
+import { callbackStatuses, githubInstallConfig } from '@/lib/participant/github';
 import { ParticipantFlow } from './flow';
 
 export const dynamic = 'force-dynamic';
@@ -9,8 +10,16 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function ParticipantPage({ params }: { params: Promise<{ token: string }> }) {
+export default async function ParticipantPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ token: string }>;
+  searchParams: Promise<{ github?: string | string[] }>;
+}) {
   const { token } = await params;
+  const { github } = await searchParams;
+  const githubReturn = callbackStatuses.find((status) => status === github);
   const mock = isMockMode();
   const result = await getParticipant(token);
 
@@ -39,7 +48,13 @@ export default async function ParticipantPage({ params }: { params: Promise<{ to
         ) : null}
       </header>
       {result.ok ? (
-        <ParticipantFlow token={token} view={result.data} mock={mock} />
+        <ParticipantFlow
+          token={token}
+          view={result.data}
+          mock={mock}
+          githubReady={!mock && githubInstallConfig() !== null}
+          githubReturn={githubReturn}
+        />
       ) : (
         <section role="alert" className="rounded-lg border border-red-200 bg-red-50 p-5">
           <h2 className="font-semibold text-red-900">

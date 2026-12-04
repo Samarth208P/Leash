@@ -61,21 +61,43 @@ export function connectDatabase(url: string, schema = 'public') {
   });
 }
 export type Database = ReturnType<typeof connectDatabase>;
+/** Ordered, append-only. Never edit or renumber a migration after deployment. */
+const migrationFiles = ['0001_onboarding.sql', '0002_participant_services.sql'] as const;
+interface BundledMigration {
+  version: number;
+  migration: string;
+  checksum: string;
+}
 // src and dist are both siblings of the shipped migrations directory.
-let bundledMigration: { migration: string; checksum: string } | undefined;
-function onboardingMigration() {
-  if (!bundledMigration) {
-    const migration = readFileSync(
-      new URL('../migrations/0001_onboarding.sql', import.meta.url),
-      'utf8',
-    );
-    bundledMigration = { migration, checksum: sha256(migration.replace(/\r\n/g, '\n')) };
-  }
-  return bundledMigration;
+let bundled: BundledMigration[] | undefined;
+export function bundledMigrations(): BundledMigration[] {
+  bundled ??= migrationFiles.map((file, index) => {
+    const migration = readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8');
+    return {
+      version: index + 1,
+      migration,
+      checksum: sha256(migration.replace(/\r\n/g, '\n')),
+    };
+  });
+  return bundled;
+}
+
+/** The ledger must list exactly the migrations shipped with this build, in order, unchanged. */
+export function isCompatibleLedger(
+  rows: readonly { version: number; checksum: string }[],
+  expected: readonly { version: number; checksum: string }[] = bundledMigrations(),
+): boolean {
+  return (
+    rows.length === expected.length &&
+    expected.every(
+      (migration, index) =>
+        rows[index]?.version === migration.version && rows[index].checksum === migration.checksum,
+    )
+  );
 }
 
 export async function assertMigrationReady(sql: Database, signal: AbortSignal) {
-  const { checksum } = onboardingMigration();
+  const limit = bundledMigrations().length + 1;
   const rows = await sql
     .begin('read only', async (tx) => {
       signal.throwIfAborted();
@@ -84,25 +106,34 @@ export async function assertMigrationReady(sql: Database, signal: AbortSignal) {
       signal.throwIfAborted();
       return tx<
         { version: number; checksum: string }[]
-      >`SELECT version, checksum FROM leash_migrations ORDER BY version LIMIT 2`.signal(signal);
+      >`SELECT version, checksum FROM leash_migrations ORDER BY version LIMIT ${limit}`.signal(
+        signal,
+      );
     })
     .signal(signal);
-  if (rows.length !== 1 || rows[0]?.version !== 1 || rows[0].checksum !== checksum)
-    throw new Error('Incompatible migration ledger');
+  if (!isCompatibleLedger(rows)) throw new Error('Incompatible migration ledger');
 }
 
 export async function migrate(sql: Database) {
-  const { migration, checksum } = onboardingMigration();
   await sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(707184001)`;
     await tx`CREATE TABLE IF NOT EXISTS leash_migrations (version integer PRIMARY KEY, checksum text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())`;
-    const [prior] = await tx`SELECT checksum FROM leash_migrations WHERE version = 1`;
-    if (prior) {
-      if (prior.checksum !== checksum) throw new Error('Applied migration checksum mismatch');
-      return;
+    const applied = await tx<
+      { version: number; checksum: string }[]
+    >`SELECT version, checksum FROM leash_migrations ORDER BY version`;
+    const migrations = bundledMigrations();
+    if (applied.length > migrations.length)
+      throw new Error('Database has migrations this build does not ship');
+    for (const { version, migration, checksum } of migrations) {
+      const prior = applied[version - 1];
+      if (prior) {
+        if (prior.version !== version || prior.checksum !== checksum)
+          throw new Error('Applied migration checksum mismatch');
+        continue;
+      }
+      await tx.unsafe(migration);
+      await tx`INSERT INTO leash_migrations(version, checksum) VALUES (${version}, ${checksum})`;
     }
-    await tx.unsafe(migration);
-    await tx`INSERT INTO leash_migrations(version, checksum) VALUES (1, ${checksum})`;
   });
 }
 export async function createOrganization(sql: Database, name: string) {
