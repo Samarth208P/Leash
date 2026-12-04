@@ -4,7 +4,7 @@
 
 Built and owned together by **djay and sam** for ETHGlobal Agentic Markets. We target **ENS and ParticleCS**. This document defines the common product; [djay.md](djay.md) and [sam.md](sam.md) divide implementation responsibilities, not ownership. Follow [contributing.md](contributing.md) for collaboration. Individual partner requirements remain in [PARTNER_REQUIREMENTS.md](PARTNER_REQUIREMENTS.md).
 
-**Current state:** backend PR #4 and worker PR #6 have merged. PR #7 integrates real onleash.eth parent evidence/discovery reads, hosted Supabase private-schema setup and a verified read-only GitHub App setup diagnostic. Web apps on sam/main remain starter shells; request-bound runtime/operator/GitHub adapters, agent/account chain evidence and hosted backend integration are still missing. The current starter frontends are deployed on Vercel; see [deployment details](docs/vercel-deployment.md). Product behavior below remains the target, not a claim of end-to-end completion.
+The identity and governance implementation on Sam’s review branch is documented in the [operations guide](docs/identity-governance-operations.md). Public hosting, an authorized live Sepolia run and sponsor evidence remain open. Check the PR and deployment records before treating the implementation as shipped.
 
 ## Problem and customer
 

@@ -90,6 +90,7 @@ export const identityRegistryAbi = parseAbi([
 export const ensRegistryAbi = parseAbi([
   'function register(string label,address owner,address registry,address resolver,uint256 roleBitmap,uint64 expiry) returns (uint256)',
   'function getOwner(uint256 anyId) view returns (address)',
+  'function getResolver(string label) view returns(address)',
   'function getExpiry(uint256 anyId) view returns (uint64)',
 ]);
 export const ensResolverAbi = parseAbi(['function setText(bytes name,string key,string value)']);
@@ -394,7 +395,7 @@ export async function verifyIdentity({
         universalResolverAddress: config.universalResolver,
         blockNumber,
       });
-    const [owner, uri, binding, endpoint, contextText, nameOwner, expiry, block] =
+    const [owner, uri, binding, endpoint, contextText, nameOwner, expiry, resolver, block] =
       await Promise.all([
         client.readContract({
           address: config.registry,
@@ -429,19 +430,35 @@ export async function verifyIdentity({
           args: [BigInt(labelhash(label))],
           blockNumber,
         }),
+        client.readContract({
+          address: config.parentRegistry,
+          abi: ensRegistryAbi,
+          functionName: 'getResolver',
+          args: [label],
+          blockNumber,
+        }),
         client.getBlock({ blockNumber }),
       ]);
     const bindingValid =
       isAddressEqual(owner, config.operator) &&
       isAddressEqual(nameOwner, config.operator) &&
+      isAddressEqual(resolver, config.resolver) &&
+      expiry === config.nameExpiry &&
       expiry > block.timestamp &&
+      expiry > BigInt(Math.floor(Date.now() / 1000)) &&
       uri === expectedUri &&
       !!binding;
     const expectedContext = JSON.stringify({
       name: agent.ens,
       registry: `eip155:${SEPOLIA_CHAIN_ID}:${config.registry}`,
       agent_id: agent.registry.agent_id,
-      ...(agent.governed_account ? { governed_account: agent.governed_account } : {}),
+      ...(agent.governed_account
+        ? {
+            governed_account: agentRecordSchema.shape.governed_account.parse(
+              agent.governed_account,
+            ),
+          }
+        : {}),
     });
     const resolutionValid =
       bindingValid &&
@@ -449,14 +466,17 @@ export async function verifyIdentity({
       endpoint === agent.endpoint &&
       httpsUrlSchema.safeParse(endpoint).success &&
       contextText === expectedContext;
+    const expiresAt = new Date(Math.min(Date.now() + 300_000, Number(expiry) * 1000)).toISOString();
     const evidence = [{ kind: 'block', ref: `eip155:${SEPOLIA_CHAIN_ID}:${blockNumber}` }];
     return {
       ens_binding: {
         ...outcome(bindingValid ? 'verified' : 'failed', 'registry_and_name_readback'),
+        ...(bindingValid && { expires_at: expiresAt }),
         evidence,
       },
       ens_resolution: {
         ...outcome(resolutionValid ? 'verified' : 'failed', 'universal_resolver_readback'),
+        ...(resolutionValid && { expires_at: expiresAt }),
         evidence,
       },
     };

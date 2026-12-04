@@ -254,18 +254,28 @@ export async function resolveOnleashIdentity(
       });
     // A missing name can make a resolver revert. Inspect ownership before resolving text
     // so an unissued or expired child is a definite failure rather than an apparent outage.
-    const [owner, expiry, block] = await Promise.all([
+    const [owner, expiry, resolver, block] = await Promise.all([
       child('getOwner'),
       child('getExpiry'),
+      client.readContract({
+        address: ONLEASH_SEPOLIA.parentRegistry,
+        abi: ensRegistryAbi,
+        functionName: 'getResolver',
+        args: [label],
+        blockNumber,
+      }),
       client.getBlock({ blockNumber }),
     ]);
     if (
       typeof owner !== 'string' ||
       isAddressEqual(owner, zeroAddress) ||
       typeof expiry !== 'bigint' ||
-      expiry <= block.timestamp
+      expiry <= block.timestamp ||
+      expiry <= BigInt(Math.floor(Date.now() / 1000))
     )
       return { outcome: observed('failed', 'unissued_or_expired_child') };
+    if (!isAddressEqual(resolver, ONLEASH_SEPOLIA.resolver))
+      return { outcome: observed('failed', 'unexpected_child_resolver') };
     const [endpoint, rawContext] = await Promise.all([
       text('agent-endpoint[A2A]'),
       text('agent-context'),

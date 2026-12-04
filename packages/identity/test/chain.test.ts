@@ -161,6 +161,7 @@ describe('identity publication and current chain evidence', () => {
             getOwner: operator,
             tokenURI: publication.uri,
             getExpiry: config.nameExpiry,
+            getResolver: config.resolver,
           }) as Record<string, unknown>
         )[functionName],
       getEnsText: async ({ key }: { key: string }) =>
@@ -278,6 +279,7 @@ describe('identity publication and current chain evidence', () => {
     };
     let owner = operator;
     let endpoint = agent.endpoint;
+    let expiry = config.nameExpiry;
     const client = {
       ccipRead: false,
       getChainId: vi.fn(async () => 11155111),
@@ -289,8 +291,10 @@ describe('identity publication and current chain evidence', () => {
           : functionName === 'ownerOf' || functionName === 'getOwner'
             ? owner
             : functionName === 'getExpiry'
-              ? 1000n
-              : 'approved-uri',
+              ? expiry
+              : functionName === 'getResolver'
+                ? config.resolver
+                : 'approved-uri',
       ),
       getEnsText: vi.fn(async ({ key }: { key: string }) =>
         key.startsWith('agent-registration')
@@ -318,6 +322,12 @@ describe('identity publication and current chain evidence', () => {
       expect(observed.ens_binding.result).toBe('failed');
       expect(observed.ens_resolution.result).toBe('failed');
     }
+    expiry -= 1n;
+    expect(
+      (await verifyIdentity({ client, agent, config, expectedUri: 'approved-uri' })).ens_binding
+        .result,
+    ).toBe('failed');
+    expiry = config.nameExpiry;
     owner = registry;
     expect(
       (await verifyIdentity({ client, agent, config, expectedUri: 'approved-uri' })).ens_binding

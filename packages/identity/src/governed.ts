@@ -337,7 +337,7 @@ export async function configureReceiptPolicy(input: {
         policy.operator,
         account,
         0n,
-        5_000_000n,
+        15_000_000n,
         schema.operationType,
         selector,
         params,
@@ -349,6 +349,8 @@ export async function configureReceiptPolicy(input: {
         authorization_digest: approval,
         chain_id: SEPOLIA_CHAIN_ID,
         sender: policy.broadcaster,
+        // eth_estimateGas may succeed when the account catches an out-of-gas inner call.
+        gas: 30_000_000n,
         to: account,
         value: 0n,
         data: encodeFunctionData({ abi: basicAccountAbi as Abi, functionName, args: [meta] }),
@@ -395,6 +397,57 @@ const accountViews = parseAbi([
   'function getHooks(bytes4) view returns (address[])',
 ]);
 
+// SDK 2.0.2 exports text-encoded role hashes. Hash the same names the deployed EngineBlox uses.
+const protocolRoles = ['OWNER_ROLE', 'RECOVERY_ROLE', 'BROADCASTER_ROLE'].map((name) =>
+  keccak256(toHex(name)),
+);
+const definitionViews = parseAbi([
+  'function getRolePermissions() pure returns ((bytes32[] roleHashes, (bytes4 functionSelector,uint16 grantedActionsBitmap,bytes4[] handlerForSelectors)[] functionPermissions))',
+]);
+
+async function protocolPermissionsMatch(
+  client: PublicClient,
+  account: Address,
+  operator: Address,
+  blockNumber: bigint,
+) {
+  const { network } = officialSepolia();
+  const read = getContract({ address: account, client, abi: accountViews }).read;
+  const [definitions, observed] = await Promise.all([
+    Promise.all(
+      (
+        [
+          'GuardControllerDefinitions',
+          'SecureOwnableDefinitions',
+          'RuntimeRBACDefinitions',
+        ] as const
+      ).map((name) =>
+        client.readContract({
+          address: getOfficialAddress(network, name),
+          abi: definitionViews,
+          functionName: 'getRolePermissions',
+          blockNumber,
+        }),
+      ),
+    ),
+    Promise.all(
+      protocolRoles.map((role) =>
+        read.getActiveRolePermissions([role], { account: operator, blockNumber }),
+      ),
+    ),
+  ]);
+  const key = (p: Permission) =>
+    [p.functionSelector, p.grantedActionsBitmap, ...[...p.handlerForSelectors].sort()].join(':');
+  return protocolRoles.every((role, index) => {
+    const expected = definitions
+      .flatMap((d) => d.functionPermissions.filter((_p, i) => d.roleHashes[i] === role))
+      .map(key)
+      .sort();
+    const actual = observed[index]!.map(key).sort();
+    return actual.length === expected.length && expected.every((grant, i) => grant === actual[i]);
+  });
+}
+
 export async function readAccountPolicy(
   client: PublicClient,
   account: Address,
@@ -421,6 +474,7 @@ export async function readAccountPolicy(
       timeLock,
       receiptHooks,
       handlerHooks,
+      protocolGrants,
     ] = await Promise.all([
       matchesGovernedAccount(client, requestId, account, expected, block.number),
       read.owner(at),
@@ -435,20 +489,16 @@ export async function readAccountPolicy(
       read.getTimeLockPeriodSec(at),
       read.getHooks([RECEIPT_SELECTOR], at),
       read.getHooks([guardSelectors.REQUEST_AND_APPROVE_EXECUTION_SELECTOR], at),
+      protocolPermissionsMatch(client, account, expected.operator, block.number),
     ]);
     if ((await client.getBlock({ blockNumber: block.number })).hash !== block.hash)
       throw new Error('Observation block was reorganized');
-    const expectedRoles = [
-      keccak256(toHex('OWNER_ROLE')),
-      keccak256(toHex('RECOVERY_ROLE')),
-      keccak256(toHex('BROADCASTER_ROLE')),
-      EXECUTOR_ROLE,
-      RECEIPT_BROADCASTER_ROLE,
-    ];
+    const expectedRoles = [...protocolRoles, EXECUTOR_ROLE, RECEIPT_BROADCASTER_ROLE];
     const sole = (values: readonly Address[], value: Address) =>
       values.length === 1 && isAddressEqual(values[0]!, value);
     const valid =
       lineage &&
+      protocolGrants &&
       isAddressEqual(owner, expected.operator) &&
       isAddressEqual(recovery, expected.recovery) &&
       sole(broadcasters, expected.broadcaster) &&

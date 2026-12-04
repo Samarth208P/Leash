@@ -215,3 +215,27 @@ export function isSuccessfulCheck(name: CheckName, outcome: CheckOutcome): boole
     (name === 'runtime' ? 'reachable' : name === 'sample_task' ? 'passed' : 'verified')
   );
 }
+
+/** Only use the digest observed by the worker for this request's most recent qualification. */
+export function qualifiedDigest(
+  outcome: CheckOutcome | undefined,
+  now = Date.now(),
+): `0x${string}` {
+  const evidence = outcome?.evidence?.filter((item) => item.kind === 'task_digest');
+  const observed = Date.parse(outcome?.observed_at ?? '');
+  if (
+    outcome?.result !== 'passed' ||
+    outcome.detail?.rubric !== 'repo-summary-v1' ||
+    !Number.isFinite(observed) ||
+    observed > now ||
+    now - observed > 300000 ||
+    !Number.isFinite(Date.parse(outcome.expires_at ?? '')) ||
+    !outcome.expires_at ||
+    Date.parse(outcome.expires_at) <= now ||
+    evidence?.length !== 1 ||
+    /^0x0{64}$/i.test(evidence[0]!.ref) ||
+    !/^0x[0-9a-fA-F]{64}$/.test(evidence[0]!.ref)
+  )
+    throw Error('A fresh, passed repo-summary-v1 task and a single result digest are required');
+  return evidence[0]!.ref as `0x${string}`;
+}

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import * as client from '../src/lib/participant/client';
-import * as mock from '../src/lib/participant/mock';
+import * as mock from './participant-fixture';
 import { closedMessage, outcomeMessage } from '../src/lib/participant/messages';
 import { participantViewSchema } from '../src/lib/participant/schema';
 

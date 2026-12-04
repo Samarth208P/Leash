@@ -2,6 +2,7 @@ import type { CheckOutcome } from '@leash/shared';
 import type { Adapters } from './adapters.js';
 import { unavailable } from './adapters.js';
 import { createChainCheck, type ChainAdapterConfig } from './services/chain-check.js';
+import { createRuntimeAdapters, type RuntimeConfig } from './services/runtime.js';
 import { verifyAgentEndpoint } from './endpoint-proof.js';
 import { recheckConsent, recordConsent } from '@leash/operator';
 import {
@@ -15,7 +16,7 @@ import { consentStatement } from './app.js';
 import { sqlParticipantStore, type ParticipantStore } from './participant-store.js';
 import type { Database } from './database.js';
 
-export interface AdapterConfig extends ChainAdapterConfig {
+export interface AdapterConfig extends ChainAdapterConfig, RuntimeConfig {
   GITHUB_APP_ID?: string | undefined;
   githubPrivateKey?: string | undefined;
   LEASH_GITHUB_STATE_SECRET?: string | undefined;
@@ -48,11 +49,15 @@ export function createAdapters(
           : undefined))
       : undefined;
   if (!chain && !store) return {};
+  const runtime = createRuntimeAdapters(config, deps.sql, github);
   const adapters: Adapters = {
+    ...(runtime.provisionAgent ? { provisionAgent: runtime.provisionAgent } : {}),
     ...(deps.sql ? { verifyAgentEndpoint } : {}),
     check: async (context) => {
       const { name, requestId, signal } = context;
       signal.throwIfAborted();
+      if (runtime.check && ['sample_task', 'runtime', 'agent_control'].includes(name))
+        return runtime.check(context);
       if (chain && ['ens_resolution', 'ens_binding', 'account_policy'].includes(name))
         return chain(context);
       if (name === 'operator_consent' && store) {

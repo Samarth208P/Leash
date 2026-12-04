@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
-import {callbackStatuses, githubInstallConfig} from '@/lib/participant/github';
+import { callbackStatuses, githubInstallConfig } from '@/lib/participant/github';
 import { githubReturnMessage } from '@/lib/participant/messages';
 import Link from 'next/link';
 import { getParticipant } from '@/lib/participant/client';
+import { ExpiredLinkWithdrawal } from './withdrawal';
 import { RequestControls } from './offline';
 import { ParticipantFlow } from './flow';
 import { ErrorBubble, Info } from '../../chrome';
@@ -12,11 +13,22 @@ export const metadata: Metadata = {
   referrer: 'no-referrer',
   robots: { index: false, follow: false },
 };
-export default async function ParticipantPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ github?: string }> }) {
+export default async function ParticipantPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ token: string }>;
+  searchParams: Promise<{ github?: string }>;
+}) {
   const { token } = await params;
   const r = await getParticipant(token);
   const status = (await searchParams).github;
-  const callback = r.ok && githubReturnMessage(callbackStatuses.find(s => s === status),r.data.resource_scope.repo);
+  const callback =
+    r.ok &&
+    githubReturnMessage(
+      callbackStatuses.find((s) => s === status),
+      r.data.resource_scope.repo,
+    );
   return (
     <main className="work participant">
       <section className="band">
@@ -40,7 +52,14 @@ export default async function ParticipantPage({ params, searchParams }: { params
         </div>
       </section>
       {r.ok ? (
-        <>{callback && <p role="status">{callback.text}</p>}<ParticipantFlow token={token} view={r.data} githubReady={Boolean(githubInstallConfig())} /></>
+        <>
+          {callback && <p role="status">{callback.text}</p>}
+          <ParticipantFlow
+            token={token}
+            view={r.data}
+            githubReady={Boolean(githubInstallConfig())}
+          />
+        </>
       ) : (
         <>
           <ErrorBubble
@@ -51,6 +70,7 @@ export default async function ParticipantPage({ params, searchParams }: { params
             }
           />
           <RequestControls token={token} />
+          {r.status === 404 && <ExpiredLinkWithdrawal token={token} />}
           <div className="card">
             <h2>Review permissions</h2>
             <p>

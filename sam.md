@@ -97,6 +97,10 @@ Provisioning is idempotent on `requestId`: retries reuse the same agent, identit
 
 Creation/refresh require Idempotency-Key. Results use versioned Ed25519 envelopes and per-run observation times; webhook retries preserve signed bytes/delivery ID. Read [API v1](docs/api-contract.md), [chain approval and custody](docs/chain-integration.md) and the shared schemas before implementing consumers.
 
+## Identity and governance implementation under review
+
+[PR #13](https://github.com/Samarth208P/Leash/pull/13) integrates the separate publication and policy approval endpoints, signed withdrawal and receiver status check. The [API contract](docs/api-contract.md) defines their wire format. The [operating guide](docs/identity-governance-operations.md) covers signer roles, provisioning, qualification, receipt verification and withdrawal. Earlier milestones below describe the baseline. Do not assume production deployment or public chain evidence.
+
 ## Milestones
 
 ### Merged prerequisite — backend migration readiness

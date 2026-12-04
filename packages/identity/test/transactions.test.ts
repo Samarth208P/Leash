@@ -48,6 +48,7 @@ describe('durable transaction protocol', () => {
       })),
     } as unknown as WalletClient;
     let offline = true;
+    let allowed = true;
     const broadcast: Hex[] = [];
     const client = {
       getChainId: async () => 11155111,
@@ -72,9 +73,20 @@ describe('durable transaction protocol', () => {
       data: '0x',
       value: 0n,
     };
-    const execute = createJournaledExecutor({ client, wallet, journal, maxFeePerGas: 10n });
+    const execute = createJournaledExecutor({
+      client,
+      wallet,
+      journal,
+      maxFeePerGas: 10n,
+      beforeBroadcast: async () => {
+        if (!allowed) throw Error('Approval revoked');
+      },
+    });
     await expect(execute(intent)).rejects.toThrow('network interrupted');
     offline = false;
+    allowed = false;
+    await expect(execute(intent)).rejects.toThrow('Approval revoked');
+    expect(broadcast).toHaveLength(1);
     const restarted = createJournaledExecutor({ client, wallet, journal, maxFeePerGas: 10n });
     expect(await restarted.resume(intent.operation_id, intent.authorization_digest)).toEqual(
       intent,

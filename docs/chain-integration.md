@@ -1,5 +1,7 @@
 # Identity and governed execution
 
+For the current implementation and signer commands, see the [identity and governance operating guide](identity-governance-operations.md). Historical deployment evidence below remains scoped to the stated network and dates.
+
 Owner: sam. Base helpers landed in [PR #4](https://github.com/Samarth208P/Leash/pull/4). `onleash.eth` is registered on Sepolia for five ENS years, expiring 2031-12-03 at 14:38 UTC, with a controlled resolver/subregistry. [Public deployment evidence](deployments/onleash-sepolia.json) records the actual mined transactions. No registered agent identity/subname, governed account, mined research receipt or live policy rejection is claimed. G0 is partly evidenced; G0–G3 remain open.
 
 ## Live parent integration

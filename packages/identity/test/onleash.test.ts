@@ -14,6 +14,7 @@ function fixture(
     changedPointer?: boolean;
     outage?: boolean;
     differentOwner?: boolean;
+    replacedChildResolver?: boolean;
   } = {},
 ) {
   const client = {
@@ -50,7 +51,10 @@ function fixture(
           return options.differentOwner ? config.owner : config.factory;
         if (functionName === 'getExpiry')
           return options.expired ? 1800000000n : config.parentExpiry;
-        if (functionName === 'getResolver') return config.resolver;
+        if (functionName === 'getResolver')
+          return options.replacedChildResolver && address === config.parentRegistry
+            ? config.factory
+            : config.resolver;
         if (functionName === 'getSubregistry')
           return options.changedPointer ? config.owner : config.parentRegistry;
         if (functionName === 'verifyContract')
@@ -132,6 +136,14 @@ describe('live onleash configuration and discovery boundary', () => {
           .result,
       ).toBe('failed');
     expect(client.getChainId).not.toHaveBeenCalled();
+  });
+  it('rejects a changed child resolver even when its text records match', async () => {
+    const found = await resolveOnleashIdentity(
+      fixture({ replacedChildResolver: true }) as unknown as PublicClient,
+      agent.ens,
+    );
+    expect(found.outcome.result).toBe('failed');
+    expect(found.identity).toBeUndefined();
   });
   it('checks the child owner against the official identity token owner', async () => {
     expect(

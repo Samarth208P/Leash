@@ -7,10 +7,10 @@ import {
   type ChallengeResponse,
   type CheckResponse,
   type ParticipantView,
-} from './schema';
+} from '../src/lib/participant/schema';
 
 /**
- * MOCK participant API for local UI development (LEASH_API_MOCK=1). It is not Leash and proves
+ * In-memory participant API fixture for unit tests. It is not Leash and proves
  * nothing to an organizer. It follows docs/api-contract.md so the UI can be exercised without the
  * real API's PostgreSQL. Signatures are checked for real; the GitHub step is simulated. Every
  * outcome carries detail.mock = true.

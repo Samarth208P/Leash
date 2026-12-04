@@ -8,7 +8,7 @@ import {
   type CheckOutcome,
   type ResultPayload,
 } from '@leash/shared';
-import { createResultSigner } from '@leash/identity';
+import { createResultSigner, currentWalletProof } from '@leash/identity';
 import { bounded, unavailable, type Adapters, type OperationContext } from './adapters.js';
 import { jsonValue, requestView, type Database, type RequestRow, type RunRow } from './database.js';
 import { LeaseLostError } from './errors.js';
@@ -32,6 +32,9 @@ export async function processRun(
   if (!row) throw new Error('Missing request');
   const withLease = async (operation: (tx: TransactionSql) => Promise<void>) => {
     await sql.begin(async (tx) => {
+      // Withdrawal takes the request lock before it retires a run. Use the same order so
+      // a finishing worker cannot deadlock a withdrawal while publishing its result.
+      await tx`SELECT id FROM agent_requests WHERE id=${row.id} FOR UPDATE`;
       const [locked] =
         await tx`SELECT id FROM check_runs WHERE id = ${run.id} AND lease_token = ${run.lease_token} AND state = 'running' AND lease_until > now() FOR UPDATE`;
       if (!locked) throw new LeaseLostError();
@@ -144,7 +147,11 @@ export async function processRun(
               { idempotency_key: string }[]
             >`SELECT idempotency_key FROM check_runs WHERE id = ${run.id}`
           )[0]?.idempotency_key === 'initial';
-        const prior = initial ? participant.find((item) => item.name === name)?.outcome : undefined;
+        const stored = participant.find((item) => item.name === name)?.outcome;
+        const prior =
+          initial || (name === 'agent_wallet_control' && currentWalletProof(stored))
+            ? stored
+            : undefined;
         if (prior)
           outcome =
             prior.expires_at && Date.parse(prior.expires_at) <= Date.now()

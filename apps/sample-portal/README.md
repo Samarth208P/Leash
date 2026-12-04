@@ -1,7 +1,5 @@
-# onleash receiving portal
+# Receiving portal
 
-Owner: djay. The receiving portal verifies exported research-agent envelopes against trusted Ed25519 keys, the receiving organization's expected organization/request IDs, freshness and the research qualification checks. A successful verification concerns the signed observation. It does not register an agent, look up a later run, grant repository access or persist admission.
+The portal resolves an onleash.eth child name from Sepolia without contacting an agent-supplied URL. An optional request ID and expected research hash enable independent account-policy and receipt checks. The signed-report form verifies the issuing key, audience and freshness. A positive eligibility decision additionally requires a completed report, current identity and account state, the approved receipt digest, and a positive status response from the trusted API. It does not grant persistent access to an external organization.
 
-From the root run `pnpm install --frozen-lockfile`, `pnpm build:packages` and `pnpm --filter @leash/sample-portal dev`. Open http://127.0.0.1:3001. Set `LEASH_API_URL` to the trusted API origin. In production use HTTPS. The verifier fetches `/.well-known/leash-keys` from that origin and refuses redirects. Users may upload a JSON file or paste its contents. Never paste private keys.
-
-Run `pnpm --filter @leash/sample-portal typecheck` and `pnpm --filter @leash/sample-portal build`. The app uses the existing verification implementation in `@leash/identity`. ENS discovery and governed-account execution remain separate integration boundaries.
+Run `pnpm install --frozen-lockfile`, `pnpm build:packages` and `pnpm --filter @leash/sample-portal dev`. Open http://127.0.0.1:3001. Set the trusted API origin, Sepolia RPC and reviewed receipt contract in the server environment using the names in the app's environment example. Outside loopback use HTTPS. No signing wallet, GitHub credential or private key belongs in the portal.

@@ -9,14 +9,29 @@ export const previewSchema = z.object({
   purpose: purposeSchema,
   preview: z.record(z.unknown()),
   accepted: z.boolean(),
-  typed_data: z.object({
-    domain: z.object({ name: z.literal('Leash Onboarding'), version: z.literal('1'), chainId: z.literal(11155111) }).strict(),
-    primaryType: z.enum(['PublicationApproval', 'AccountPolicyApproval']),
-    types: z.record(z.array(field)),
-    message: z.object({
-      requestId: z.string().uuid(), organizationId: z.string().uuid(), audience: z.string().url(),
-      operator: address, nonce: word, intentDigest: word,
-      issuedAt: z.string().regex(/^\d+$/), expiresAt: z.string().regex(/^\d+$/),
-    }).strict(),
-  }).strict(),
+  typed_data: z
+    .object({
+      domain: z
+        .object({
+          name: z.literal('Leash Onboarding'),
+          version: z.literal('1'),
+          chainId: z.literal(11155111),
+        })
+        .strict(),
+      primaryType: z.enum(['PublicationApproval', 'AccountPolicyApproval']),
+      types: z.record(z.array(field)),
+      message: z
+        .object({
+          requestId: z.string().uuid(),
+          organizationId: z.string().uuid(),
+          audience: z.string().url(),
+          operator: address,
+          nonce: word,
+          intentDigest: word,
+          issuedAt: z.string().regex(/^\d+$/),
+          expiresAt: z.string().regex(/^\d+$/),
+        })
+        .strict(),
+    })
+    .strict(),
 });

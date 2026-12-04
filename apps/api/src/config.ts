@@ -5,6 +5,7 @@ import { z } from 'zod';
 const optional = <T extends z.ZodTypeAny>(schema: T) =>
   z.preprocess((value) => (value === '' ? undefined : value), schema.optional());
 
+const address = z.string().regex(/^0x[0-9A-Fa-f]{40}$/);
 export async function loadConfig(env = process.env) {
   const config = z
     .object({
@@ -18,19 +19,15 @@ export async function loadConfig(env = process.env) {
       PUBLIC_API_URL: z.string().url().default('http://127.0.0.1:3002'),
       HOST: z.string().default('127.0.0.1'),
       PORT: z.coerce.number().int().min(1).max(65535).default(3002),
-      LEASH_ENS_ISSUER_ADDRESS: z
-        .string()
-        .regex(/^0x[0-9A-Fa-f]{40}$/)
-        .optional(),
-      LEASH_ENS_WRITER_ADDRESS: z
-        .string()
-        .regex(/^0x[0-9A-Fa-f]{40}$/)
-        .optional(),
-      LEASH_RECEIPT_ADDRESS: z
-        .string()
-        .regex(/^0x[0-9A-Fa-f]{40}$/)
-        .optional(),
-      LEASH_SEPOLIA_RPC_URL: z.string().url().optional(),
+      LEASH_RUNTIME_URL: optional(z.string().url()),
+      LEASH_RUNTIME_SECRET: optional(z.string().min(32)),
+      LEASH_EXECUTOR_ADDRESS: optional(address),
+      LEASH_BROADCASTER_ADDRESS: optional(address),
+      LEASH_RECOVERY_ADDRESS: optional(address),
+      LEASH_ENS_ISSUER_ADDRESS: optional(address),
+      LEASH_ENS_WRITER_ADDRESS: optional(address),
+      LEASH_RECEIPT_ADDRESS: optional(address),
+      LEASH_SEPOLIA_RPC_URL: optional(z.string().url()),
       // GitHub verification is enabled only when all three are set.
       GITHUB_APP_ID: optional(z.string().regex(/^\d+$/)),
       GITHUB_APP_PRIVATE_KEY_FILE: optional(z.string().min(1)),

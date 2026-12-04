@@ -20,8 +20,10 @@ if (command === 'keygen') {
   try {
     if (command === 'chain') {
       const { runChainCommand } = await import('./chain-command.js');
-      const result = await runChainCommand(sql,process.argv.slice(3));
-      process.stdout.write(JSON.stringify(result, (_,v) => typeof v === 'bigint' ? v.toString() : v) + '\n');
+      const result = await runChainCommand(sql, process.argv.slice(3));
+      process.stdout.write(
+        JSON.stringify(result, (_, v) => (typeof v === 'bigint' ? v.toString() : v)) + '\n',
+      );
     } else if (command === 'migrate') {
       await migrate(sql);
       process.stdout.write('Migrations applied.\n');
@@ -34,4 +36,3 @@ if (command === 'keygen') {
     await sql.end();
   }
 }
-

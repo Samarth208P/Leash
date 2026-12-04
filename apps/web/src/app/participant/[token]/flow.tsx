@@ -19,6 +19,7 @@ import {
 } from './actions';
 import { ErrorBubble, notify as bubble } from '../../chrome';
 import { getAgentChallenge, verifyAgent } from './actions';
+import { withdrawConsent } from './chain-actions';
 import { ChainApproval } from './chain-approval';
 import { WalletProviders } from './wallet';
 
@@ -71,7 +72,11 @@ function formatTime(iso: string): string {
   return `${iso.slice(0, 16).replace('T', ' ')} UTC`;
 }
 
-export function ParticipantFlow(props: { token: string; view: ParticipantView; githubReady: boolean }) {
+export function ParticipantFlow(props: {
+  token: string;
+  view: ParticipantView;
+  githubReady: boolean;
+}) {
   return (
     <WalletProviders>
       <Flow {...props} />
@@ -79,7 +84,15 @@ export function ParticipantFlow(props: { token: string; view: ParticipantView; g
   );
 }
 
-function Flow({ token, view, githubReady }: { token: string; view: ParticipantView; githubReady: boolean }) {
+function Flow({
+  token,
+  view,
+  githubReady,
+}: {
+  token: string;
+  view: ParticipantView;
+  githubReady: boolean;
+}) {
   const [proof, setProof] = useState<{ challenge_id: string; message: string } | null>(null);
   const [sig, setSig] = useState('');
   const router = useRouter();
@@ -265,10 +278,46 @@ function Flow({ token, view, githubReady }: { token: string; view: ParticipantVi
         </Card>
       ) : null}
 
-      {consentDone && (['publication', 'account_policy'] as const).map((purpose) =>
-        view.checks.includes(purpose === 'publication' ? 'ens_binding' : 'account_policy') ? (
-          <ChainApproval key={purpose + (address ?? '') + token} purpose={purpose} token={token} requestId={view.request_id} address={address} />
-        ) : null,
+      {consentDone &&
+        (['publication', 'account_policy'] as const).map((purpose) =>
+          view.checks.includes(purpose === 'publication' ? 'ens_binding' : 'account_policy') ? (
+            <ChainApproval
+              key={purpose + (address ?? '') + token}
+              purpose={purpose}
+              token={token}
+              requestId={view.request_id}
+              address={address}
+            />
+          ) : null,
+        )}
+
+      {isDone('operator_consent') && view.revocation_statement && (
+        <details className="card">
+          <summary>Withdraw operator consent</summary>
+          <p>
+            This stops new Leash operations for this request. Published chain history remains
+            public. The organizer can revoke the receipt permission separately.
+          </p>
+          <pre className="whitespace-pre-wrap break-all">{view.revocation_statement}</pre>
+          <button
+            type="button"
+            className="btn"
+            disabled={!isConnected || busy !== null}
+            onClick={() =>
+              void run('operator_consent', async () => {
+                const statement = view.revocation_statement!;
+                const signature = await signMessageAsync({ message: statement });
+                const result = await withdrawConsent(token, statement, signature);
+                if (!result.ok)
+                  return notify('operator_consent', { tone: 'error', text: explain(result) });
+                bubble('Operator consent withdrawn.');
+                router.refresh();
+              })
+            }
+          >
+            Sign withdrawal
+          </button>
+        </details>
       )}
 
       {steps.includes('github_access') ? (
@@ -282,11 +331,20 @@ function Flow({ token, view, githubReady }: { token: string; view: ParticipantVi
             read the repository&apos;s contents and nothing else.
           </p>
           {!isDone('github_access') && open ? (
-            githubReady ? <form action={async () => {
-              const r = await startGithubInstall(token);
-              notify('github_access', {tone:'error', text:r.error});
-            }}><button className="btn black" disabled={!consentDone || busy !== null}>Install the Leash GitHub App</button></form> :
+            githubReady ? (
+              <form
+                action={async () => {
+                  const r = await startGithubInstall(token);
+                  notify('github_access', { tone: 'error', text: r.error });
+                }}
+              >
+                <button className="btn black" disabled={!consentDone || busy !== null}>
+                  Install the Leash GitHub App
+                </button>
+              </form>
+            ) : (
               <p>The GitHub App is not configured on this server.</p>
+            )
           ) : null}
           {!consentDone && open ? <Blocked /> : null}
         </Card>

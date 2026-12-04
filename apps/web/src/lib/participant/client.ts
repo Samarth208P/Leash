@@ -116,5 +116,8 @@ export function agentChallenge(token: string) {
   return participantCall(token, '/agent-challenge', challengeResponseSchema, {});
 }
 export function agentVerify(token: string, id: string, signature: string) {
-  return participantCall(token, '/agent-verify', checkResponseSchema, { challenge_id: id, signature });
+  return participantCall(token, '/agent-verify', checkResponseSchema, {
+    challenge_id: id,
+    signature,
+  });
 }

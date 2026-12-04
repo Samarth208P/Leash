@@ -109,6 +109,8 @@ export function createJournaledExecutor(input: {
   wallet: WalletClient;
   journal: TransactionJournal;
   maxFeePerGas: bigint;
+  /** Recheck consent after a potentially slow wallet interaction and before every broadcast. */
+  beforeBroadcast?: () => Promise<void>;
 }): TransactionExecutor {
   const { client, wallet, journal, maxFeePerGas } = input;
   if (maxFeePerGas <= 0n) throw new Error('A positive fee cap is required');
@@ -182,6 +184,7 @@ export function createJournaledExecutor(input: {
       return record;
     });
     // The durable transaction commits before the first network broadcast. Retry rebroadcasts identical bytes.
+    await input.beforeBroadcast?.();
     try {
       const hash = await client.sendRawTransaction({ serializedTransaction: entry.serialized });
       if (hash !== entry.transaction_hash)

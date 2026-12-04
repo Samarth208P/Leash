@@ -50,6 +50,9 @@ const receiptAbi = parseAbi([
   'function receipts(bytes32) view returns (bytes32)',
   'function organizer() view returns (address)',
 ]);
+const definitionAbi = parseAbi([
+  'function getRolePermissions() pure returns ((bytes32[] roleHashes, (bytes4 functionSelector,uint16 grantedActionsBitmap,bytes4[] handlerForSelectors)[] functionPermissions))',
+]);
 const handler = GUARD_CONTROLLER_FUNCTION_SELECTORS.REQUEST_AND_APPROVE_EXECUTION_SELECTOR;
 
 function setup(overrides: Record<string, unknown> = {}, chain = 11155111) {
@@ -72,7 +75,9 @@ function setup(overrides: Record<string, unknown> = {}, chain = 11155111) {
         ? basicFactoryAbi
         : tx.to.toLowerCase() === policy.receipt.toLowerCase()
           ? receiptAbi
-          : basicAccountAbi;
+          : tx.to.toLowerCase() === account.toLowerCase()
+            ? basicAccountAbi
+            : definitionAbi;
     const { functionName, args = [] } = decodeFunctionData({ abi, data: tx.data });
     const defaults: Record<string, unknown> = {
       implementation: deployment.implementation,
@@ -89,11 +94,14 @@ function setup(overrides: Record<string, unknown> = {}, chain = 11155111) {
         RECEIPT_BROADCASTER_ROLE,
       ],
       getAuthorizedWallets: args[0] === EXECUTOR_ROLE ? [policy.executor] : [policy.broadcaster],
-      getActiveRolePermissions: [RECEIPT_SELECTOR, handler].map((functionSelector) => ({
-        functionSelector,
-        grantedActionsBitmap: args[0] === EXECUTOR_ROLE ? 8 : 64,
-        handlerForSelectors: [RECEIPT_SELECTOR],
-      })),
+      getRolePermissions: { roleHashes: [], functionPermissions: [] },
+      getActiveRolePermissions: ![EXECUTOR_ROLE, RECEIPT_BROADCASTER_ROLE].includes(args[0] as Hex)
+        ? (overrides.protocolGrants ?? [])
+        : [RECEIPT_SELECTOR, handler].map((functionSelector) => ({
+            functionSelector,
+            grantedActionsBitmap: args[0] === EXECUTOR_ROLE ? 8 : 64,
+            handlerForSelectors: [RECEIPT_SELECTOR],
+          })),
       getFunctionWhitelistTargets: [policy.receipt],
       getTimeLockPeriodSec: 86400n,
       getHooks: [],
@@ -135,6 +143,15 @@ describe('request-scoped governance', () => {
     { predictClone: addr(7) },
     { runtime: '0x1234' },
     { isClone: false },
+    {
+      protocolGrants: [
+        {
+          functionSelector: RECEIPT_SELECTOR,
+          grantedActionsBitmap: 8,
+          handlerForSelectors: [RECEIPT_SELECTOR],
+        },
+      ],
+    },
     { getAuthorizedWallets: [policy.executor, addr(9)] },
     { getSupportedRoles: [EXECUTOR_ROLE] },
     { getHooks: [addr(9)] },

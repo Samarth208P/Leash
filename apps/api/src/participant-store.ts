@@ -1,3 +1,4 @@
+import { ApiError } from './errors.js';
 import type { ConsentRecord, ConsentStore } from '@leash/operator';
 import type { Database, RequestRow } from './database.js';
 
@@ -25,10 +26,25 @@ export function sqlParticipantStore(sql: Database): ParticipantStore {
   return {
     consent: {
       save: async (r) => {
-        await sql`INSERT INTO consent_records(request_id, organization_id, operator, statement_sha256, signature, verified_at, expires_at, revoked_at)
-          VALUES (${r.requestId}, ${r.organizationId}, ${r.operator}, ${r.statementSha256}, ${r.signature}, ${r.verifiedAt}, ${r.expiresAt}, ${r.revokedAt})
-          ON CONFLICT (request_id) DO UPDATE SET operator = EXCLUDED.operator, statement_sha256 = EXCLUDED.statement_sha256,
-            signature = EXCLUDED.signature, verified_at = EXCLUDED.verified_at, expires_at = EXCLUDED.expires_at, revoked_at = NULL`;
+        await sql.begin(async (tx) => {
+          const [request] =
+            await tx`SELECT r.id FROM agent_requests r JOIN organizations o ON o.id=r.organization_id
+            WHERE r.id=${r.requestId} AND o.id=${r.organizationId} AND NOT o.disabled AND r.latest_run_id IS NULL
+            AND least(r.deadline,r.setup_expires_at)>clock_timestamp() FOR UPDATE OF r`;
+          if (!request) throw new ApiError(409, 'request_locked', 'Operator consent is closed');
+          const [stored] =
+            await tx`INSERT INTO consent_records(request_id, organization_id, operator, statement_sha256, signature, verified_at, expires_at, revoked_at)
+            VALUES (${r.requestId}, ${r.organizationId}, ${r.operator}, ${r.statementSha256}, ${r.signature}, ${r.verifiedAt}, ${r.expiresAt}, NULL)
+            ON CONFLICT (request_id) DO UPDATE SET verified_at=excluded.verified_at
+            WHERE consent_records.revoked_at IS NULL AND lower(consent_records.operator)=lower(excluded.operator)
+            AND consent_records.statement_sha256=excluded.statement_sha256 RETURNING request_id`;
+          if (!stored)
+            throw new ApiError(
+              409,
+              'consent_locked',
+              'Consent was revoked or already belongs to another operator',
+            );
+        });
       },
       get: async (requestId) => {
         const [row] = await sql<

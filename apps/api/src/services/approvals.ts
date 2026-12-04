@@ -17,14 +17,17 @@ async function eligible(tx: TransactionSql, scope: ApprovalScope) {
   const [r] = await tx<{ deadline: Date }[]>`SELECT least(r.deadline,r.setup_expires_at) AS deadline
      FROM agent_requests r JOIN organizations o ON o.id=r.organization_id
      JOIN participant_checks c ON c.request_id=r.id AND c.name='operator_consent'
-     WHERE r.id=${scope.requestId} AND o.id=${scope.organizationId} AND NOT o.disabled
+     JOIN consent_records consent ON consent.request_id=r.id AND consent.organization_id=o.id
+     WHERE consent.revoked_at IS NULL AND consent.expires_at>clock_timestamp()
+       AND lower(consent.operator)=${scope.operator.toLowerCase()}
+       AND r.id=${scope.requestId} AND o.id=${scope.organizationId} AND NOT o.disabled
        AND r.input->'checks' ? ${scope.purpose === 'publication' ? 'ens_binding' : 'account_policy'}
        AND COALESCE(c.outcome->'detail'->>'mock','false') <> 'true'
        AND r.deadline>clock_timestamp() AND r.setup_expires_at>clock_timestamp()
        AND c.outcome->>'result'='verified' AND (c.outcome->>'expires_at' IS NULL OR (c.outcome->>'expires_at')::timestamptz>clock_timestamp())
        AND EXISTS (SELECT 1 FROM jsonb_array_elements(c.outcome->'evidence') e
          WHERE (e->>'kind') IN ('operator_address','operator') AND lower(e->>'ref')=${scope.operator.toLowerCase()})
-     FOR UPDATE OF r`;
+     FOR UPDATE OF r,consent`;
   if (!r) throw denied();
   return Math.floor(r.deadline.getTime() / 1000);
 }
@@ -93,8 +96,10 @@ export async function requireApproval(sql: Database, scope: ApprovalScope) {
 export async function approvedForObservation(sql: Database, scope: ApprovalScope) {
   const [row] = await sql<
     { data: Stored }[]
-  >`SELECT data FROM steps WHERE request_id=${scope.requestId}
-    AND name=${'approved-observation:' + scope.purpose}`;
+  >`SELECT s.data FROM steps s JOIN consent_records c ON c.request_id=s.request_id
+    WHERE s.request_id=${scope.requestId} AND s.name=${'approved-observation:' + scope.purpose}
+    AND c.organization_id=${scope.organizationId} AND lower(c.operator)=${scope.operator.toLowerCase()}
+    AND c.revoked_at IS NULL AND c.expires_at>clock_timestamp()`;
   const entry = row?.data;
   return (
     !!entry?.signature &&

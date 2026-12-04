@@ -10,6 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { privateKeyToAccount, generatePrivateKey } from 'viem/accounts';
 import { createResultSigner, verifyEnvelope, verifyResult } from '@leash/identity';
 import type { DeliveryPayload, ResultPayload, CheckOutcome, CheckName } from '@leash/shared';
+import { createAdapters } from '../src/integrations.js';
 import { buildApp } from '../src/app.js';
 import {
   connectDatabase,
@@ -103,13 +104,21 @@ describe.skipIf(!databaseUrl)('PostgreSQL onboarding integration', () => {
     expect(response.statusCode, response.body).toBe(201);
     return response.json<{ request_id: string; setup_url: string }>();
   }
-  async function consent(created: { setup_url: string }) {
+  async function consent(
+    created: { setup_url: string },
+    operator?: ReturnType<typeof privateKeyToAccount>,
+  ) {
     const path = new URL(created.setup_url).pathname;
     const details = await app.inject({ method: 'GET', url: path });
     return app.inject({
       method: 'POST',
       url: `${path}/consent`,
-      payload: { statement: details.json().consent_statement, signature: 'test-only-consent' },
+      payload: {
+        statement: details.json().consent_statement,
+        signature: operator
+          ? await operator.signMessage({ message: details.json().consent_statement })
+          : 'test-only-consent',
+      },
     });
   }
   async function detail(id: string) {
@@ -163,11 +172,8 @@ describe.skipIf(!databaseUrl)('PostgreSQL onboarding integration', () => {
     const post = (purpose: string, action: string, payload = {}) =>
       app.inject({ method: 'POST', url: path + purpose + '/' + action, payload });
     expect((await post('publication', 'preview')).statusCode).toBe(409);
-    adapters.verifyConsent = async () => ({
-      ...success('operator_consent'),
-      evidence: [{ kind: 'operator', ref: operator.address }],
-    });
-    await consent(created);
+    adapters.verifyConsent = createAdapters({}, { sql }).verifyConsent!;
+    await consent(created, operator);
     expect((await post('publication', 'preview', { intentDigest: '0x01' })).statusCode).toBe(400);
     const issued = await post('publication', 'preview');
     expect(issued.statusCode, issued.body).toBe(200);
@@ -189,6 +195,173 @@ describe.skipIf(!databaseUrl)('PostgreSQL onboarding integration', () => {
       409,
     );
   });
+  it('withdraws only for the original signer and retires previous results and queued deliveries', async () => {
+    const operator = privateKeyToAccount(generatePrivateKey());
+    adapters.verifyConsent = createAdapters({}, { sql }).verifyConsent!;
+    const created = await create(['operator_consent', 'runtime'], {
+      webhook_url: 'https://example.org/hooks',
+    });
+    await consent(created, operator);
+    await runOnce(sql, adapters, signer);
+    expect((await detail(created.request_id)).signed_result).toBeTruthy();
+    const path = new URL(created.setup_url).pathname;
+    const statement = (await app.inject({ method: 'GET', url: path })).json().revocation_statement;
+    const revoke = (signature: string) =>
+      app.inject({ method: 'POST', url: path + '/revoke', payload: { statement, signature } });
+    expect(
+      (
+        await revoke(
+          await privateKeyToAccount(generatePrivateKey()).signMessage({ message: statement }),
+        )
+      ).statusCode,
+    ).toBe(403);
+    await sql`UPDATE agent_requests SET setup_expires_at=now() WHERE id=${created.request_id}`;
+    expect((await app.inject({ method: 'GET', url: path })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'GET', url: path + '/revoke' })).json()).toEqual({
+      revocation_statement: statement,
+    });
+    const signature = await operator.signMessage({ message: statement });
+    expect((await revoke(signature)).json()).toEqual({ revoked: true });
+    expect((await revoke(signature)).json()).toEqual({ revoked: true });
+    expect(await detail(created.request_id)).toMatchObject({
+      state: 'action_required',
+      signed_result: null,
+      checks: { operator_consent: { result: 'failed' } },
+    });
+    const send = vi.fn();
+    expect(await deliverOnce(sql, send)).toBe(false);
+    expect(send).not.toHaveBeenCalled();
+    await sql`UPDATE agent_requests SET setup_expires_at=deadline WHERE id=${created.request_id}`;
+    expect((await consent(created, operator)).statusCode).toBe(409);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/v1/agent-requests/${created.request_id}/refresh`,
+          headers: headers(),
+          payload: { checks: ['runtime'] },
+        })
+      ).statusCode,
+    ).toBe(409);
+  });
+  it.each(['provision', 'runtime'] as const)(
+    'withdraws during slow %s and fences stale completion',
+    async (phase) => {
+      const operator = privateKeyToAccount(generatePrivateKey());
+      adapters.verifyConsent = createAdapters({}, { sql }).verifyConsent!;
+      let release!: () => void, entered!: () => void;
+      const started = new Promise<void>((resolve) => {
+        entered = resolve;
+      });
+      const paused = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const provision = adapters.provisionAgent!,
+        check = adapters.check!;
+      if (phase === 'provision')
+        adapters.provisionAgent = async (context) => {
+          entered();
+          await paused;
+          return provision(context);
+        };
+      else
+        adapters.check = async (context) => {
+          if (context.name === 'runtime') {
+            entered();
+            await paused;
+          }
+          return check(context);
+        };
+      const created = await create(['operator_consent', 'runtime'], {
+        webhook_url: 'https://example.org/hook',
+      });
+      await consent(created, operator);
+      const path = new URL(created.setup_url).pathname;
+      const statement = (await app.inject({ method: 'GET', url: path + '/revoke' })).json()
+        .revocation_statement;
+      const pending = runOnce(sql, adapters, signer);
+      try {
+        await started;
+        expect(
+          (
+            await app.inject({
+              method: 'POST',
+              url: path + '/revoke',
+              payload: {
+                statement,
+                signature: await operator.signMessage({ message: statement }),
+              },
+            })
+          ).json(),
+        ).toEqual({ revoked: true });
+      } finally {
+        release();
+      }
+      await expect(pending).rejects.toThrow('Worker lease lost');
+      expect(await detail(created.request_id)).toMatchObject({
+        state: 'action_required',
+        signed_result: null,
+        checks: { operator_consent: { result: 'failed' } },
+      });
+      expect(await sql`SELECT 1 FROM outbox WHERE request_id=${created.request_id}`).toHaveLength(
+        0,
+      );
+      expect(
+        await sql`SELECT 1 FROM check_outcomes co JOIN check_runs cr ON cr.id=co.run_id WHERE cr.request_id=${created.request_id} AND co.name='runtime'`,
+      ).toHaveLength(0);
+      if (phase === 'provision')
+        expect(await sql`SELECT 1 FROM agents WHERE request_id=${created.request_id}`).toHaveLength(
+          0,
+        );
+    },
+  );
+  it('discloses only whether a matching signed result is current and consent remains active', async () => {
+    const operator = privateKeyToAccount(generatePrivateKey());
+    adapters.verifyConsent = createAdapters({}, { sql }).verifyConsent!;
+    const created = await create(['operator_consent', 'runtime']);
+    await consent(created, operator);
+    await runOnce(sql, adapters, signer);
+    const first = await detail(created.request_id);
+    const status = async (run_id: string, signature: string) => {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/v1/result-status',
+        payload: { request_id: created.request_id, run_id, signature },
+      });
+      expect(response.headers['cache-control']).toBe('no-store');
+      return response.json();
+    };
+    expect(await status(first.latest_run_id, first.signed_result.signature)).toEqual({
+      current: true,
+    });
+    expect(await status(first.latest_run_id, 'A'.repeat(86))).toEqual({ current: false });
+    expect(await status(randomUUID(), first.signed_result.signature)).toEqual({ current: false });
+    const expired = signer.sign({
+      ...verifyEnvelope<ResultPayload>(first.signed_result, signer.jwks),
+      expires_at: new Date(Date.now() - 1).toISOString(),
+    });
+    await sql`UPDATE check_runs SET result=${sql.json(jsonValue(expired))} WHERE id=${first.latest_run_id}`;
+    expect(await status(first.latest_run_id, expired.signature)).toEqual({ current: false });
+    const refresh = await app.inject({
+      method: 'POST',
+      url: `/v1/agent-requests/${created.request_id}/refresh`,
+      headers: headers(),
+      payload: { checks: ['runtime'] },
+    });
+    expect(refresh.statusCode).toBe(202);
+    await runOnce(sql, adapters, signer);
+    const latest = await detail(created.request_id);
+    expect(await status(latest.latest_run_id, latest.signed_result.signature)).toEqual({
+      current: true,
+    });
+    expect(await status(first.latest_run_id, first.signed_result.signature)).toEqual({
+      current: false,
+    });
+    await sql`UPDATE consent_records SET revoked_at=now() WHERE request_id=${created.request_id}`;
+    expect(await status(latest.latest_run_id, latest.signed_result.signature)).toEqual({
+      current: false,
+    });
+  });
   it('requires current separate operator approval and consumes concurrent submissions once', async () => {
     const created = await create(['operator_consent', 'ens_binding', 'account_policy']);
     const operator = privateKeyToAccount(generatePrivateKey());
@@ -202,11 +375,8 @@ describe.skipIf(!databaseUrl)('PostgreSQL onboarding integration', () => {
     };
     await expect(issueApproval(sql, scope)).rejects.toThrow('unavailable');
     // The request-scoped consent adapter must identify this same operator.
-    adapters.verifyConsent = async () => ({
-      ...success('operator_consent'),
-      evidence: [{ kind: 'operator_address', ref: operator.address }],
-    });
-    await consent(created);
+    adapters.verifyConsent = createAdapters({}, { sql }).verifyConsent!;
+    await consent(created, operator);
     await expect(
       issueApproval(sql, { ...scope, operator: privateKeyToAccount(generatePrivateKey()).address }),
     ).rejects.toThrow('unavailable');
@@ -221,6 +391,11 @@ describe.skipIf(!databaseUrl)('PostgreSQL onboarding integration', () => {
     expect(submitted.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
     expect(await requireApproval(sql, scope)).toBe(scope.intentDigest);
     expect(await approvedForObservation(sql, scope)).toBe(true);
+    await sql`UPDATE consent_records SET revoked_at=now() WHERE request_id=${scope.requestId}`;
+    await expect(requireApproval(sql, scope)).rejects.toThrow('unavailable');
+    expect(await approvedForObservation(sql, scope)).toBe(false);
+    expect((await consent(created, operator)).statusCode).toBe(409);
+    await sql`UPDATE consent_records SET revoked_at=NULL WHERE request_id=${scope.requestId}`;
     await expect(requireApproval(sql, { ...scope, purpose: 'account_policy' })).rejects.toThrow(
       'unavailable',
     );
@@ -744,7 +919,22 @@ describe.skipIf(!databaseUrl)('PostgreSQL onboarding integration', () => {
     await prove('agent_wallet');
     await consent(created);
     await runOnce(sql, adapters, signer);
-    expect((await detail(created.request_id)).agent.wallets).toHaveLength(2);
+    const initial = await detail(created.request_id);
+    expect(initial.agent.wallets).toHaveLength(2);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/v1/agent-requests/${created.request_id}/refresh`,
+          headers: headers(),
+          payload: { checks: ['operator_consent', 'agent_wallet_control'] },
+        })
+      ).statusCode,
+    ).toBe(202);
+    await runOnce(sql, adapters, signer);
+    expect((await detail(created.request_id)).checks.agent_wallet_control).toEqual(
+      initial.checks.agent_wallet_control,
+    );
   });
   it('rejects cross-request challenge replay and consumes failed attempts', async () => {
     const a = await create(['operator_consent', 'agent_wallet_control']);

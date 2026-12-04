@@ -38,6 +38,7 @@ const receiptAbi = parseAbi([
   'function permissions(bytes32) view returns (address account,uint64 expiresAt)',
   'function receipts(bytes32) view returns (bytes32)',
   'function authorize(bytes32,address,uint64)',
+  'function revoke(bytes32)',
 ]);
 
 interface ReceiptObservation {
@@ -179,6 +180,44 @@ export async function authorizeResearchReceipt(
   return tx.transactionHash;
 }
 
+/**
+ * Withdraw this request's permission even after operator consent or the policy expired.
+ * ResearchReceipt.revoke is organizer-only and leaves the published hash immutable.
+ */
+export async function revokeResearchReceipt(input: {
+  client: PublicClient;
+  requestId: string;
+  receipt: Address;
+  organizer: Address;
+  execute: TransactionExecutor;
+}): Promise<Hex> {
+  if ((await input.client.getChainId()) !== SEPOLIA_CHAIN_ID)
+    throw new Error('Only Sepolia is supported');
+  const request = receiptRequestHash(input.requestId);
+  const read = getContract({ client: input.client, address: input.receipt, abi: receiptAbi }).read;
+  if (!isAddressEqual(await read.organizer(), input.organizer))
+    throw new Error('Expected the receipt organizer');
+  const data = encodeFunctionData({ abi: receiptAbi, functionName: 'revoke', args: [request] });
+  const tx = await confirmIntent(input.client, input.execute, {
+    operation_id: `${input.requestId}:receipt:revoke`,
+    chain_id: SEPOLIA_CHAIN_ID,
+    sender: input.organizer,
+    to: input.receipt,
+    value: 0n,
+    data,
+    authorization_digest: keccak256(
+      encodeAbiParameters(
+        [{ type: 'address' }, { type: 'address' }, { type: 'bytes' }],
+        [input.organizer, input.receipt, data],
+      ),
+    ),
+  });
+  const [permitted, expiresAt] = await read.permissions([request]);
+  if (permitted !== zeroAddress || expiresAt !== 0n)
+    throw new Error('Receipt authorization was not revoked');
+  return tx.transactionHash;
+}
+
 /** Sign a single zero-value research receipt with the restricted executor and relay it through the approved broadcaster. */
 export async function submitGovernedReceipt(
   input: ReceiptWrite & {
@@ -263,6 +302,8 @@ export async function submitGovernedReceipt(
       authorization_digest: digest,
       chain_id: SEPOLIA_CHAIN_ID,
       sender: policy.broadcaster,
+      // eth_estimateGas may succeed when the account catches an out-of-gas inner call.
+      gas: 8_000_000n,
       to: account,
       value: 0n,
       data: encodeFunctionData({

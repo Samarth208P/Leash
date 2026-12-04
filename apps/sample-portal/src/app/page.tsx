@@ -7,6 +7,7 @@ export default function Portal() {
     [busy, wait] = useState(false),
     [message, set] = useState(''),
     [result, show] = useState<null | {
+      admission: string;
       reference: string;
       ens: string | null;
       expires: string;
@@ -88,7 +89,8 @@ export default function Portal() {
       </form>
       {result && (
         <aside role="status">
-          <h2>Report verified</h2>
+          <h2>Report signature verified</h2>
+          <p>{result.admission}</p>
           <p>
             {result.reference} · {result.ens ?? 'No ENS name reported'}
           </p>
@@ -107,4 +109,3 @@ export default function Portal() {
     </main>
   );
 }
-
