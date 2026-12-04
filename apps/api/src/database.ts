@@ -1,5 +1,4 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import postgres, { type TransactionSql } from 'postgres';
 import type {
@@ -62,12 +61,30 @@ export function connectDatabase(url: string, schema = 'public') {
   });
 }
 export type Database = ReturnType<typeof connectDatabase>;
+// src and dist are both siblings of the shipped migrations directory.
+let bundledMigration: { migration: string; checksum: string } | undefined;
+function onboardingMigration() {
+  if (!bundledMigration) {
+    const migration = readFileSync(
+      new URL('../migrations/0001_onboarding.sql', import.meta.url),
+      'utf8',
+    );
+    bundledMigration = { migration, checksum: sha256(migration.replace(/\r\n/g, '\n')) };
+  }
+  return bundledMigration;
+}
+
+export async function assertMigrationReady(sql: Database) {
+  const { checksum } = onboardingMigration();
+  const rows = await sql<
+    { version: number; checksum: string }[]
+  >`SELECT version, checksum FROM leash_migrations ORDER BY version LIMIT 2`;
+  if (rows.length !== 1 || rows[0]?.version !== 1 || rows[0].checksum !== checksum)
+    throw new Error('Incompatible migration ledger');
+}
+
 export async function migrate(sql: Database) {
-  const migration = await readFile(
-    new URL('../migrations/0001_onboarding.sql', import.meta.url),
-    'utf8',
-  ).catch(() => readFile(new URL('../../migrations/0001_onboarding.sql', import.meta.url), 'utf8'));
-  const checksum = sha256(migration.replace(/\r\n/g, '\n'));
+  const { migration, checksum } = onboardingMigration();
   await sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(707184001)`;
     await tx`CREATE TABLE IF NOT EXISTS leash_migrations (version integer PRIMARY KEY, checksum text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())`;

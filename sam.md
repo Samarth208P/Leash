@@ -99,21 +99,21 @@ Creation/refresh require Idempotency-Key. Results use versioned Ed25519 envelope
 
 ## Milestones
 
-### Current task: hosted backend setup and onleash integration
+### Current task — backend migration readiness
 
-Owner: sam; status: ready_for_review in [PR #7](https://github.com/Samarth208P/Leash/pull/7), unmerged. Scope: onleash deployment/discovery reads, API adapter wiring, hosted Supabase private-schema/TLS/runtime-role setup, read-only GitHub App setup diagnostic, public evidence and djay's PC/credential/Vercel planning guides. Supabase/GitHub scope extension was posted in the PR before changing database configuration. Dependency: reviewed worker PR #6 merged; no dependency on unmerged participant PR #5. Acceptance: fresh parent readback, hosted API readiness and rollback/permissions probes, verified App/repository-token read, negative tests, compiled database smoke, secret-ignore checks and human review. Application migrations retain the existing checksum; no shared wire/signature changes. Full provisioning, publication/policy approvals and request-bound Part 1 adapters remain next work.
+Sam owns the API startup and readiness checks. Status is ready_for_review. Both checks must detect a ledger that differs from the bundled migration without writing to the database. The compiled smoke test uses a disposable PostgreSQL database to verify startup refusal, HTTP readiness loss and recovery. This task depends on the merged backend and does not change the shared contract.
 
-### Implementation evidence (PR #4, unmerged)
+### Merged baseline and remaining acceptance
+
+[PR #4](https://github.com/Samarth208P/Leash/pull/4) landed the backend, [PR #6](https://github.com/Samarth208P/Leash/pull/6) isolated the workers, and [PR #7](https://github.com/Samarth208P/Leash/pull/7) added hosted Supabase setup, Sepolia parent discovery and the GitHub App setup diagnostic. [PR #5](https://github.com/Samarth208P/Leash/pull/5) landed the first participant UI. Its mock flow is development evidence only.
 
 | Work rows | Implemented locally | Remaining acceptance |
 | --- | --- | --- |
 | 1â€“4 | Authenticated request/participant API, PostgreSQL state/leases/steps, strict outcomes/refresh, Ed25519 results/JWKS and durable webhook outbox | Wire djay's real consent/GitHub/runtime functions; complete hosted flow and operational validation |
 | 5 | Persisted one-use EIP-191 wallet and Ed25519 agent challenges; replay/audience/role/expiry tests | Real endpoint adapter and participant UI; provisioned execution-key custody/recovery integration |
-| 6 + partner account work | ENSv2/ERC-8004 publication/readback helpers, signed transaction journal, Bloxchain policy helpers, receipt contract and actual local Bloxchain enforcement tests | Controlled ENS parent, verified deployments, faucet-funded keys, explicit metadata/policy approvals and actual Sepolia transaction evidence |
+| 6 + partner account work | ENSv2/ERC-8004 publication/readback helpers, signed transaction journal, Bloxchain policy helpers, receipt contract and actual local Bloxchain enforcement tests | Validate the ERC-8004 registry, persist metadata/policy approvals, and demonstrate agent registration and governed execution on Sepolia |
 
-The user requested local build/testing while network prerequisites are unconfigured. [API v1](docs/api-contract.md), [chain research](docs/chain-integration.md) and [handoff](docs/handoffs/2026-12-04-sam-backend.md) record supported behavior and limitations. No milestone is marked complete based only on test doubles or local EVM execution.
-
-Backend API, domain schemas and local identity/contract tests are proposed in PR #4. GitHub App setup, runtime provisioning, live partner integration and frontend flows remain pending; M0 and the live milestones are not complete. See the backend handoff for actual evidence.
+Sam's next provisioning work is to persist separate publication and policy approvals before enabling chain writes. Djay owns request-bound consent, GitHub and runtime adapters. Both contributors still need to validate the hosted flow. See the [API contract](docs/api-contract.md), [chain integration](docs/chain-integration.md) and [hosted setup handoff](docs/handoffs/2026-12-04-sam-onleash-integration.md) for the evidence behind these boundaries.
 
 | # | Part 2 (sam) | Together |
 | --- | --- | --- |

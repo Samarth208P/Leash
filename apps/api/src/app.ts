@@ -19,6 +19,7 @@ import {
 } from '@leash/identity';
 import { bounded, unavailable, type Adapters, type OperationContext } from './adapters.js';
 import {
+  assertMigrationReady,
   jsonValue,
   rateLimit,
   requestView,
@@ -244,8 +245,7 @@ export function buildApp(options: AppOptions) {
   app.get('/health', async () => ({ status: 'ok' }));
   app.get('/ready', async (_request, reply) => {
     try {
-      const versions = await sql`SELECT version FROM leash_migrations WHERE version = 1`;
-      if (!versions.length) return reply.code(503).send({ status: 'unavailable' });
+      await assertMigrationReady(sql);
       return { status: 'ready', integrations: 'adapters_required' };
     } catch {
       return reply.code(503).send({ status: 'unavailable' });
