@@ -1,5 +1,5 @@
 import type { ZodType, ZodTypeDef } from 'zod';
-import * as mock from './mock';
+
 import {
   apiErrorSchema,
   challengeResponseSchema,
@@ -17,14 +17,6 @@ import {
  * directly: the API has no CORS, and setup links are capabilities that must stay out of third-party
  * requests and referrers. Import this only from server components and server actions.
  */
-
-/** The labeled in-memory mock is for local UI development only and refuses to run in production. */
-export function isMockMode(): boolean {
-  if (process.env.LEASH_API_MOCK !== '1') return false;
-  if (process.env.NODE_ENV === 'production')
-    throw new Error('LEASH_API_MOCK must not be enabled in a production build');
-  return true;
-}
 
 function apiBase(): string {
   return process.env.LEASH_API_URL ?? 'http://127.0.0.1:3002';
@@ -89,7 +81,6 @@ async function call<T>(
 }
 
 export function getParticipant(token: string): Promise<ApiResult<ParticipantView>> {
-  if (isMockMode()) return mock.getParticipant(token);
   return call(token, '', participantViewSchema);
 }
 
@@ -97,7 +88,6 @@ export function postConsent(
   token: string,
   body: { statement: string; signature: string },
 ): Promise<ApiResult<CheckResponse>> {
-  if (isMockMode()) return mock.postConsent(token, body);
   return call(token, '/consent', checkResponseSchema, body);
 }
 
@@ -105,7 +95,6 @@ export function postGithubInstalled(
   token: string,
   body: { installation_id: number; state: string },
 ): Promise<ApiResult<CheckResponse>> {
-  if (isMockMode()) return mock.postGithubInstalled(token, body);
   return call(token, '/github-installed', checkResponseSchema, body);
 }
 
@@ -113,7 +102,6 @@ export function postWalletChallenge(
   token: string,
   body: { address: string; role: 'agent_wallet' },
 ): Promise<ApiResult<ChallengeResponse>> {
-  if (isMockMode()) return mock.postWalletChallenge(token, body);
   return call(token, '/wallet-challenge', challengeResponseSchema, body);
 }
 
@@ -121,6 +109,12 @@ export function postWalletVerify(
   token: string,
   body: { challenge_id: string; signature: string },
 ): Promise<ApiResult<CheckResponse>> {
-  if (isMockMode()) return mock.postWalletVerify(token, body);
   return call(token, '/wallet-verify', checkResponseSchema, body);
+}
+
+export function agentChallenge(token: string) {
+  return call(token, '/agent-challenge', challengeResponseSchema, {});
+}
+export function agentVerify(token: string, id: string, signature: string) {
+  return call(token, '/agent-verify', checkResponseSchema, { challenge_id: id, signature });
 }
