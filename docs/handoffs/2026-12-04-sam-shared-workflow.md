@@ -3,7 +3,7 @@
 Date: 2026-12-04 (Asia/Calcutta)
 Author / branch: sam / `sam`, assisted by Codex
 Status: ready_for_review; check Git history and remote state for commit/push status; not merged
-PR: not created
+PR: https://github.com/Samarth208P/Leash/pull/2
 
 ## Significant change notice
 
@@ -30,7 +30,7 @@ Follow-up clarification: local changes must be reviewed/checked and committed, t
 
 ## Contracts and setup
 
-No runtime code, package installation, API implementation, migrations or on-chain deployments were introduced. No GitHub default-branch/protection settings were changed. This documents `main` as the default policy and named working branches; remote enforcement still needs verification. The user authorized committing and pushing this changeset to `sam`. PR creation and merging are not part of this push.
+No runtime code, package installation, API implementation, migrations or on-chain deployments were introduced. No GitHub default-branch/protection settings were changed. This documents `main` as the default policy and named working branches. The user authorized the push and subsequently requested merging this changeset into `main`; PR #2 records that merge. No independent reviewer approval is claimed. Consult the PR for final merge status.
 
 ## Validation
 
@@ -38,7 +38,7 @@ Validation for this changeset uses `git diff --check` and a Python documentation
 
 ## Limitations and next actions
 
-- sam: after the push, open a focused `sam` → `main` PR when requested; add its real URL here before merge.
+- sam: complete the requested PR #2 merge and record the final merge SHA and teammate actions in the PR.
 - djay: review scope and collaboration rules; after merge, sync `main` into `djay` and read the renamed plan in Claude.
 - both: verify repository settings, coordinate the dependency spike, then finalize shared schema additions before implementation.
 - Keep partner requirements unchanged unless explicitly refreshing them against current sponsor requirements. Do not infer integration completion from this planning PR.
