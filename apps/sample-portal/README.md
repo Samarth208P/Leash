@@ -10,6 +10,19 @@ Run `pnpm install --frozen-lockfile`, `pnpm build:packages` and `pnpm --filter @
 
 The integration reuses Next.js and the existing API. No paid service or new dependency. Test with the [platform browser check](../web/README.md). Reconnect after credential expiry; token refresh and multi-tab connection handoffs are not implemented. Disconnecting the browser clears its cookie; revoke in Leash to stop access everywhere.
 
+## Webhook receiver
+
+`POST /api/leash/webhook` receives Leash's signed deliveries. Set a qualification request's `webhook_url` to `<portal origin>/api/leash/webhook`. Leash only delivers to public HTTPS on port 443, so a local portal needs a tunnel. For each delivery the receiver:
+
+1. Verifies the outer delivery envelope against the trusted API's keys, then checks the signed `delivery_id` against the `Leash-Delivery-Id` header and the organization against `LEASH_ORGANIZATION_ID`.
+2. Acknowledges a delivery ID it has already processed without repeating work.
+3. Verifies the inner signed result with the same rules as the paste form: required checks, five-minute freshness, live identity, account policy, research receipt and the issuer's `result-status`.
+4. Records the decision and unlocks `/challenge/<request_id>` only when admission is eligible. An older run never overwrites a newer decision.
+
+It replies 503 only when a retry can help (keys, chain evidence or the store unavailable), which Leash retries with the same bytes. Bad signatures (401), a foreign organization (403) and malformed bodies (400) are final. A stale or ineligible report is acknowledged and stays locked.
+
+Decisions are stored in Postgres through `PORTAL_DATABASE_URL`. The portal creates its own schema (`PORTAL_DATABASE_SCHEMA`, default `portal`) with two tables, `deliveries` and `unlocks`. It connects once per instance, without prepared statements, so either Supabase pooler works. Without a URL, local development keeps decisions in memory; production refuses deliveries instead. The challenge page is public to anyone who knows the request ID, and its brief is demonstration content.
+
 ## Hosted receiver
 
 The configured production connection demo is https://onleash-portal.vercel.app/connect. It uses the real API and Supabase authorization state. The event has a 20-call-per-agent cap and expires on 2027-01-05 at 00:00 IST; its content remains labeled demonstration content. See [deployment operations](../../docs/vercel-deployment.md) for renewal, configuration and checks. Hosted qualification verification still requires real GitHub, identity, account and receipt evidence; the connection demo does not supply that evidence.
