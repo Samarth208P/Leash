@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { OrganizationWorkspace } from '../workspace';
 export const dynamic = 'force-dynamic';
 
-export const metadata = { title: 'Set up your organization · onleash' };
+export const metadata = { title: 'Set up your organization' };
 export default function Organizations() {
   const receiver = process.env.NEXT_PUBLIC_RECEIVER_URL || 'https://onleash-portal.vercel.app';
   return (

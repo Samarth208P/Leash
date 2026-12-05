@@ -1,4 +1,5 @@
 import { ConnectionPage } from '../workspace';
+export const metadata = { title: 'Connect your agent' };
 export default async function Page({
   searchParams,
 }: {

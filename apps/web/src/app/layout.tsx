@@ -9,7 +9,7 @@ import './scout.css';
 import './motion.css';
 import './site.css';
 export const metadata = {
-  title: 'onleash · Agent identity and governance',
+  title: { default: 'onleash · Agent identity and governance', template: '%s · onleash' },
   description:
     'Register agents, connect to organizations, and govern access with scoped permissions and usage history.',
   referrer: 'no-referrer' as const,

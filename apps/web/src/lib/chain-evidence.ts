@@ -154,14 +154,19 @@ function build(): ChainEvidence {
 
 export const chainEvidence: ChainEvidence = build();
 
-/** Formats a wei amount as test ETH, to three significant digits. */
+/**
+ * Formats a wei amount as test ETH, to three significant digits. Fees under 0.0001 ETH are shown
+ * in gwei, which reads better than a long run of zeros.
+ */
 export function testEth(wei: string): string {
-  const value = Number(BigInt(wei)) / 1e18;
+  const amount = BigInt(wei);
+  const gwei = amount < 10n ** 14n;
+  const value = Number(amount) / (gwei ? 1e9 : 1e18);
   const text = value.toLocaleString('en-US', {
     maximumSignificantDigits: 3,
     maximumFractionDigits: 18,
   });
-  return `${text} test ETH`;
+  return gwei ? `${text} gwei of test ETH` : `${text} test ETH`;
 }
 
 export const short = (value: string) => `${value.slice(0, 6)}…${value.slice(-4)}`;
