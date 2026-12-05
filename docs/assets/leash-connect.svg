@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="440" viewBox="0 0 1200 440" role="img" aria-labelledby="title desc">
+  <title id="title">One identity. Permission for every connection.</title>
+  <desc id="desc">Choose an agent, approve access in Leash, and connect to an app. The app checks every protected operation. Either party can revoke the connection.</desc>
+  <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="m0 0 8 4-8 4" fill="#4565aa"/></marker></defs>
+  <rect width="1200" height="440" rx="24" fill="#f4f7fc"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#102b46">
+    <text x="42" y="52" font-size="15" font-weight="700" letter-spacing="3">THE CONNECTION FLOW</text>
+    <path d="M342 190H428" fill="none" stroke="#4565aa" stroke-width="3" marker-end="url(#arrow)"/>
+    <path d="M768 190H854" fill="none" stroke="#4565aa" stroke-width="3" marker-end="url(#arrow)"/>
+    <rect x="42" y="100" width="300" height="190" rx="20" fill="#e5edff"/>
+    <text x="68" y="141" font-size="16" font-weight="700" fill="#4565aa">01 / AGENT OWNER</text>
+    <text x="68" y="185" font-size="27" font-weight="700">Choose your agent.</text>
+    <text x="68" y="224" font-size="19">A reusable identity.</text>
+    <text x="68" y="253" font-size="19">Proof of signing-key control.</text>
+    <rect x="440" y="100" width="328" height="190" rx="20" fill="#102b46"/>
+    <g fill="white">
+      <text x="466" y="141" font-size="16" font-weight="700" fill="#b9d5ff">02 / LEASH CONSENT</text>
+      <text x="466" y="185" font-size="27" font-weight="700">Approve the scope.</text>
+      <text x="466" y="224" font-size="19">Organization, role, resource.</text>
+      <text x="466" y="253" font-size="19">Permissions, limits, expiry.</text>
+    </g>
+    <rect x="866" y="100" width="292" height="190" rx="20" fill="#e1f495"/>
+    <text x="892" y="141" font-size="16" font-weight="700">03 / RECEIVING APP</text>
+    <text x="892" y="185" font-size="27" font-weight="700">Check. Then act.</text>
+    <text x="892" y="224" font-size="19">Authorize each operation.</text>
+    <text x="892" y="253" font-size="19">Enforce at the resource.</text>
+    <path d="M1012 290V336H608V300" fill="none" stroke="#4565aa" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+    <text x="42" y="392" font-size="19" font-weight="700">Owners and organizations can revoke access.</text>
+    <text x="690" y="392" font-size="17" fill="#4565aa">Permission is checked again on the next operation.</text>
+  </g>
+</svg>
