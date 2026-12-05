@@ -23,8 +23,8 @@ function fixture(
     getBlockNumber: vi.fn(async () => 42n),
     getBlock: vi.fn(async () => ({ timestamp: 1900000000n })),
     getEnsAddress: vi.fn(async () => config.owner),
-    getEnsText: vi.fn(async ({ key }: { key: string }) => {
-      if (key === 'agent-endpoint[A2A]') return agent.endpoint;
+    getEnsText: vi.fn(async ({ key }: { key: string }): Promise<string | null> => {
+      if (key === 'agent-endpoint[a2a]') return agent.endpoint;
       if (key.startsWith('agent-registration[')) return '1';
       return JSON.stringify({
         name: agent.ens,
@@ -145,6 +145,16 @@ describe('live onleash configuration and discovery boundary', () => {
     expect(found.outcome.result).toBe('failed');
     expect(found.identity).toBeUndefined();
   });
+  it('does not treat an uppercase-only legacy endpoint as ENSIP-26 discovery', async () => {
+    const client = fixture();
+    const read = client.getEnsText.getMockImplementation()!;
+    client.getEnsText.mockImplementation(async (input) =>
+      input.key === 'agent-endpoint[a2a]' ? null : read(input),
+    );
+    const found = await resolveOnleashIdentity(client as unknown as PublicClient, agent.ens);
+    expect(found.outcome.result).toBe('failed');
+    expect(found.identity).toBeUndefined();
+  });
   it('checks the child owner against the official identity token owner', async () => {
     expect(
       (
@@ -218,7 +228,7 @@ describe('live onleash configuration and discovery boundary', () => {
         if (arg.key.startsWith('agent-registration') && change === 'no_binding') return '';
         if (arg.key === 'agent-context') {
           if (change === 'oversized') return ' '.repeat(4097);
-          const context = JSON.parse(await text(arg));
+          const context = JSON.parse((await text(arg))!);
           if (change === 'token_id') context.agent_id = (1n << 256n).toString();
           if (change === 'mismatched_account')
             context.governed_account = {

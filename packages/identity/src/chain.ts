@@ -208,7 +208,7 @@ export async function registerIdentity(input: {
   ] as const;
   const recordsFor = (agentId: bigint) => ({
     [registryVerificationKey(SEPOLIA_CHAIN_ID, config.registry, agentId.toString())]: '1',
-    'agent-endpoint[A2A]': publication.endpoint,
+    'agent-endpoint[a2a]': publication.endpoint,
     'agent-context': JSON.stringify({
       name: publication.name,
       registry: `eip155:${SEPOLIA_CHAIN_ID}:${config.registry}`,
@@ -415,7 +415,7 @@ export async function verifyIdentity({
         readText(
           registryVerificationKey(SEPOLIA_CHAIN_ID, config.registry, agent.registry.agent_id),
         ),
-        readText('agent-endpoint[A2A]'),
+        readText('agent-endpoint[a2a]'),
         readText('agent-context'),
         client.readContract({
           address: config.parentRegistry,

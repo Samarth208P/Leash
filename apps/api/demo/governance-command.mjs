@@ -63,8 +63,13 @@ export async function verifyGovernanceCommand({ client, operator, policy, organi
     const consent = await app.inject({
       method: 'POST',
       url: path + '/consent',
-      payload: { statement, signature: await operator.signMessage({ message: statement }) },
+      payload: {
+        statement,
+        signature: await operator.signMessage({ message: statement }),
+        operator: policy.operator,
+      },
     });
+    assert.equal(consent.statusCode, 200, JSON.stringify(consent.json()));
     assert.equal(consent.json().check?.result, 'verified', 'request-bound signed consent');
     const { account } = await runChainCommand(sql, ['predict', requestId, policy.operator], config);
     const { receipt, ...roles } = policy;

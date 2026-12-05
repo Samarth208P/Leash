@@ -16,7 +16,7 @@ Research checked 2026-12-04 against primary documentation and installed source:
 
 - [ENSv2 architecture](https://docs.ens.domains/ensv2/overview/): hierarchical registries, permissioned resolvers and Universal Resolver V2. Code requires an explicitly configured parent registry/resolver and `isENSv2()`; it does not substitute ENSv1.
 - [ENSIP-25](https://docs.ens.domains/ensip/25/): registration keys use the ERC-7930 interoperable registry address, not the ERC-8004 `eip155:chain:address` string. A nonempty value is sufficient; writers use `1`.
-- [ENSIP-26](https://docs.ens.domains/ensip/26/): we write `agent-endpoint[A2A]` and `agent-context`. Payment preferences are outside scope.
+- [ENSIP-26](https://docs.ens.domains/ensip/26/): we write `agent-endpoint[a2a]` and `agent-context`. Payment preferences are outside scope.
 - [ERC-8004](https://eips.ethereum.org/EIPS/eip-8004): `register(string agentURI)` and the `Registered` event, with ownership/token-URI readback. No reputation/validation registry is claimed. Standards are drafts; recheck compatibility before live deployment.
 - [Bloxchain official manifest](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/official-deployed-addresses.json): installed contracts **2.0.0**, SDK **2.0.2**, viem **2.58.8**. SDK helpers resolve official addresses/gas. Local tests execute the installed Solidity with real EIP-712 signatures.
 

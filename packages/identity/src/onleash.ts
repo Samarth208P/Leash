@@ -277,7 +277,7 @@ export async function resolveOnleashIdentity(
     if (!isAddressEqual(resolver, ONLEASH_SEPOLIA.resolver))
       return { outcome: observed('failed', 'unexpected_child_resolver') };
     const [endpoint, rawContext] = await Promise.all([
-      text('agent-endpoint[A2A]'),
+      text('agent-endpoint[a2a]'),
       text('agent-context'),
     ]);
     const context = parseContext(rawContext, name);

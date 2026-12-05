@@ -173,7 +173,9 @@ describe('identity publication and current chain evidence', () => {
                 registry: `eip155:11155111:${registry}`,
                 agent_id: '1',
               })
-            : agent.endpoint,
+            : key === 'agent-endpoint[a2a]'
+              ? agent.endpoint
+              : null,
     } as unknown as PublicClient;
     const result = await registerIdentity({
       requestId: id,
@@ -200,6 +202,16 @@ describe('identity publication and current chain evidence', () => {
     ]);
     expect(result.ens_binding.result).toBe('verified');
     expect(result.ens_resolution.result).toBe('verified');
+    expect(vi.mocked(client.simulateContract).mock.calls).toEqual(
+      expect.arrayContaining([
+        [
+          expect.objectContaining({
+            functionName: 'setText',
+            args: [expect.any(String), 'agent-endpoint[a2a]', agent.endpoint],
+          }),
+        ],
+      ]),
+    );
   });
   it.each([config.issuer, config.recordWriter])(
     'refuses to sign any transaction when preflight fails for %s',
