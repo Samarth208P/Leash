@@ -5,6 +5,7 @@ RUN npm install --global pnpm@11.9.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY apps/api ./apps/api
 COPY packages ./packages
+COPY patches ./patches
 RUN pnpm install --frozen-lockfile --filter @leash/api... && pnpm --filter @leash/api... -r build
 ENV NODE_ENV=production
 USER node
