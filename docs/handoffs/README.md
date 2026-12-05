@@ -34,6 +34,8 @@ Set the real PR link before merge when available. The PR's final merger comment 
 
 Current notes:
 
+- [2026-12-05 — djay — allowed and rejected onchain outcomes](2026-12-05-djay-onchain-outcomes.md)
+
 - [2026-12-05 — djay — djay.md status after PR #25](2026-12-05-djay-status-after-pr25.md)
 
 - [2026-12-05 — djay — bootstrap test checks reviewed bytes](2026-12-05-djay-bootstrap-test-ci.md)

@@ -386,7 +386,8 @@ main.platform::after {
   background: center / contain no-repeat;
   pointer-events: none;
 }
-[data-area='dashboard'] .band::after {
+[data-area='dashboard'] .band::after,
+[data-area='evidence'] .band::after {
   background-image: url('/art/shield.webp');
 }
 [data-area='setup'] .band::after,
