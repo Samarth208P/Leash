@@ -16,6 +16,7 @@ import {
   requestWalletChallenge,
   submitConsent,
   startGithubInstall,
+  authorizeExistingGithub,
   submitWalletSignature,
 } from './actions';
 import { notify as bubble } from '../../chrome';
@@ -103,7 +104,13 @@ function Flow({ token, view, githubReady, githubReturn }: FlowProps) {
   const [busy, setBusy] = useState<ParticipantStep | null>(null);
 
   const open = view.state === 'participant_action_required';
-  const closed = view.state === 'participant_action_required' ? null : closedMessage(view.state);
+  const hasChainApprovals = view.checks.some(
+    (name) => name === 'ens_binding' || name === 'account_policy',
+  );
+  const closed =
+    view.state === 'participant_action_required'
+      ? null
+      : closedMessage(view.state, hasChainApprovals);
   const steps = participantSteps.filter(
     (name) =>
       view.checks.includes(name) && !(name === 'agent_control' && view.action === 'provision'),
@@ -161,6 +168,12 @@ function Flow({ token, view, githubReady, githubReturn }: FlowProps) {
       notify('github_access', { tone: 'error', text: result.error });
     });
 
+  const authorizeGithub = () =>
+    run('github_access', async () => {
+      const result = await authorizeExistingGithub(token);
+      notify('github_access', { tone: 'error', text: result.error });
+    });
+
   const proveWallet = () =>
     run('agent_wallet_control', async () => {
       if (!address) return;
@@ -209,13 +222,21 @@ function Flow({ token, view, githubReady, githubReturn }: FlowProps) {
             ))}
           </ol>
         ) : (
-          <p className="mt-3">Nothing. Leash is about to start.</p>
+          <p className="mt-3">
+            Leash is about to start.
+            {hasChainApprovals &&
+              ' Return here after setup to review the separate identity and account approvals requested below.'}
+          </p>
         )}
+        <button type="button" className="btn mt-3" onClick={() => router.refresh()}>
+          Reload progress
+        </button>
       </section>
 
       <Card title="Connect your wallet" done={isConnected} keepOpen>
         <p className="muted text-sm">
           Your wallet identifies you as the agent&apos;s operator. Leash never asks for your keys.
+          {consentDone && ' Use the same wallet that signed consent for approvals or withdrawal.'}
         </p>
         {isConnected ? (
           <div className="mt-3 flex items-center gap-3">
@@ -227,7 +248,7 @@ function Flow({ token, view, githubReady, githubReturn }: FlowProps) {
         ) : (
           <div className="mt-3 flex flex-wrap gap-2">
             <Button
-              disabled={!openConnectModal || connectModalOpen || !open}
+              disabled={!openConnectModal || connectModalOpen}
               onClick={() => openConnectModal?.()}
             >
               Connect a wallet
@@ -336,9 +357,19 @@ function Flow({ token, view, githubReady, githubReturn }: FlowProps) {
                 >
                   {busy === 'github_access' ? 'Opening GitHub…' : 'Install the Leash GitHub App'}
                 </button>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={!consentDone || busy !== null}
+                  onClick={authorizeGithub}
+                >
+                  Authorize existing installation
+                </button>
                 <p>
                   GitHub will ask you to choose repositories and sign in. Select only{' '}
-                  {view.resource_scope.repo}; you come back here afterwards.
+                  {view.resource_scope.repo}; you come back here afterwards. If the App is already
+                  installed, authorize that installation instead. Leash checks that your GitHub
+                  account can access this exact repository.
                 </p>
               </div>
             ) : (

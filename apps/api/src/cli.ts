@@ -21,8 +21,11 @@ if (command === 'keygen') {
     if (command === 'chain') {
       const { runChainCommand } = await import('./chain-command.js');
       const { runQualificationPlan } = await import('./services/qualification-plan.js');
+      const { receiptSignerConfig } = await import('./services/receipt-signer.js');
       const { BaseError } = await import('viem');
       const argv = process.argv.slice(3);
+      // Validate signer selection before any earlier qualification step can broadcast.
+      if (argv[0] === 'complete') receiptSignerConfig(process.env);
       const operation =
         argv[0] === 'complete'
           ? runQualificationPlan(argv, (step) => runChainCommand(sql, step))

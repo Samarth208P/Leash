@@ -8,10 +8,10 @@ In the connected-workflow review build, wallet owners can create one organizatio
 
 Open [organization setup](https://onleash-pearl.vercel.app/platform/organizations). Use your provisioned organization key. It is exchanged for a one-hour workspace session; sign-out invalidates that session. If wallet-owned signup is unavailable in your deployment, ask the Leash administrator for a separate credential. The shared demo key is never public.
 
-Administrator provisioning, with the existing private API environment:
+Administrator provisioning, using the service SQL role from the single private root `.env`:
 
 ```powershell
-node --env-file=apps/api/.env apps/api/dist/cli.js organization "Your organization"
+pnpm --filter @leash/api organization:create "Your organization"
 ```
 
 Save the emitted key in a password manager and deliver it privately. This command creates a new organization, so do not rerun it to look up an existing one.

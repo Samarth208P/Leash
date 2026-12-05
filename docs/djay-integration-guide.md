@@ -38,19 +38,19 @@ pnpm db:up
 pnpm build
 ```
 
-Generate a persistent result-signing key **outside this repository** using `node apps/api/dist/cli.js keygen <private-file-path>`. Its parent directory must exist. Save the separate setup secret printed once. If `apps/api/.env` does not already exist, copy `apps/api/.env.example` there; fill `LEASH_SIGNING_KEY_FILE` and `LEASH_SETUP_SECRET`, and verify `DATABASE_URL`/origin/port. Preserve existing environment files. Never share the generated private values in the PR.
+Generate a persistent result-signing key **outside this repository** using `pnpm --filter @leash/api keygen <private-file-path>`. Its parent directory must exist. Save the separate setup secret printed once. If root `.env` does not already exist, copy the root `.env.example` there; fill `LEASH_SIGNING_KEY_FILE` and `LEASH_SETUP_SECRET`, and verify `DATABASE_URL`/origin/port. Preserve existing environment files. Never share the generated private values in the PR.
 
 From the root, run:
 
 ```sh
-node --env-file=apps/api/.env apps/api/dist/cli.js migrate
-node --env-file=apps/api/.env apps/api/dist/cli.js organization "Local integration organizer"
-node --env-file=apps/api/.env apps/api/dist/index.js
+pnpm --filter @leash/api db:migrate
+pnpm --filter @leash/api organization:create "Local integration organizer"
+pnpm --filter @leash/api start
 ```
 
-The organization command creates an organization and prints its API key once; repeat only when you intend another organization. Store the key in your server's private configuration. The API does not auto-load environment files or auto-migrate on startup. For watch mode, export the same API variables into the shell and use `pnpm dev:api`.
+The organization command creates an organization and prints its API key once; repeat only when you intend another organization. Store the key in your server's private configuration. The package scripts load only scoped settings from root `.env`; the API does not auto-migrate. Migrations require explicit `LEASH_MIGRATION_DATABASE_URL` and `LEASH_MIGRATION_DATABASE_SCHEMA`, separate from the service SQL role. For watch mode use `pnpm dev:api`. See [current local setup](local-setup.md) for precedence and isolation.
 
-Expected baseline: `/health` returns `status: ok`; `/ready` returns `status: ready` and `integrations: adapters_required`. The latter is currently a static integration disclaimer, not automatic adapter discovery. Requests can be created, but `/consent` returns 503 until a real verifier is wired. Empty [Part 1 packages](../packages/agent/README.md) and `adapters = {}` are intentional boundaries, not completed functionality. Do not copy successful test doubles into the running app.
+Expected baseline: `/health` reports process liveness and `/ready` checks database/migration readiness and configured integrations. The [managed runtime](../packages/agent/README.md) and participant verifiers are implemented, but configuration flags are not end-to-end evidence. Run the real participant flow and the [qualification walkthrough](hosted-qualification-walkthrough.md); do not copy successful test doubles into the running app.
 
 This PowerShell 7 example creates one local request without requiring chain configuration. Keep the key/token values private and reuse the same body/key if retrying this POST:
 

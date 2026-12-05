@@ -234,8 +234,11 @@ try {
       execute,
       approvedPolicyDigest: accountPolicyDigest(requestId, policy),
     };
-    const sign = (actor) => (meta, version) =>
-      wallet(actor).signTypedData(buildMetaTxTypedData(meta, account, 11155111, version));
+    const sign = (actor) => async (meta, version) => {
+      const timestamp = BigInt(Math.floor(Date.now() / 1000));
+      assert(meta.params.deadline > timestamp && meta.params.deadline <= timestamp + 300n);
+      return wallet(actor).signTypedData(buildMetaTxTypedData(meta, account, 11155111, version));
+    };
     const maxGasPrice = 1_000_000_000_000n;
     const tx = await provisionGovernedAccount(common);
     assert.equal(tx.address, account);

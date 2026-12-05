@@ -103,7 +103,7 @@ pnpm install --frozen-lockfile
 pnpm build
 ```
 
-Then follow [local setup](docs/local-setup.md) to configure the API, database and signing keys. The [web app](apps/web/README.md) runs on port **3000**, the [receiving portal](apps/sample-portal/README.md) on **3001**, and the [API](apps/api/README.md) on **3002**. The connected workflow requires migration **0004**; see its [setup and contract](docs/agent-platform.md).
+Then follow [local setup](docs/local-setup.md) to configure the API, database and signing keys in one ignored root `.env`, using the [root template](.env.example). Package commands select the appropriate service settings; no per-service env files are needed. The [web app](apps/web/README.md) runs on port **3000**, the [receiving portal](apps/sample-portal/README.md) on **3001**, and the [API](apps/api/README.md) on **3002**. The connected workflow requires migration **0004**; see its [setup and contract](docs/agent-platform.md).
 
 For the local identity/account rehearsal, install the [Docker, Foundry and RPC prerequisites](docs/identity-and-accounts/README.md), then run:
 

@@ -1,7 +1,4 @@
 import { z } from 'zod';
-import { randomUUID } from 'node:crypto';
-import { agentEndpoint, readBounded } from '@leash/agent';
-import { receiptJson, receiptJobToken } from '@leash/agent/receipt';
 import { createWalletClient, getAddress, http, isAddressEqual, type Address, type Hex } from 'viem';
 import { sepolia } from 'viem/chains';
 import {
@@ -17,6 +14,7 @@ import {
   submitGovernedReceipt,
   revokeResearchReceipt,
   verifyOnleashParent,
+  verifyOnleashRequestResolver,
   type MetaTransaction,
   type TransactionExecutor,
 } from '@leash/identity';
@@ -30,6 +28,7 @@ import { assertMigrationReady, jsonValue, type Database, type RequestRow } from 
 import { postgresTransactionJournal } from './transaction-journal.js';
 import { requireApproval } from './services/approvals.js';
 import { loadChainPlan } from './services/chain-plan.js';
+import { createReceiptSigner, receiptSignerConfig } from './services/receipt-signer.js';
 
 export function signerRpc(raw: string) {
   const u = new URL(raw);
@@ -57,6 +56,7 @@ const operation = z.enum([
 export async function runChainCommand(sql: Database, argv: string[], env = process.env) {
   const action = operation.parse(argv[0]);
   const requestId = z.string().uuid().parse(argv[1]);
+  const receiptSigning = action === 'receipt' ? receiptSignerConfig(env) : undefined;
   const config = z
     .object({
       PUBLIC_API_URL: z.string().url(),
@@ -81,6 +81,8 @@ export async function runChainCommand(sql: Database, argv: string[], env = proce
   if (argv.at(-1) !== '--broadcast')
     throw Error('Review the participant preview and pass --broadcast to sign on Sepolia');
   const transport = http(signerRpc(z.string().parse(env.LEASH_WALLET_RPC)), {
+    // A local reviewed signer may wait for exact capability approval; public RPC timeouts stay short.
+    timeout: 100000,
     retryCount: 0,
     fetchOptions: { redirect: 'error' },
   });
@@ -172,6 +174,11 @@ export async function runChainCommand(sql: Database, argv: string[], env = proce
     }
     if ((await verifyOnleashParent(client)).result !== 'verified')
       throw Error('Parent readback failed');
+    if (
+      (await verifyOnleashRequestResolver(client, requestId, plan.identityConfig.recordWriter))
+        .result !== 'verified'
+    )
+      throw Error('Deploy and verify the request-specific resolver before publication');
     const published = await registerIdentity({
       client,
       execute,
@@ -229,64 +236,25 @@ export async function runChainCommand(sql: Database, argv: string[], env = proce
         ...input,
         maxGasPrice,
         resultHash: resultHash!,
-        signReceipt:
-          env.LEASH_RUNTIME_URL && env.LEASH_RUNTIME_SECRET
-            ? async (meta, version) => {
-                await check();
-                const [found] = await sql<
-                  { outcome: CheckOutcome }[]
-                >`SELECT o.outcome FROM check_outcomes o JOIN check_runs r ON r.id=o.run_id
+        signReceipt: createReceiptSigner({
+          config: receiptSigning!,
+          requestId,
+          endpoint: plan.agent.endpoint,
+          account: predicted,
+          resultHash: resultHash!,
+          check,
+          currentProof: async () => {
+            const [found] = await sql<
+              { outcome: CheckOutcome }[]
+            >`SELECT o.outcome FROM check_outcomes o JOIN check_runs r ON r.id=o.run_id
             WHERE r.request_id=${requestId} AND o.name='sample_task' AND r.state='completed' ORDER BY r.created_at DESC LIMIT 1`;
-                if (!found || qualifiedDigest(found.outcome) !== resultHash)
-                  throw Error('Current research proof required');
-                const endpoint = agentEndpoint(env.LEASH_RUNTIME_URL!, requestId);
-                if (plan.agent.endpoint !== endpoint)
-                  throw Error('Managed runtime endpoint required');
-                const job = JSON.parse(
-                  receiptJson({
-                    operation: 'sign-receipt',
-                    request_id: requestId,
-                    nonce: randomUUID(),
-                    expires_at: Date.now() + 30000,
-                    version,
-                    account: predicted,
-                    proof: found.outcome.detail?.proof,
-                    meta,
-                  }),
-                );
-                const response = await fetch(endpoint, {
-                  method: 'POST',
-                  redirect: 'error',
-                  signal: AbortSignal.timeout(12000),
-                  headers: {
-                    'content-type': 'application/json',
-                    authorization: 'Bearer ' + receiptJobToken(job, env.LEASH_RUNTIME_SECRET!),
-                  },
-                  body: JSON.stringify({
-                    jsonrpc: '2.0',
-                    id: job.nonce,
-                    method: 'message/send',
-                    params: {
-                      message: {
-                        kind: 'message',
-                        role: 'user',
-                        messageId: job.nonce,
-                        parts: [{ kind: 'data', data: job }],
-                      },
-                    },
-                  }),
-                });
-                const result = z
-                  .object({
-                    jsonrpc: z.literal('2.0'),
-                    id: z.literal(job.nonce),
-                    result: z.object({ signature: z.string().regex(/^0x[\da-f]{130}$/i) }),
-                  })
-                  .parse(JSON.parse(await readBounded(response, 2048)));
-                await check();
-                return result.result.signature as Hex;
-              }
-            : sign(plan.policy.executor),
+            return found?.outcome;
+          },
+          signWallet: (meta, version) =>
+            wallet(plan.policy.executor).signTypedData(
+              buildMetaTxTypedData(meta, predicted, sepolia.id, version),
+            ),
+        }),
       });
     default:
       throw Error('Unexpected chain operation');

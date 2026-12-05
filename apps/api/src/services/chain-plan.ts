@@ -88,6 +88,7 @@ export async function loadChainPlan(
       ONLEASH_SEPOLIA.identityRegistry,
       expiry < ONLEASH_SEPOLIA.parentExpiry ? expiry : ONLEASH_SEPOLIA.parentExpiry,
       { operator, issuer, recordWriter },
+      row.id,
     );
     const description = 'Leash research agent';
     const publication = identityPublication(row.id, agent, identityConfig, description);

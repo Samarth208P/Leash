@@ -15,7 +15,7 @@ Owner: sam. Project created and linked with pinned Supabase CLI **3.5.0** on 202
 
 Use the **session pooler**, `aws-0-ap-south-1.pooler.supabase.com:5432`, obtained from the CLI link response. The long-running backend needs its existing session/prepared-statement behavior; transaction pooling on port 6543 is rejected. The per-process hosted pool is bounded to five connections. See [Supabase connection guidance](https://supabase.com/docs/guides/database/connecting-to-postgres).
 
-The API's private `apps/api/.env` holds the `leash_sam` SQL password/DSN and `DATABASE_SCHEMA=leash`. `loadConfig` defaults the schema to `public` for old/local configurations; tests can still pass their explicit throwaway schema. The CLI and API entrypoint both select the configured schema. No Supabase JS client, service-role key or browser database access is introduced.
+The single private root `.env` holds the `leash_sam` SQL password/DSN and `DATABASE_SCHEMA=leash`. `loadConfig` defaults the schema to `public` for old/local configurations; tests can still pass their explicit throwaway schema. The CLI and API entrypoint both select the configured schema. No Supabase JS client, service-role key or browser database access is introduced.
 
 The public Supabase CA is bundled at `apps/api/certs/prod-ca-2021.crt`; its source is the [official Studio certificate URL configuration](https://github.com/supabase/supabase/blob/a63ccbad12afe3eda9da0598ffe55bfd0fb92510/apps/studio/hooks/custom-content/custom-content.json). SHA256 fingerprint: `80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA`; valid until 2031-04-26. Certificate/key-material rules must not mistake this public `.crt` for a secret. The client requires CA and hostname verification, overriding weaker URL modes; never set `rejectUnauthorized: false`. Remote SSL enforcement was enabled and read back as applied. Follow [Supabase's SSL docs](https://supabase.com/docs/guides/platform/ssl-enforcement) when rotating the trust anchor. `pg_stat_ssl` behind the pooler describes its server-side connection, not the client-to-pooler TLS session; no end-to-end upstream TLS claim is made from that field.
 
@@ -42,20 +42,19 @@ Each contributor signs in with their own Supabase identity/token and appropriate
 pnpm exec supabase db query --remote --file supabase/bootstrap.sql --yes
 ```
 
-An administrator separately provisions per-service login credentials and stores them privately. The committed SQL contains no passwords. On sam's machine the administrator DSN is held in a restricted user-directory env file, **not** `apps/api/.env`. For application migrations, use that administrator environment, then apply the tracked idempotent permissions/RLS setup:
+An administrator separately provisions per-service login credentials and stores them privately. The committed SQL contains no passwords. Store administrator settings in root `.env` as `LEASH_MIGRATION_DATABASE_URL` and `LEASH_MIGRATION_DATABASE_SCHEMA`. Only the explicit migration scope maps these to the CLI database settings; there is no fallback from ordinary service credentials. Then apply the tracked idempotent permissions/RLS setup:
 
 ```powershell
-$migrationEnv = Join-Path $env:USERPROFILE '.leash\services\leash\supabase-migrate.env'
-node --env-file=$migrationEnv apps/api/dist/cli.js migrate
+pnpm --filter @leash/api db:migrate
 pnpm exec supabase db query --remote --file supabase/harden.sql --yes
 pnpm exec supabase db advisors --remote --type security --level warn --fail-on error
 ```
 
-The administrator file contains its own `DATABASE_URL` and `DATABASE_SCHEMA=leash`. The running API must receive only the restricted runtime DSN, report-signing key path, setup secret and other documented runtime variables. Do not give administrator DSNs to Vercel frontend builds, agent containers, runtime services or another contributor's local clone. Hosted setup scripts target `leash`; do not apply them blindly to an independently named developer schema.
+The root file holds both roles under distinct names; keep service `DATABASE_URL`/`DATABASE_SCHEMA=leash` separate from the migration variables. The running API must receive only the restricted runtime DSN, report-signing key path, setup secret and other documented runtime variables. Do not give administrator DSNs to Vercel frontend builds, agent containers, runtime services or another contributor's local clone. Hosted setup scripts target `leash`; do not apply them blindly to an independently named developer schema.
 
-The user subsequently reset the project `postgres` password in the dashboard, ran the hidden-input sync helper, and the updated administrator DSN was verified with a read-only query. The independent `leash_sam` runtime readiness still passed. For future resets, run `pwsh -File supabase/sync-admin-password.ps1` to update the private migration env/DPAPI backup. It preserves the actual session-pooler host/admin username, percent-encodes reserved characters and never changes runtime credentials. Treat saved administrator credentials as stale after any reset until locally synchronized and verified. Do not send the password in chat.
+The user subsequently reset the project `postgres` password in the dashboard, ran the hidden-input sync helper, and the updated administrator DSN was verified with a read-only query. The independent `leash_sam` runtime readiness still passed. For future resets, update `LEASH_MIGRATION_DATABASE_URL` in the protected root `.env` through the reviewed hidden-input workflow; preserve the session-pooler host/admin username and percent-encode reserved password characters. Do not recreate a separate migration env file or change the service SQL credentials. Treat saved administrator credentials as stale after any reset until locally synchronized and verified. Do not send the password in chat.
 
-Start the API with `node --env-file=apps/api/.env apps/api/dist/index.js`. `GET /ready` checks the hosted migration ledger/database and continues to report missing product adapters. `organization` creates a new real organization/key; save that key privately if invoked and do not rerun it as a lookup.
+Start the API with `pnpm --filter @leash/api start`, which selects only its service settings from root `.env`. `GET /ready` checks the hosted migration ledger/database and continues to report missing product adapters. `organization` creates a new real organization/key; save that key privately if invoked and do not rerun it as a lookup.
 
 ## Independent development and Vercel
 

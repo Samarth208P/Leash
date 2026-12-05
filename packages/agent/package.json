@@ -16,7 +16,8 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "start": "node dist/start.js"
+    "start": "node ../../scripts/with-env.mjs research node dist/start.js",
+    "start:receipt": "node ../../scripts/with-env.mjs receipt-runtime node dist/start.js"
   },
   "dependencies": {
     "@bloxchain/sdk": "2.0.2",

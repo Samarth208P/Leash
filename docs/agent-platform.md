@@ -84,7 +84,7 @@ The sample portal implements this flow in `apps/sample-portal/src/app/connect`. 
 
 ## Setup and validation
 
-Use existing Node 22, pnpm and PostgreSQL; no new provider or paid service is needed. Follow [API setup](../apps/api/README.md) for environment variables and signing-key generation. Migration commands require `DATABASE_URL` and optional `DATABASE_SCHEMA`; env files are not automatically loaded.
+Use existing Node 22, pnpm and PostgreSQL; no new provider or paid service is needed. Follow [API setup](../apps/api/README.md) for environment variables and signing-key generation. Package commands select their settings from the single root `.env`. Migrations require explicit `LEASH_MIGRATION_DATABASE_URL` and `LEASH_MIGRATION_DATABASE_SCHEMA`; normal API processes receive only the service `DATABASE_URL`/`DATABASE_SCHEMA`.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -97,7 +97,7 @@ pnpm dev:web
 pnpm dev:portal
 ```
 
-Keep the printed organization key secret. Open `/platform` on port 3000. The existing extension-wallet connection needs no provider subscription. `pnpm db:up` starts loopback Postgres for local use. Configure the optional portal through [its environment example](../apps/sample-portal/.env.example), using a callback of `<LEASH_PORTAL_URL>/connect/callback` and matching role/resource/action.
+Keep the printed organization key secret. Open `/platform` on port 3000. The existing extension-wallet connection needs no provider subscription. `pnpm db:up` starts loopback Postgres for local use. Configure the optional portal through [the root environment example](../.env.example), using a callback of `<LEASH_PORTAL_URL>/connect/callback` and matching role/resource/action.
 
 With an expendable local `TEST_DATABASE_URL`, run `pnpm check`, `pnpm test`, `pnpm test:smoke`, `node apps/web/test/platform-browser.mjs` and `node apps/web/test/live-frontend.mjs`. Browser tests can use `BROWSER_CHANNEL=msedge`. They exercise real PostgreSQL and cryptographic signatures with a test-only software wallet, not an installed extension or public-chain transaction.
 

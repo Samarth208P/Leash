@@ -4,18 +4,22 @@ Migration **0004** adds wallet-owned organizations and durable research jobs. Se
 
 Owner: sam. Fastify request/participant API, PostgreSQL state, durable check workers, signed results, transactional webhook outbox and transaction journal. Runtime integration lives in `src/integrations.ts`: optional Sepolia RPC configuration installs the real read-only ENS discovery adapter for direct `onleash.eth` agent subnames. Other services remain absent and return `503` or `unavailable`, never simulated success. The parent itself is not an agent record.
 
-From root, install with `pnpm install --frozen-lockfile` and `pnpm build`. The application uses hosted Supabase PostgreSQL: follow [Supabase setup](../../docs/supabase-setup.md) for a private SQL login, verified TLS and schema. Docker PostgreSQL is optional for isolated tests/CI. Generate an Ed25519 signing key with `node apps/api/dist/cli.js keygen <private-file-outside-repository>`; the command refuses to overwrite files and prints a setup-token secret once. Retain both across restarts and restrict service-account file permissions. Copy `.env.example` to `.env` **inside apps/api** without overwriting an existing file; fill the privately supplied runtime DSN, schema, signing-key path and setup secret. Env files are ignored and are not loaded automatically. One shared schema is one deployment: coordinate its setup/signing identity across instances. Independent developer APIs need isolated database schemas/projects.
+From root, install with `pnpm install --frozen-lockfile` and `pnpm build`. The application uses hosted Supabase PostgreSQL: follow [Supabase setup](../../docs/supabase-setup.md) for a private SQL login, verified TLS and schema. Docker PostgreSQL is optional for isolated tests/CI. Generate an Ed25519 signing key with `pnpm --filter @leash/api keygen <private-file-outside-repository>`; the command refuses to overwrite files and prints a setup-token secret once. Retain both across restarts and restrict service-account file permissions. Copy the [root environment example](../../.env.example) to the ignored root `.env` without overwriting an existing file; fill the privately supplied runtime DSN, schema, signing-key path and setup secret. Package scripts load only their configured service fields from this single file. Remove legacy service `.env` files after securely merging them; the loader rejects them. One shared schema is one deployment: coordinate its setup/signing identity across instances. Independent developer APIs need isolated database schemas/projects.
 
 From the repository root:
 
 ```sh
-# An administrator applies migrations with a separate private admin env file:
-node --env-file=<private-admin-env-file> apps/api/dist/cli.js migrate
+# Set LEASH_MIGRATION_DATABASE_URL and LEASH_MIGRATION_DATABASE_SCHEMA explicitly in root .env:
+pnpm --filter @leash/api db:migrate
 pnpm exec supabase db query --remote --file supabase/harden.sql --yes
 # Normal application operations use only the restricted runtime env:
-node --env-file=apps/api/.env apps/api/dist/cli.js organization "Demo organizer"
-node --env-file=apps/api/.env apps/api/dist/index.js
+pnpm --filter @leash/api organization:create "Demo organizer"
+pnpm --filter @leash/api start
+# Independent durable worker when using the HTTP-only hosted entrypoint:
+pnpm --filter @leash/api worker
 ```
+
+The migration scope requires its two named administrator settings and never falls back to ordinary service SQL credentials. API/worker scopes exclude migration credentials, wallet access and the receipt-executor seed. Explicit process or hosting values override the same root variable; an empty override disables that value. Root-file paths resolve from the repository root. This filtering controls environment propagation, not filesystem isolation or key custody. Hosted functions continue to receive the configuration injected by their hosting project; never upload the root `.env`.
 
 The organization command prints its random API key once. Save it securely. The database stores only its SHA-256 hash. A second invocation creates a different organization; it is not key rotation. Wallet-authenticated organization creation is available in migration 0004; the CLI remains available for administrator provisioning. `DATABASE_URL`, either `LEASH_SIGNING_KEY_FILE` or literal multiline `LEASH_SIGNING_KEY` (exactly one), `LEASH_SETUP_SECRET`, `PUBLIC_API_URL`, `HOST`, and `PORT` configure startup. `DATABASE_SCHEMA` defaults to `public` for compatibility; the hosted deployment explicitly uses `leash`. Supabase hosts enforce strict CA/hostname TLS verification and reject transaction-pooler port 6543; use session pooling on 5432. The public CA file at `certs/prod-ca-2021.crt` must accompany the compiled API. Optional `LEASH_SEPOLIA_RPC_URL` enables real `ens_resolution` reads; omit it to disable. The example public RPC requires no key. Adapters are constructed once from loaded configuration; refresh performs fresh reads. Missing provisioning, binding, policy and Part 1 integrations remain unavailable. See the [configuration inventory](../../docs/required-configuration.md).
 

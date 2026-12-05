@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   checkGithubAccess,
   confirmInstaller,
+  confirmRepositoryInstaller,
   GithubError,
   signStartState,
   signVerifiedState,
@@ -47,6 +48,79 @@ describe('install state', () => {
 
   it('refuses short secrets', () => {
     expect(() => signStartState({ requestId: 'r1' }, 'short')).toThrow('32 bytes');
+  });
+});
+
+describe('existing installation repository authorization', () => {
+  const client = { clientId: 'cid', clientSecret: 'secret' };
+  const input = {
+    code: 'c',
+    codeVerifier: 'v'.repeat(43),
+    redirectUri: 'https://web.example/github/callback',
+    repo: 'onleash/research',
+  };
+  function github({
+    owner = 'onleash',
+    repo = 'onleash/research',
+    suspended = false,
+    fail = false,
+  } = {}) {
+    return vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const path = String(url);
+      if (path.endsWith('/login/oauth/access_token'))
+        return Response.json({ access_token: 'ephemeral-user-token' });
+      if (path.endsWith('/user')) return Response.json({ id: 9, login: 'octo' });
+      if (path.includes('/user/installations/7/repositories')) {
+        if (fail) return new Response('private-provider-text', { status: 502 });
+        return Response.json({ repositories: [{ full_name: repo }] });
+      }
+      if (path.includes('/user/installations?'))
+        return Response.json({
+          installations: [
+            { id: 7, account: { login: owner }, suspended_at: suspended ? '2026-01-01' : null },
+          ],
+        });
+      if (init?.method === 'DELETE') return new Response(null, { status: 204 });
+      return new Response(null, { status: 404 });
+    });
+  }
+  it('exchanges PKCE code, verifies exact user-visible repository and revokes the token', async () => {
+    const fetch = github();
+    expect(await confirmRepositoryInstaller(input, client, { fetch })).toEqual({
+      installationId: 7,
+      githubUserId: 9,
+      githubLogin: 'octo',
+    });
+    expect(JSON.parse(String(fetch.mock.calls[0]![1]!.body))).toMatchObject({
+      code_verifier: input.codeVerifier,
+      redirect_uri: input.redirectUri,
+    });
+    expect(fetch.mock.calls.at(-1)?.[1]?.method).toBe('DELETE');
+  });
+  it.each([{ owner: 'another' }, { repo: 'onleash/other' }, { suspended: true }])(
+    'refuses inaccessible or suspended installation %j',
+    async (options) => {
+      const fetch = github(options);
+      expect(await confirmRepositoryInstaller(input, client, { fetch })).toBeNull();
+      expect(fetch.mock.calls.at(-1)?.[1]?.method).toBe('DELETE');
+    },
+  );
+  it('revokes the token after a repository lookup failure and never includes provider response text', async () => {
+    const fetch = github({ fail: true });
+    await expect(confirmRepositoryInstaller(input, client, { fetch })).rejects.toThrow(
+      'GitHub returned HTTP 502',
+    );
+    expect(fetch.mock.calls.at(-1)?.[1]?.method).toBe('DELETE');
+  });
+  it('rejects malformed scope and verifier before contacting GitHub', async () => {
+    const fetch = github();
+    await expect(
+      confirmRepositoryInstaller({ ...input, repo: 'owner/repo/extra' }, client, { fetch }),
+    ).rejects.toThrow(GithubError);
+    await expect(
+      confirmRepositoryInstaller({ ...input, codeVerifier: 'short' }, client, { fetch }),
+    ).rejects.toThrow(GithubError);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });
 

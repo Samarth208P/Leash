@@ -21,22 +21,9 @@ import {
   type IdentityConfig,
 } from './chain.js';
 
-/** Public deployment configuration. No keys, RPC credentials or signed transactions. */
-export const ONLEASH_SEPOLIA = {
-  chainId: SEPOLIA_CHAIN_ID,
-  parentName: 'onleash.eth',
-  identityRegistry: '0x8004A818BFB912233c491871b3d84c89A494BD9e',
-  owner: '0x2f35EBB0142Bf8195D599a46257D1dC9C6d49434',
-  ethRegistry: '0xd4ebcbbdf463c9c45784603db0ddd499bc44a8b4',
-  parentRegistry: '0xeCfD0d9b0387c46a08f98E8e15F7372A07DE7Eaa',
-  resolver: '0xAC49EeFEa07120894BC8A5f42472183245f1305e',
-  universalResolver: '0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe',
-  factory: '0xda70306c98e97ece36f997a21368e53298572991',
-  resolverImplementation: '0x115eb53f0c60696633855f90b138178fb40b2b2c',
-  registryImplementation: '0x0822d199699f0a9d378617817a1439663234a126',
-  parentExpiry: 1954075080n,
-  registrationTransaction: '0xfa8a8dc4b1db2dcb9edc7c1b5c6174fa4c89847514d47af1575bb1eb27dd31cf',
-} as const;
+import { ONLEASH_SEPOLIA } from './deployment.js';
+import { onleashRequestResolver } from './resolver.js';
+export { ONLEASH_SEPOLIA } from './deployment.js';
 
 const parentAbi = parseAbi([
   'function getOwner(uint256 anyId) view returns(address)',
@@ -278,8 +265,24 @@ export async function resolveOnleashIdentity(
       expiry <= BigInt(Math.floor(Date.now() / 1000))
     )
       return { outcome: observed('failed', 'unissued_or_expired_child') };
-    if (!isAddressEqual(resolver, ONLEASH_SEPOLIA.resolver))
-      return { outcome: observed('failed', 'unexpected_child_resolver') };
+    if (!isAddressEqual(resolver, ONLEASH_SEPOLIA.resolver)) {
+      const match =
+        /^agent-([0-9a-f]{8})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{12})$/.exec(label);
+      if (
+        !match ||
+        !isAddressEqual(resolver, onleashRequestResolver(match.slice(1).join('-')).address)
+      )
+        return { outcome: observed('failed', 'unexpected_child_resolver') };
+      const implementation = await client.readContract({
+        address: ONLEASH_SEPOLIA.factory,
+        abi: factoryAbi,
+        functionName: 'verifyContract',
+        args: [resolver],
+        blockNumber,
+      });
+      if (!isAddressEqual(implementation, ONLEASH_SEPOLIA.resolverImplementation))
+        return { outcome: observed('failed', 'unexpected_child_resolver_implementation') };
+    }
     const [endpoint, rawContext] = await Promise.all([
       text('agent-endpoint[a2a]'),
       text('agent-context'),
@@ -357,13 +360,14 @@ export function onleashIdentityConfig(
   registry: Address,
   nameExpiry: bigint,
   authorities: Pick<IdentityConfig, 'operator' | 'issuer' | 'recordWriter'>,
+  requestId?: string,
 ): IdentityConfig {
   if (nameExpiry > ONLEASH_SEPOLIA.parentExpiry) throw new Error('Subname outlives parent');
   return {
     registry,
     parentName: ONLEASH_SEPOLIA.parentName,
     parentRegistry: ONLEASH_SEPOLIA.parentRegistry,
-    resolver: ONLEASH_SEPOLIA.resolver,
+    resolver: requestId ? onleashRequestResolver(requestId).address : ONLEASH_SEPOLIA.resolver,
     universalResolver: ONLEASH_SEPOLIA.universalResolver,
     operator: authorities.operator,
     issuer: authorities.issuer,

@@ -340,14 +340,18 @@ export async function configureReceiptPolicy(input: {
     const id = `${input.requestId}:policy:${step}`;
     let intent = await input.execute.resume(id, approval);
     if (!intent) {
+      const signingDeadline = BigInt(Math.floor(Date.now() / 1000)) + 300n;
       const auth = await guard.createMetaTxParams(
         account,
         handler,
         TxAction.SIGN_META_REQUEST_AND_APPROVE,
-        await metaTxDeadlineFor(client, 3600),
+        await metaTxDeadlineFor(client, 300),
         input.maxGasPrice,
         policy.operator,
       );
+      // A block can advance between the SDK's duration calculation and the contract read.
+      // Keep the final signed payload within the local bridge's five-minute ceiling.
+      if (auth.deadline > signingDeadline) auth.deadline = signingDeadline;
       const schema = await guard.getFunctionSchema(selector);
       const meta = await guard.generateUnsignedMetaTransactionForNew(
         policy.operator,

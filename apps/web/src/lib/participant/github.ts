@@ -1,11 +1,14 @@
+import { createHash, randomBytes } from 'node:crypto';
 import {
   confirmInstaller,
+  confirmRepositoryInstaller,
   signStartState,
   signVerifiedState,
   verifyInstallState,
   type Installer,
+  type RepositoryInstaller,
 } from '@leash/github';
-import type { ApiResult, CheckResponse } from './schema';
+import type { ApiResult, CheckResponse, ParticipantView } from './schema';
 import { setupTokenPattern } from './schema';
 
 /**
@@ -17,17 +20,40 @@ export interface GithubInstallConfig {
   clientId: string;
   clientSecret: string;
   stateSecret: string;
+  callbackUrl: string;
 }
 
-export function githubInstallConfig(env = process.env): GithubInstallConfig | null {
+export function githubInstallConfig(
+  env: Record<string, string | undefined> = process.env,
+): GithubInstallConfig | null {
   const slug = env.GITHUB_APP_SLUG;
   const clientId = env.GITHUB_APP_CLIENT_ID;
   const clientSecret = env.GITHUB_APP_CLIENT_SECRET;
   const stateSecret = env.LEASH_GITHUB_STATE_SECRET;
-  if (!slug || !clientId || !clientSecret || !stateSecret) return null;
+  const webUrl = env.LEASH_WEB_URL;
+  if (!slug || !clientId || !clientSecret || !stateSecret || !webUrl) return null;
   if (!/^[a-z0-9-]{1,100}$/.test(slug) || Buffer.byteLength(stateSecret) < 32)
     throw new Error('Invalid GitHub App configuration');
-  return { slug, clientId, clientSecret, stateSecret };
+  const origin = new URL(webUrl);
+  if (
+    origin.username ||
+    origin.password ||
+    origin.search ||
+    origin.hash ||
+    origin.pathname !== '/' ||
+    !(
+      origin.protocol === 'https:' ||
+      (origin.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname))
+    )
+  )
+    throw new Error('Invalid GitHub callback origin');
+  return {
+    slug,
+    clientId,
+    clientSecret,
+    stateSecret,
+    callbackUrl: new URL('/github/callback', origin).toString(),
+  };
 }
 
 export const cookiePrefix = 'leash_gh_';
@@ -63,6 +89,41 @@ export function startInstall(
   };
 }
 
+/** Existing installations need user authorization independently from installation settings. */
+export function startAuthorization(
+  input: { token: string; requestId: string },
+  config: GithubInstallConfig,
+  secure: boolean,
+) {
+  if (!setupTokenPattern.test(input.token)) throw new Error('Invalid setup token');
+  const { token: stateToken, state } = signStartState(
+    { requestId: input.requestId },
+    config.stateSecret,
+  );
+  const verifier = randomBytes(32).toString('base64url');
+  const url = new URL('https://github.com/login/oauth/authorize');
+  url.search = new URLSearchParams({
+    client_id: config.clientId,
+    redirect_uri: config.callbackUrl,
+    state: stateToken,
+    code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+    code_challenge_method: 'S256',
+  }).toString();
+  // The legacy install cookie is a 43-character setup token. A dot separates the
+  // direct-authorization token and verifier; neither value leaves this HttpOnly cookie.
+  const value = `${input.token}.${verifier}`;
+  const name = `${cookiePrefix}${state.nonce}`;
+  return {
+    url: url.toString(),
+    cookie: {
+      name,
+      value,
+      maxAge: cookieMaxAge,
+      header: cookie(name, value, cookieMaxAge, secure),
+    },
+  };
+}
+
 export type CallbackStatus =
   | 'verified'
   | 'failed'
@@ -70,6 +131,7 @@ export type CallbackStatus =
   | 'requested'
   | 'incomplete'
   | 'not_yours'
+  | 'not_installed'
   | 'github_unreachable'
   | 'api_error';
 export const callbackStatuses: readonly CallbackStatus[] = [
@@ -79,6 +141,7 @@ export const callbackStatuses: readonly CallbackStatus[] = [
   'requested',
   'incomplete',
   'not_yours',
+  'not_installed',
   'github_unreachable',
   'api_error',
 ];
@@ -86,6 +149,19 @@ export const callbackStatuses: readonly CallbackStatus[] = [
 export interface CallbackDeps {
   config: GithubInstallConfig | null;
   confirm?: (input: { code: string; installationId: number }) => Promise<Installer | null>;
+  confirmRepository?: (input: {
+    code: string;
+    codeVerifier: string;
+    redirectUri: string;
+    repo: string;
+  }) => Promise<RepositoryInstaller | null>;
+  participant?: (
+    token: string,
+  ) => Promise<
+    ApiResult<
+      Pick<ParticipantView, 'request_id' | 'resource_scope' | 'checks' | 'remaining' | 'state'>
+    >
+  >;
   submit: (
     token: string,
     body: { installation_id: number; state: string },
@@ -115,34 +191,74 @@ export async function handleGithubCallback(request: Request, deps: CallbackDeps)
   if (!state)
     return page(400, 'This GitHub link expired or is invalid. Start again from your setup link.');
   const cookieName = `${cookiePrefix}${state.nonce}`;
-  const token = readCookie(request.headers.get('cookie'), cookieName);
-  if (!token || !setupTokenPattern.test(token))
+  const value = readCookie(request.headers.get('cookie'), cookieName);
+  const parts = value?.split('.') ?? [];
+  const token = parts[0];
+  const verifier = parts.length === 2 ? parts[1] : undefined;
+  if (
+    !token ||
+    !setupTokenPattern.test(token) ||
+    parts.length > 2 ||
+    (parts.length === 2 && (!verifier || !/^[A-Za-z0-9_-]{43}$/.test(verifier)))
+  )
     return page(
       400,
       'This browser did not start this installation. Open your setup link and start again.',
     );
 
   const status = await (async (): Promise<CallbackStatus> => {
-    if (params.get('setup_action') === 'request') return 'requested';
+    if (!verifier && params.get('setup_action') === 'request') return 'requested';
     const code = params.get('code');
-    const installationId = Number(params.get('installation_id'));
-    if (!code || !Number.isSafeInteger(installationId) || installationId <= 0) return 'incomplete';
-    const confirm =
-      deps.confirm ??
-      ((input) =>
-        confirmInstaller(input, { clientId: config.clientId, clientSecret: config.clientSecret }));
+    let installationId = Number(params.get('installation_id'));
+    if (!code || code.length > 512) return 'incomplete';
     let installer: Installer | null;
     try {
-      installer = await confirm({ code, installationId });
+      if (verifier) {
+        const view = await deps.participant?.(token);
+        if (
+          !view?.ok ||
+          view.data.request_id !== state.requestId ||
+          view.data.state !== 'participant_action_required' ||
+          !view.data.checks.includes('github_access') ||
+          view.data.remaining.includes('operator_consent')
+        )
+          return 'api_error';
+        const confirm =
+          deps.confirmRepository ?? ((input) => confirmRepositoryInstaller(input, config));
+        const selected = await confirm({
+          code,
+          codeVerifier: verifier,
+          redirectUri: config.callbackUrl,
+          repo: view.data.resource_scope.repo,
+        });
+        if (!selected) return 'not_installed';
+        installationId = selected.installationId;
+        installer = selected;
+      } else {
+        if (!Number.isSafeInteger(installationId) || installationId <= 0) return 'incomplete';
+        const confirm = deps.confirm ?? ((input) => confirmInstaller(input, config));
+        installer = await confirm({ code, installationId });
+      }
     } catch {
       return 'github_unreachable';
     }
     if (!installer) return 'not_yours';
     const verified = signVerifiedState(
-      { requestId: state.requestId, nonce: state.nonce, installationId, ...installer },
+      {
+        requestId: state.requestId,
+        nonce: state.nonce,
+        installationId,
+        githubUserId: installer.githubUserId,
+        githubLogin: installer.githubLogin,
+      },
       config.stateSecret,
     );
-    const result = await deps.submit(token, { installation_id: installationId, state: verified });
+    let result: ApiResult<CheckResponse>;
+    try {
+      result = await deps.submit(token, { installation_id: installationId, state: verified });
+    } catch {
+      return 'api_error';
+    }
     if (!result.ok) return 'api_error';
     const outcome = result.data.check.result;
     return outcome === 'verified' ? 'verified' : outcome === 'failed' ? 'failed' : 'unavailable';
