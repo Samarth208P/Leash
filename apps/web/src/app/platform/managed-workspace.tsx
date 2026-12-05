@@ -55,7 +55,14 @@ export function ServiceReadiness() {
   );
 }
 
-export function ManagedAgent({ done }: { done: () => Promise<void> }) {
+export function ManagedAgent({
+  done,
+  onRegister,
+}: {
+  done: () => Promise<void>;
+  /** Offered when managed agents are not configured. */
+  onRegister?: () => void;
+}) {
   const [enabled, setEnabled] = useState<boolean | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
@@ -67,8 +74,7 @@ export function ManagedAgent({ done }: { done: () => Promise<void> }) {
     });
   }, []);
   return (
-    <section className="platform-panel">
-      <h2>Create a research agent</h2>
+    <div>
       <p>
         Leash manages this agent’s signing key and runtime. It can run bounded research against a
         public GitHub repository after you approve an event with research access.
@@ -79,10 +85,17 @@ export function ManagedAgent({ done }: { done: () => Promise<void> }) {
       </p>
       {enabled === false ? (
         <p role="status">
-          Managed agents need runtime configuration. You can register an existing agent below while
-          your administrator completes setup.
+          Managed agents need runtime configuration. Until your administrator completes setup, you
+          can register an existing agent instead.
         </p>
-      ) : (
+      ) : null}
+      {enabled === false && onRegister ? (
+        <div className="platform-actions">
+          <button type="button" className="btn black" onClick={onRegister}>
+            Register an existing agent
+          </button>
+        </div>
+      ) : enabled === false ? null : (
         <form
           className="platform-form"
           onSubmit={async (e) => {
@@ -127,14 +140,16 @@ export function ManagedAgent({ done }: { done: () => Promise<void> }) {
         </form>
       )}
       {error && <p role="alert">{error}</p>}
-    </section>
+    </div>
   );
 }
 
 type Organization = { organization_id: string; name: string };
 export function OwnedOrganizations() {
   const [items, setItems] = useState<Organization[]>([]),
-    [created, setCreated] = useState<(Organization & { api_key: string }) | null>(null),
+    [created, setCreated] = useState<
+      (Organization & { api_key: string; rotated?: boolean }) | null
+    >(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const load = useCallback(async () => {
@@ -164,7 +179,11 @@ export function OwnedOrganizations() {
       <p>Create a workspace with your signed-in wallet. You remain its administrator.</p>
       {created && (
         <div className="platform-note">
-          <h3>{created.name} is ready</h3>
+          <h3>
+            {created.rotated
+              ? `New integration key for ${created.name}`
+              : `${created.name} is ready`}
+          </h3>
           <p>
             Save this organization API key in your server’s secret store. It is shown once and
             authorizes backend integrations. Never put it in browser code or an agent prompt.
@@ -204,7 +223,7 @@ export function OwnedOrganizations() {
                     'owner',
                   );
                   if (!r.ok) throw Error(r.error);
-                  setCreated({ ...org, ...(r.data as { api_key: string }) });
+                  setCreated({ ...org, ...(r.data as { api_key: string }), rotated: true });
                 } catch (e) {
                   setError(message(e));
                 } finally {
@@ -272,9 +291,9 @@ export function OwnerJobs() {
   }, [jobs, load]);
   return (
     <section className="platform-section">
-      <div className="platform-actions">
+      <div className="platform-section-head">
         <h2>Research jobs</h2>
-        <button className="btn" onClick={() => void load()}>
+        <button type="button" className="btn small" onClick={() => void load()}>
           Refresh jobs
         </button>
       </div>

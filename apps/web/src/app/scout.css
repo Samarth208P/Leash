@@ -836,7 +836,7 @@ select {
   appearance: none;
   background: #fff
     url("data:image/svg+xml,%3Csvg width='16' height='12' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='m2 3 6 6 6-6' stroke='%23000' fill='none' stroke-width='2'/%3E%3C/svg%3E")
-    right 15px center/no-repeat !important;
+    no-repeat right 15px center !important;
   padding-right: 44px;
 }
 .ref,
@@ -939,7 +939,12 @@ code {
     border: 1px solid #000;
     border-radius: 20px;
     padding: 6px;
-    margin-top: 5px;
+    /* Open below the field, as wide as it; flip above only when there is no room below. */
+    position-area: block-end span-inline-end;
+    position-try-order: normal;
+    position-try-fallbacks: flip-block;
+    min-width: anchor-size(width);
+    margin-block: 5px;
   }
   select::picker-icon {
     display: none;
