@@ -25,3 +25,9 @@ After consent, review and sign separate Sepolia publication and policy approvals
 `/platform` contains owner and organization workspaces. `/platform/connect?event=<event-id>` is the hosted consent page; integrations use `?session=<session-id>` for a PKCE callback. Owners sign in using the existing wallet dialog, then prove their agent key. Organization keys stay in HttpOnly cookies; owner sessions last one hour. Only session sign-in uses the owner wallet; agent registration uses an external Ed25519 runtime signature. Use the same `LEASH_API_URL`; no additional web environment variable is needed. See [platform setup](../../docs/agent-platform.md).
 
 After `pnpm build`, run `node apps/web/test/platform-browser.mjs` with a disposable local `TEST_DATABASE_URL` and optionally `BROWSER_CHANNEL=msedge`. It launches ports 3290-3292, uses disposable test wallets, exercises the real API/database and consent popup, and removes its test database. Screenshots go to ignored `artifacts/platform/`. This does not validate an installed wallet extension or hosted deployment.
+
+## Hosted validation
+
+The production workspace is https://onleash-pearl.vercel.app/platform and its API is https://onleash-api.vercel.app. The receiving demo is https://onleash-portal.vercel.app/connect. See [deployment operations](../../docs/vercel-deployment.md) for secrets, quotas, event expiry and remaining qualification prerequisites.
+
+To explicitly exercise the hosted connection flow from PowerShell, set `$env:LEASH_HOSTED_SMOKE='1'` and `$env:BROWSER_CHANNEL='msedge'`, then run `node apps/web/test/hosted-platform.mjs`. It uses disposable signing keys, creates a labeled hosted test agent, performs consent/access/revocation, disables the agent and retains audit history. It does not truncate or drop any hosted data, perform chain writes, prove endpoint liveness or test an installed wallet extension. Screenshots stay in ignored `artifacts/platform/`.

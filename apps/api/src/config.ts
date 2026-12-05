@@ -14,7 +14,8 @@ export async function loadConfig(env = process.env) {
         .string()
         .regex(/^[a-z_][a-z0-9_]*$/)
         .default('public'),
-      LEASH_SIGNING_KEY_FILE: z.string().min(1),
+      LEASH_SIGNING_KEY_FILE: optional(z.string().min(1)),
+      LEASH_SIGNING_KEY: optional(z.string().min(1)),
       LEASH_SETUP_SECRET: z.string().min(32),
       PUBLIC_API_URL: z.string().url().default('http://127.0.0.1:3002'),
       HOST: z.string().default('127.0.0.1'),
@@ -31,25 +32,35 @@ export async function loadConfig(env = process.env) {
       // GitHub verification is enabled only when all three are set.
       GITHUB_APP_ID: optional(z.string().regex(/^\d+$/)),
       GITHUB_APP_PRIVATE_KEY_FILE: optional(z.string().min(1)),
+      GITHUB_APP_PRIVATE_KEY: optional(z.string().min(1)),
       LEASH_GITHUB_STATE_SECRET: optional(z.string().min(32)),
     })
     .refine(
       (value) =>
         [
           value.GITHUB_APP_ID,
-          value.GITHUB_APP_PRIVATE_KEY_FILE,
+          value.GITHUB_APP_PRIVATE_KEY_FILE || value.GITHUB_APP_PRIVATE_KEY,
           value.LEASH_GITHUB_STATE_SECRET,
         ].filter(Boolean).length %
           3 ===
         0,
       'Set GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY_FILE and LEASH_GITHUB_STATE_SECRET together',
     )
+    .refine(
+      (value) => Boolean(value.LEASH_SIGNING_KEY_FILE) !== Boolean(value.LEASH_SIGNING_KEY),
+      'Set exactly one of LEASH_SIGNING_KEY_FILE or LEASH_SIGNING_KEY',
+    )
+    .refine(
+      (value) => !(value.GITHUB_APP_PRIVATE_KEY_FILE && value.GITHUB_APP_PRIVATE_KEY),
+      'Set only one GitHub private key source',
+    )
     .parse(env);
   return {
     ...config,
-    signingKey: await readFile(config.LEASH_SIGNING_KEY_FILE, 'utf8'),
+    signingKey:
+      config.LEASH_SIGNING_KEY ?? (await readFile(config.LEASH_SIGNING_KEY_FILE!, 'utf8')),
     githubPrivateKey: config.GITHUB_APP_PRIVATE_KEY_FILE
       ? await readFile(config.GITHUB_APP_PRIVATE_KEY_FILE, 'utf8')
-      : undefined,
+      : config.GITHUB_APP_PRIVATE_KEY,
   };
 }

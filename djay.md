@@ -136,3 +136,7 @@ Start with the [backend integration guide](docs/djay-integration-guide.md). It m
 ## Reusable platform task (2026-12-05)
 
 Owner: sam. Status: ready_for_review. User-requested extension: reusable owner agents, organization events and roles, scoped consent connections, revocation and usage decisions. Affected paths: apps/api/src/platform.ts, migration 0003, packages/shared/src/platform.ts, apps/web/src/app/platform, docs/agent-platform.md. Preserve djay's wallet/GitHub UI. Additive contract: /v1/platform; existing onboarding unchanged. Acceptance: real PostgreSQL tests for isolation, ownership, consent, PKCE replay, revocation and concurrent usage limits; browser walkthrough of owner/event/connection screens. Djay reviews the final shared contract and UI before merge.
+
+## Hosted deployment task (2026-12-05)
+
+Owner: sam. Status: ready_for_review in PR #13. User-authorized hosted rollout of the reusable connection platform: API function, durable Vercel worker, existing web/portal sites and Supabase migrations/permissions. No chain transaction or paid upgrade. Hosted browser consent/access/revocation and a real signed worker result verified. Djay reviews the final security/UI/deployment contract before merge. See [deployment operations](docs/vercel-deployment.md) and [handoff](docs/handoffs/2026-12-05-sam-hosted-deployment.md) for finite free-tier worker hours and remaining qualification prerequisites.

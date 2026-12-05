@@ -1,0 +1,51 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { bounded } from './adapters.js';
+import { buildApp } from './app.js';
+import { loadConfig } from './config.js';
+import { assertMigrationReady, connectDatabase } from './database.js';
+import { createAdapters } from './integrations.js';
+import { readinessTimeoutMs } from './readiness.js';
+
+/** HTTP only. Durable polling belongs to the worker process, never a frozen function. */
+export async function createHostedApp() {
+  const config = await loadConfig();
+  const sql = connectDatabase(config.DATABASE_URL, config.DATABASE_SCHEMA);
+  const app = buildApp({
+    sql,
+    signingKey: config.signingKey,
+    setupSecret: config.LEASH_SETUP_SECRET,
+    publicUrl: config.PUBLIC_API_URL,
+    chainConfig: config,
+    adapters: createAdapters(config, { sql }),
+    logger: true,
+  });
+  app.addHook('onClose', async () => {
+    await sql.end({ timeout: 5 });
+  });
+  try {
+    await bounded((signal) => assertMigrationReady(sql, signal), readinessTimeoutMs);
+    await app.ready();
+    return app;
+  } catch (error) {
+    await app.close();
+    throw error;
+  }
+}
+
+let instance: ReturnType<typeof createHostedApp> | undefined;
+export default async function handler(request: IncomingMessage, response: ServerResponse) {
+  // Share initialization across concurrent requests; allow recovery after a failed cold start.
+  instance ??= createHostedApp().catch((error: unknown) => {
+    instance = undefined;
+    throw error;
+  });
+  try {
+    const app = await instance;
+    app.server.emit('request', request, response);
+  } catch {
+    response.writeHead(503, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+    response.end(
+      JSON.stringify({ error: { code: 'unavailable', message: 'API startup unavailable' } }),
+    );
+  }
+}

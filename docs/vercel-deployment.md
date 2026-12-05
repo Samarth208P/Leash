@@ -1,28 +1,60 @@
-# Vercel deployment
+# Hosted deployment
 
-Date: 2026-12-04 (Asia/Calcutta). Owner: sam. Vercel CLI 68.6.0, scope `samarth208ps-projects`, verified Hobby plan; no upgrade or paid add-on.
+Owner: sam. Verified on 2026-12-05 (Asia/Calcutta). Vercel CLI 68.6.0; Node 22; pnpm 11.9.0. The existing Vercel team remains Hobby and the existing Supabase project remains the private application database. No paid upgrade or chain transaction was made.
 
-**Please take note — significant change:** the current web and organizer starter frontends are publicly deployed. **Impact:** visitors can reach these pages; the API and background workers are not hosted by these projects. **Action required:** djay must integrate the participant UI and real backend before presenting this as the working product demo.
+**Please take note — significant change:** the reusable agent platform now runs on the public Vercel sites with a separate API and durable worker. **Impact:** hosted migration 0003, production secrets, API configuration and receiver event setup. **Action required:** use these URLs for the platform demo; preserve the signing/setup identity, review worker quota usage and retain human review before merging PR #13.
 
-| Project | Root | Production URL | Build command |
-| --- | --- | --- | --- |
-| `onleash` | `apps/web` | [Web](https://onleash-pearl.vercel.app) | `pnpm --filter @leash/web... -r build` |
-| `onleash-portal` | `apps/sample-portal` | [Portal](https://onleash-portal.vercel.app) | `pnpm --filter @leash/sample-portal... -r build` |
+## Live services
 
-Both projects use Next.js, Node 22.x, `pnpm install --frozen-lockfile`, source files outside the root directory enabled for workspace dependencies, and the default Hobby build machine. Run the CLI from the repository root. Existing unrelated Vercel projects were not modified. Git auto-deployment is not connected; these are explicit CLI deployments of the `sam` checkout, whose product code is at `85a960b` plus the deployment upload exclusions.
+| Component | Public URL | Deployment |
+| --- | --- | --- |
+| Web / owner and organization workspace | https://onleash-pearl.vercel.app/platform | `dpl_3RnRxzLWQEByEcxDLH2okLt5U9NH` |
+| Receiving organization demo | https://onleash-portal.vercel.app/connect | `dpl_DasvztR4CMLcCJv1GyCWDXB34o6v` |
+| API | https://onleash-api.vercel.app | `dpl_Daqd8BF1fUKGjyFgiHn2K5fkDtLe` |
+| API readiness | https://onleash-api.vercel.app/ready | Checks migration compatibility and SQL reachability, not complete sponsor qualification |
+
+The frontends call the trusted API from server components/actions. SQL credentials and report-signing keys are present only on the API project. The portal holds its own organization credential server-side. Production aliases are accessible without a Vercel login; preview/deployment-URL protection remains enabled. Git auto-deployment is not connected; deployments are explicit CLI operations from the reviewed working tree.
+
+## Runtime layout
+
+`api/index.mjs` forwards to the compiled `apps/api/src/hosted.ts` handler. Each function instance shares initialization and its bounded SQL pool; failed cold starts return a generic 503 and can retry. HTTP functions never start polling workers or migrate tables. `apps/api/src/worker-main.ts` runs the existing independent durable check/outbox queues in a non-root Docker container, using five-second polling and a 120-second shutdown grace period. Database leases preserve retry/recovery behavior. The worker has no public ingress. Both run in Mumbai (`bom1`) near Supabase.
+
+`vercel.api.json` contains the API/worker configuration. CLI 68.6.0 accepted HTTP overrides from `--local-config` but omitted the daemon when that was the only config filename. `scripts/deploy-api.ps1` therefore stages only the inspected CLI upload allowlist in a temporary directory and places the API config at `vercel.json`. It rejects private paths and cleans up its staging directory. This avoids putting an API config at the monorepo root where it could accidentally override frontend deployments.
+
+## Deploy and roll back
+
+First run the normal local checks and review the upload/config changes. Apply application migrations using the separate administrator env, then execute `supabase/harden.sql`; do not deploy with an unprotected new table. Use only the restricted runtime DSN in Vercel. See [Supabase operations](supabase-setup.md).
 
 ```powershell
-vercel deploy --project onleash --scope samarth208ps-projects --dry --json
+# From the repository root; the API helper deliberately requires -Production.
+pwsh -File scripts/deploy-api.ps1 -Production
 vercel deploy --project onleash --scope samarth208ps-projects --prod --yes --logs
 vercel deploy --project onleash-portal --scope samarth208ps-projects --prod --yes --logs
+vercel daemons inspect worker --project onleash-api --scope samarth208ps-projects
 ```
 
-`.vercelignore` excludes environment files, private keys, credential caches and generated artifacts from deployment uploads, independently of Git ignores. Inspect the dry-run file list before redeploying. Neither frontend needs Supabase SQL/admin, GitHub private-key, Gemini or ENS wallet credentials; none were configured in these projects. Local `.vercel/` metadata remains ignored. Public production checks must use an unauthenticated request to the production alias; an authenticated CLI request alone does not prove public access.
+Cloud secret changes require redeployment. Set the API signing key using a literal multiline `LEASH_SIGNING_KEY` secret; omit `LEASH_SIGNING_KEY_FILE` in cloud. Local file loading remains supported, but setting both sources fails validation. GitHub private-key loading follows the same alternative-source rule. Upload secret values through stdin/private tooling, never command-line values, Git, logs or browser JavaScript. Never upload the administrator database URL.
 
-The frontend code on this checkout is explicitly labeled as starter pages. Participant PR #5 and backend setup PR #7 remain unmerged. There is no deployed API URL, worker, GitHub callback, bounded model runtime or agent endpoint here. Do not publish these frontend URLs as agent endpoints in ENS. The Windows signing-key path and combined Fastify/polling entrypoint need a reviewed cloud deployment layout and backend secret loader before API deployment.
+For rollback, promote a previous **migration-0003-compatible** deployment. API rollback also rolls its daemon image; inspect worker health afterward. Do not reset the database, delete grants/history, downgrade the ledger or rotate canonical signing/setup keys as a rollback. Old starter frontend deployments remain in Vercel history but do not implement the platform.
 
-Hobby is free and stops affected features at usage limits rather than providing a paid fallback. See [Hobby limits](https://vercel.com/docs/plans/hobby), [monorepo deployment](https://vercel.com/docs/monorepos), [CLI deployment](https://vercel.com/docs/cli/deploy) and [Daemons](https://vercel.com/docs/daemons). Daemons are available within Hobby quotas but require their own container/worker configuration; no daemon was created here. Keep preview protection enabled. Roll back a frontend by redeploying its reviewed previous commit; do not reset the database or rotate keys as a frontend rollback.
+## Production configuration
 
-## Verification evidence
+- API: `DATABASE_URL` (restricted session-pooler login), `DATABASE_SCHEMA=leash`, `LEASH_SIGNING_KEY`, `LEASH_SETUP_SECRET`, `PUBLIC_API_URL=https://onleash-api.vercel.app`, read-only `LEASH_SEPOLIA_RPC_URL`.
+- Web: `LEASH_API_URL=https://onleash-api.vercel.app`, `NEXT_PUBLIC_RECEIVER_URL=https://onleash-portal.vercel.app`. Extension wallets work without a Reown project ID.
+- Portal: API/web/portal origins, dedicated `LEASH_ORGANIZATION_KEY`, `LEASH_EVENT_ID`, role `Researcher`, resource `demo:research`, action `tasks:read`, and public Sepolia RPC.
 
-Both builds reached `READY`, and unauthenticated HTTP requests to both production aliases returned 200 with their expected starter headings. Web deployment: `dpl_14ELmW5Hc4LijPrYwCqHh8J2nPoT`; portal deployment: `dpl_GTtDYahMvooq52s2RLSve6Vd8vCj`. The CLI dry-run upload list was inspected: 140 actual files, with no env/private-key/credential-cache contents. Both cloud builds compiled the shared workspace and their Next.js app successfully. Markdown formatting and Git whitespace checks passed. No new product tests are needed for upload exclusions and documentation; these checks do not claim functional onboarding.
+The configured event is explicitly a demonstration resource, with 20 authorized calls per agent and expiry **2027-01-05 00:00 IST**. Create a new event and update portal configuration when it expires; do not silently extend existing consent. The demo organization credential is stored privately on Sam's machine at `%USERPROFILE%\.leash\services\leash\hosted-demo-organization.json`; use it in the organization workspace or qualification dashboard. It is not a public example key. There is no public organization signup.
+
+## Verification
+
+`LEASH_HOSTED_SMOKE=1 BROWSER_CHANNEL=msedge node apps/web/test/hosted-platform.mjs` explicitly enables a production smoke check. On PowerShell set the two variables with `$env:...` first. It creates a labeled agent using disposable software-wallet/Ed25519 signatures, performs actual cross-site popup consent and code exchange, reads the protected demo resource, verifies usage, revokes access, checks denial, then disables the test agent and signs out. It retains audit history and never deletes hosted tables. This is not evidence of an installed wallet extension or a live agent endpoint.
+
+Also verify `/ready`, canonical JWKS, unauthorized 401 responses, the daemon instance and an actual queued request. Do not use the ordinary local test suite against Supabase; it creates/drops test schemas. Hosted SQL probes must be narrow/read-only or explicitly scoped to the deployment operation.
+
+## Free-tier and product limits
+
+Vercel Hobby was read back as `hobby`. [Daemon quotas](https://vercel.com/docs/daemons/limits) are 5 active CPU-hours and 420 GB-hours of provisioned memory per team/month. The worker requests 1 GiB, so uninterrupted execution exhausts memory quota after about 17.5 days; other daemons reduce that allowance. Vercel stops Hobby daemons at quota and does not bill overages. This is a bounded demo deployment, not a 24/7 production SLA. Scale the worker to zero when the demo is not in use (`vercel daemons scale worker bom1=0 --project onleash-api --scope samarth208ps-projects`); restore `bom1=1` before qualification. Platform registration/connections remain HTTP/database operations, but queued qualification and webhooks require a running worker. A free fallback is the same worker on existing hardware with securely supplied canonical runtime secrets. Do not upgrade automatically or configure a paid fallback.
+
+[Supabase Free](https://supabase.com/pricing) limits and inactivity pausing still apply. Do not manufacture keep-alive traffic; at quota/pause, report unavailable and resume within the free plan.
+
+The hosted **agent connection platform** is operational. Full GitHub/ENS/Bloxchain qualification is separate and is not claimed complete: GitHub OAuth client secret/callback setup, a managed research runtime, funded/dedicated Sepolia operational signers, per-request publication/policy approvals, real agent identity/account and mined execution evidence remain prerequisites. Missing integrations remain unavailable. No wallet private keys, chain writes, model API or invented research result was added by deployment.

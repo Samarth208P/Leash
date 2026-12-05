@@ -18,3 +18,4 @@ contracts/out/**
 contracts/cache/**
 contracts/lib/**
 **/.leash/**
+artifacts/**
