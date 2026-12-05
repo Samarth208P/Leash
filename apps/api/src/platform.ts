@@ -72,6 +72,8 @@ export function registerPlatform(
   origin: string,
   authenticateOrg: (header?: string) => Promise<string>,
   decisions: {
+    /** Organization key or one-hour organization session, charged to the organization bucket. */
+    authenticateDashboard: (header?: string) => Promise<string>;
     /** Checks the organization key without charging the organization's management bucket. */
     verifyOrganization: (header?: string) => Promise<string>;
     authorizeRateLimit: number;
@@ -86,20 +88,9 @@ export function registerPlatform(
     await rateLimit(sql, `owner:${session.owner}`, 60);
     return session.owner;
   };
-  /**
-   * Dashboard routes accept a short-lived organization session as well as the organization key,
-   * so a browser never has to hold the long-lived key. Sessions share platform_sessions with an
-   * `org:` subject; owner sessions are wallet addresses and can never match.
-   */
-  const organization = async (header?: string) => {
-    if (header?.startsWith('Bearer leash_')) return authenticateOrg(header);
-    const [session] = await sql<
-      { id: string }[]
-    >`SELECT o.id FROM platform_sessions s JOIN organizations o ON s.owner='org:' || o.id::text WHERE s.token_hash=${sha256(bearer(header))} AND s.expires_at>now() AND NOT o.disabled`;
-    if (!session) throw new ApiError(401, 'unauthorized', 'Your organization session has expired');
-    await rateLimit(sql, `org:${session.id}`, 60);
-    return session.id;
-  };
+  // Organization sessions share platform_sessions with an `org:` subject; owner sessions are
+  // wallet addresses, so neither can stand in for the other.
+  const organization = decisions.authenticateDashboard;
   const event = async (id: string, org?: string) => {
     uuid.parse(id);
     const [row] = await sql<

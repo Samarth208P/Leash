@@ -121,7 +121,7 @@ PR #4 landed the backend and local identity/contract tests. [PR #5](https://gith
 | **M0** | Repo skeleton for your folders. GitHub App created. Docker running locally. | Agree on the contract above and write `packages/shared`. |
 | **M1** | Participant flow and dashboard working against a mocked API. `provisionAgent`, `checkRuntime`, `runSampleTask` and the GitHub and operator checks working from a test script. | — |
 | **M2** | Sample organizer portal verifying real signed webhooks. | **Integration:** the real API calls the real functions. Run the full GitHub hackathon flow on Sepolia. |
-| **M3** | "Connect an existing agent" path in the participant UI. Declined-consent case with a clear "one action left". | The same request with an existing agent returns the same result shape. |
+| **M3** | "Connect an existing agent" path in the participant UI. Declined-consent case with a clear "one action left". Done in code (checked 2026-12-05): the dashboard's "Connect an existing agent" option, the participant's agent-control signature step, and a decline that says nothing was sent and how to continue. | The same request with an existing agent returns the same result shape. |
 | **M4** | Runtime metrics from your side: setup time, health-check latency, run duration, cost. Done in code (2026-12-05): metrics endpoint and dashboard card. | Demo run. |
 
 ## Next identity and account work

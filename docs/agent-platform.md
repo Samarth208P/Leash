@@ -36,7 +36,7 @@ Usage counts authorization reservations, not model tokens, monetary cost or comp
 
 ## API contract
 
-All paths below start with `/v1/platform`. JSON objects are strict. Organization endpoints use the existing organization bearer key. Dashboard routes (events, close, organization connections, activity and revoke) also accept a one-hour organization session from `POST /organization/session`, so the dashboard keeps only that session in its cookie, never the key. Owner endpoints use the opaque session returned by wallet sign-in. Responses are `no-store`; do not log bodies, cookies or callback queries. Global and principal rate limits apply. `POST /authorize` has its own budget per connection (60 decisions a minute by default) and does not spend the organization's management bucket, so one busy agent cannot deny the others.
+All paths below start with `/v1/platform`. JSON objects are strict. Organization endpoints use the existing organization bearer key. Dashboard routes (events, close, organization connections, activity and revoke) also accept a one-hour organization session from `POST /organization/session`, so a dashboard keeps only that session in its cookie, never the key. The same session works on `/v1/agent-requests`. Owner endpoints use the opaque session returned by wallet sign-in. Responses are `no-store`; do not log bodies, cookies or callback queries. Global and principal rate limits apply. `POST /authorize` has its own budget per connection (60 decisions a minute by default) and does not spend the organization's management bucket, so one busy agent cannot deny the others.
 
 | Endpoint | Authority | Behavior |
 | --- | --- | --- |
