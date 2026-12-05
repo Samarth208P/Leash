@@ -29,7 +29,7 @@ Part 1 is the work you run on your own machine and check by looking at it: the w
 | --- | --- |
 | 1 | Done: request-bound consent, GitHub App install and RainbowKit wallet connection (PRs #5, #12, #16). Still to confirm the "Done when" end to end with a real wallet and the GitHub App. |
 | 2 | Done in sam's Scout frontend (PR #11). |
-| 3 | Partial. The portal verifies a pasted signed result, discovers agents by ENS name and demonstrates "Connect with Leash" (sam, PR #13). It does not yet receive Leash's webhook, verify it and unlock the challenge. |
+| 3 | Done in code: the portal receives Leash's webhook at `/api/leash/webhook`, verifies both envelopes and admission, and unlocks `/challenge/<request_id>` (djay, 2026-12-05). The hosted portal still needs `LEASH_ORGANIZATION_ID` and `PORTAL_DATABASE_URL` set, then one real delivery to confirm the "Done when". |
 | 4 | Done (PR #12), except `checkRoster`: it exists, but no roster upload contract exists, so `team_membership` stays `unavailable`. |
 | 5 | Done to sam's design (`packages/agent`, `apps/api/src/services/runtime.ts`), accepted by djay on 2026-12-05. One runtime process serves every agent, with a per-request A2A endpoint and an Ed25519 key derived from a runtime seed, so the same `requestId` always gives the same agent. It reads only the approved **public** repository's README, with no model and no GitHub token, so no token can reach a prompt or log. Bounds are request size, concurrency and time limits in the process, not a Docker container per agent. Private repositories, a model and per-agent containers are not built. |
 | 6 | Done to the same design. `runtime` returns `reachable` with latency, or `unreachable` with the reason when the probe fails. `sample_task` runs `repo-summary-v1` and is passed only when an independent reread of the README at the same commit matches the agent's signed summary. There is no model, so there is no cost to report. |
@@ -114,7 +114,7 @@ Creation/refresh require Idempotency-Key. Results use versioned Ed25519 envelope
 
 ## Milestones
 
-PR #4 landed the backend and local identity/contract tests. [PR #5](https://github.com/Samarth208P/Leash/pull/5) landed the first participant UI. PR #7 verified the GitHub App setup. PR #12 added request-bound consent and GitHub verification, and PR #16 RainbowKit. Sam's PR #11 added the organizer dashboard and PR #13 the managed agent runtime, ENS discovery and reusable agent connections. Still open: the portal webhook (M2), the hosted Sepolia run, approval previews in the participant flow, the runtime receipt tool and the M4 metrics.
+PR #4 landed the backend and local identity/contract tests. [PR #5](https://github.com/Samarth208P/Leash/pull/5) landed the first participant UI. PR #7 verified the GitHub App setup. PR #12 added request-bound consent and GitHub verification, and PR #16 RainbowKit. Sam's PR #11 added the organizer dashboard and PR #13 the managed agent runtime, ENS discovery and reusable agent connections. The portal webhook receiver landed next (row 3); it still needs hosted configuration and one real delivery for M2. Still open: the hosted Sepolia run, approval previews in the participant flow, the runtime receipt tool and the M4 metrics.
 
 | # | Part 1 (djay) | Together |
 | --- | --- | --- |
@@ -126,7 +126,7 @@ PR #4 landed the backend and local identity/contract tests. [PR #5](https://gith
 
 ## Next identity and account work
 
-Request-bound consent and GitHub verification are done (PR #12). Next: the receiving portal's webhook (row 3), then the two approval previews in the participant flow (coordinate with sam; `pnpm demo:review` shows them), then the runtime receipt tool. Portal discovery by ENS name has a first version from sam. Follow the [identity and governed-account plan](docs/identity-and-accounts/README.md) for dependencies, dated evidence and acceptance checks.
+Request-bound consent and GitHub verification are done (PR #12). The receiving portal's webhook (row 3) is built; confirm it with a real delivery once the hosted portal is configured. Next: the two approval previews in the participant flow (coordinate with sam; `pnpm demo:review` shows them), then the runtime receipt tool. Portal discovery by ENS name has a first version from sam. Follow the [identity and governed-account plan](docs/identity-and-accounts/README.md) for dependencies, dated evidence and acceptance checks.
 
 ## How to work through it
 

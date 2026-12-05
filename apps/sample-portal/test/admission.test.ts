@@ -1,9 +1,7 @@
 /// <reference lib="dom" />
-import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-import { createResultSigner } from '@leash/identity';
-import { checkNames } from '@leash/shared';
 import { inspectResult } from '../src/app/verify.js';
+import { address, hash, org, report, request, run, signer } from './fixtures.js';
 
 const chain = vi.hoisted(() => ({ discovery: vi.fn(), policy: vi.fn(), receipt: vi.fn() }));
 vi.mock('@leash/identity', async (importOriginal) => ({
@@ -13,74 +11,6 @@ vi.mock('@leash/identity', async (importOriginal) => ({
   readAccountPolicy: chain.policy,
   readResearchReceipt: chain.receipt,
 }));
-const signer = createResultSigner(
-  generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
-);
-const org = randomUUID(),
-  request = randomUUID(),
-  run = randomUUID(),
-  address = '0x' + '12'.repeat(20),
-  hash = '0x' + '34'.repeat(32);
-function report(
-  age: Partial<Record<(typeof checkNames)[number], number>> = {},
-  expiredWallet = false,
-) {
-  const time = new Date().toISOString(),
-    expiry = new Date(Date.now() + 240000).toISOString();
-  return signer.sign({
-    version: '1',
-    request_id: request,
-    organization_id: org,
-    reference: 'sample',
-    state: 'completed',
-    requested_checks: checkNames.filter(
-      (n) => !['team_membership', 'proof_of_personhood'].includes(n),
-    ),
-    created_at: time,
-    deadline: expiry,
-    agent: {
-      id: 'agent',
-      mode: 'provisioned',
-      wallets: [],
-      ens: 'agent.onleash.eth',
-      governed_account: {
-        chain_id: 11155111,
-        address,
-        operator: address,
-        executor: address,
-        recovery: address,
-        broadcaster: address,
-      },
-    },
-    checks: Object.fromEntries(
-      checkNames.map((name) => [
-        name,
-        {
-          result: name === 'runtime' ? 'reachable' : name === 'sample_task' ? 'passed' : 'verified',
-          observed_at: new Date(Date.now() - (age[name] ?? 0)).toISOString(),
-          expires_at:
-            name === 'agent_wallet_control' && expiredWallet
-              ? new Date(Date.now() - 1).toISOString()
-              : expiry,
-          method: name === 'agent_wallet_control' ? 'signed_challenge' : 'test',
-          detail:
-            name === 'agent_wallet_control'
-              ? { role: 'agent_wallet', chain_id: 11155111 }
-              : { rubric: 'repo-summary-v1' },
-          evidence:
-            name === 'agent_wallet_control'
-              ? [{ kind: 'challenge_id', ref: randomUUID() }]
-              : [{ kind: 'task_digest', ref: hash }],
-        },
-      ]),
-    ),
-    latest_run_id: run,
-    run_id: run,
-    issued_at: time,
-    expires_at: expiry,
-    failed_steps: [],
-  });
-}
 describe('receiver admission', () => {
   let current = true;
   let fetchResult: ReturnType<typeof vi.fn>;

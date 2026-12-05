@@ -41,7 +41,7 @@ For rollback, promote a previous **migration-0003-compatible** deployment. API r
 
 - API: `DATABASE_URL` (restricted session-pooler login), `DATABASE_SCHEMA=leash`, `LEASH_SIGNING_KEY`, `LEASH_SETUP_SECRET`, `PUBLIC_API_URL=https://onleash-api.vercel.app`, read-only `LEASH_SEPOLIA_RPC_URL`.
 - Web: `LEASH_API_URL=https://onleash-api.vercel.app`, `NEXT_PUBLIC_RECEIVER_URL=https://onleash-portal.vercel.app`. Extension wallets work without a Reown project ID.
-- Portal: API/web/portal origins, dedicated `LEASH_ORGANIZATION_KEY`, `LEASH_EVENT_ID`, role `Researcher`, resource `demo:research`, action `tasks:read`, and public Sepolia RPC.
+- Portal: API/web/portal origins, dedicated `LEASH_ORGANIZATION_KEY`, `LEASH_EVENT_ID`, role `Researcher`, resource `demo:research`, action `tasks:read`, and public Sepolia RPC. The webhook receiver also needs `LEASH_ORGANIZATION_ID` and `PORTAL_DATABASE_URL` (its own `portal` schema); until both are set, `/api/leash/webhook` answers 503 and Leash keeps retrying.
 
 The configured event is explicitly a demonstration resource, with 20 authorized calls per agent and expiry **2027-01-05 00:00 IST**. Create a new event and update portal configuration when it expires; do not silently extend existing consent. The demo organization credential is stored privately on Sam's machine at `%USERPROFILE%\.leash\services\leash\hosted-demo-organization.json`; use it in the organization workspace or qualification dashboard. It is not a public example key. There is no public organization signup.
 

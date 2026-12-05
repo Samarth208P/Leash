@@ -41,6 +41,10 @@ The participant page connects wallets through RainbowKit. Browser-extension wall
 
 The [runtime package](../packages/agent/README.md) serves request-specific agent cards and signed research responses. It uses a deterministic public-repository task. No model API key is needed. Set the runtime origin and shared job secret on the API and runtime. Keep the separate agent seed only on the runtime. Set executor, broadcaster and recovery addresses on the API when provisioning governed accounts. The receiver needs the trusted API, RPC and receipt deployment only.
 
+### Receiving portal webhook
+
+`apps/sample-portal` receives Leash's webhook at `/api/leash/webhook` and unlocks `/challenge/<request_id>`. Set `LEASH_ORGANIZATION_ID` to the organization the portal serves, and `PORTAL_DATABASE_URL` to a Postgres connection. A Supabase pooler URL works; use a role limited to the portal's own schema where possible. The portal creates the `PORTAL_DATABASE_SCHEMA` schema (default `portal`) on first use and touches nothing else. The organizer sets the request's `webhook_url` to `<portal origin>/api/leash/webhook`. See the [portal README](../apps/sample-portal/README.md#webhook-receiver).
+
 ### Public URLs
 
 The user has no public hosting yet and wants a public demo. Use a [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) for a temporary development preview of an already validated local service. It needs no account, domain or token. Example: `cloudflared tunnel --url http://127.0.0.1:3002`. Keep the origin on loopback; never tunnel PostgreSQL, Docker, a debug server or wallet files.
