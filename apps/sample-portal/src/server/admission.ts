@@ -1,8 +1,9 @@
-import { qualifiedDigest, type CheckName } from '@leash/shared';
+import { qualifiedDigest, resultPayloadSchema, type CheckName } from '@leash/shared';
 import {
   createIdentityClient,
   readAccountPolicy,
   readResearchReceipt,
+  verifyEnvelope,
   verifyOnleashDiscovery,
   verifyResult,
 } from '@leash/identity';
@@ -23,6 +24,34 @@ export const requiredChecks: CheckName[] = [
 
 export type Verified = ReturnType<typeof verifyResult>;
 
+/**
+ * Throws unless Leash signed the report, it names this organization and request, it is the
+ * request's latest run, and it is inside its validity window. Unlike `verifyReport`, it says
+ * nothing about whether the checks passed: an authentic failed run is still an authentic answer.
+ */
+export function verifyAuthentic(
+  envelope: Envelope,
+  jwks: Parameters<typeof verifyResult>[1],
+  organizationId: string,
+  requestId: string,
+  now = Date.now(),
+): Verified {
+  const payload = resultPayloadSchema.parse(verifyEnvelope(envelope, jwks));
+  if (
+    payload.organization_id !== organizationId ||
+    payload.request_id !== requestId ||
+    payload.run_id !== payload.latest_run_id
+  )
+    throw new Error('Result audience or run does not match');
+  if (
+    Date.parse(payload.issued_at) > now + 5000 ||
+    Date.parse(payload.expires_at) <= now ||
+    Date.parse(payload.deadline) <= now
+  )
+    throw new Error('Result is expired or not yet valid');
+  return payload;
+}
+
 /** Throws when the signature, audience, freshness or a required check does not hold. */
 export function verifyReport(
   envelope: Envelope,
@@ -39,9 +68,18 @@ export function verifyReport(
 }
 
 export type Admission = {
-  /** `error` means the evidence could not be read right now; a retry may succeed. */
+  /**
+   * `withheld` is a final answer about this run. `error` (evidence unreadable) and
+   * `not_evaluated` (receiver not configured) mean nothing was decided, so a retry may succeed.
+   */
   status: 'eligible' | 'withheld' | 'not_evaluated' | 'error';
   message: string;
+};
+
+/** The decision for an authentic run whose required checks did not all pass. */
+export const notQualified: Admission = {
+  status: 'withheld',
+  message: 'Ineligible. A required check failed or is no longer current.',
 };
 
 const addr = (value: string) =>
@@ -59,19 +97,21 @@ export async function evaluateAdmission(
   v: Verified,
   recheck: () => unknown,
 ): Promise<Admission> {
-  const rpc = process.env.LEASH_SEPOLIA_RPC_URL;
-  const receipt = process.env.LEASH_RECEIPT_ADDRESS;
-  if (!rpc || !receipt || !/^0x[0-9a-fA-F]{40}$/.test(receipt))
-    return {
-      status: 'not_evaluated',
-      message: 'Not evaluated. The receiver needs a configured Sepolia RPC and receipt contract.',
-    };
+  // What the report itself says comes first: an incomplete run is ineligible however the
+  // receiver is configured, so that answer is final and does not depend on chain settings.
   const agent = v.agent,
     account = agent?.governed_account;
   if (!agent || !account || v.state !== 'completed' || v.failed_steps.length)
     return {
       status: 'withheld',
       message: 'Ineligible. The report has incomplete checks or lacks a governed account.',
+    };
+  const rpc = process.env.LEASH_SEPOLIA_RPC_URL;
+  const receipt = process.env.LEASH_RECEIPT_ADDRESS;
+  if (!rpc || !receipt || !/^0x[0-9a-fA-F]{40}$/.test(receipt))
+    return {
+      status: 'not_evaluated',
+      message: 'Not evaluated. The receiver needs a configured Sepolia RPC and receipt contract.',
     };
   try {
     const expectedResultHash = qualifiedDigest(v.checks.sample_task);

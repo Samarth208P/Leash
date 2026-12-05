@@ -1,6 +1,13 @@
 import { verifyEnvelope } from '@leash/identity';
 import { z } from 'zod';
-import { evaluateAdmission, verifyReport, type Verified } from './admission';
+import {
+  evaluateAdmission,
+  notQualified,
+  verifyAuthentic,
+  verifyReport,
+  type Admission,
+  type Verified,
+} from './admission';
 import type { PortalStore } from './store';
 import { envelopeSchema, trustedKeys } from './trust';
 
@@ -21,8 +28,10 @@ const reply = (status: number, body: Record<string, unknown>): WebhookReply => (
 
 /**
  * Leash retries 408/425/429/5xx and treats every other status as final. Reply 503 only when a
- * retry could succeed (keys, store or chain evidence unavailable); a bad signature, a foreign
- * organization or an ineligible report are final and acknowledged.
+ * retry could succeed (keys, store, receiver configuration or chain evidence unavailable): such a
+ * delivery is not recorded, so its retry is evaluated again. A bad signature, a foreign
+ * organization or an unauthentic report is final and changes nothing. An authentic run that does
+ * not qualify is final too, and is recorded as a locked decision so it replaces an older unlock.
  */
 export async function receiveWebhook(
   raw: string,
@@ -62,16 +71,31 @@ export async function receiveWebhook(
   } catch {
     return reply(503, { error: 'store_unavailable' });
   }
-  const verify = () => verifyReport(delivery.result, jwks, organizationId, delivery.request_id);
+  // Authenticity first: only a report Leash signed for this request, as its latest run and still
+  // inside its validity window, may change the decision. Retries carry identical bytes, so a
+  // report that fails here will not improve and is acknowledged without being recorded.
   let v: Verified;
   try {
-    v = verify();
+    v = verifyAuthentic(delivery.result, jwks, organizationId, delivery.request_id);
   } catch {
-    // Retries carry identical bytes, so a stale or incomplete report will not improve.
     return reply(200, { received: true, unlocked: false, reason: 'report_not_accepted' });
   }
-  const admission = await evaluateAdmission(delivery.result, v, verify);
-  if (admission.status === 'error') return reply(503, { error: 'evidence_unavailable' });
+  // Then qualification: an authentic run whose required checks did not all pass is a final,
+  // locked answer for this request, even when an earlier run had unlocked it.
+  const verify = () => verifyReport(delivery.result, jwks, organizationId, delivery.request_id);
+  let admission: Admission, qualified: boolean;
+  try {
+    verify();
+    qualified = true;
+  } catch {
+    qualified = false;
+  }
+  if (qualified) {
+    admission = await evaluateAdmission(delivery.result, v, verify);
+    if (admission.status === 'error') return reply(503, { error: 'evidence_unavailable' });
+    if (admission.status === 'not_evaluated')
+      return reply(503, { error: 'receiver_not_configured' });
+  } else admission = notQualified;
   const unlocked = admission.status === 'eligible';
   try {
     await store.record(delivery.delivery_id, {
@@ -87,5 +111,9 @@ export async function receiveWebhook(
   } catch {
     return reply(503, { error: 'store_unavailable' });
   }
-  return reply(200, { received: true, unlocked });
+  return reply(200, {
+    received: true,
+    unlocked,
+    ...(qualified ? {} : { reason: 'not_qualified' }),
+  });
 }
