@@ -27,23 +27,22 @@ Part 1 is the work you run on your own machine and check by looking at it: the w
 
 | # | Status |
 | --- | --- |
-| 1 | Done: request-bound consent, GitHub App install and RainbowKit wallet connection (PRs #5, #12, #16), restyled with the rest of the web app (PR #28). Still to confirm the "Done when" end to end with a real wallet and the GitHub App. |
+| 1 | Done: request-bound consent, GitHub App install and RainbowKit wallet connection (PRs #5, #12, #16), restyled with the rest of the web app (PR #28). PR #25 added wallet reconnection after provisioning and the separate publication and policy approvals. Sam's live run of a real request passed all eight checks, including GitHub access and wallet control, but signed through a local signing process, not a browser wallet. Still to confirm the "Done when" with a browser wallet. |
 | 2 | Done in sam's Scout frontend (PR #11). The dashboard keeps a one-hour organization session instead of the key (PR #27) and was restyled (PR #28). |
-| 3 | Done in code: the portal receives Leash's webhook at `/api/leash/webhook`, verifies both envelopes and admission, and unlocks `/challenge/<request_id>` (PR #20). PR #29 fixed issues #23 (an authentic failed run now relocks an earlier unlock) and #24 (a receiver without chain configuration replies 503, so the delivery is retried). The hosted portal still needs `LEASH_ORGANIZATION_ID` and `PORTAL_DATABASE_URL` set, then one real delivery to confirm the "Done when". |
-| 4 | Done (PR #12), except `checkRoster`: it exists, but no roster upload contract exists, so `team_membership` stays `unavailable`. djay proposed one in [docs/roster-proposal.md](docs/roster-proposal.md). Waiting for sam's review and answers to its four open questions; no reply yet. |
-| 5 | Done to sam's design (`packages/agent`, `apps/api/src/services/runtime.ts`), accepted by djay on 2026-12-05. One runtime process serves every agent, with a per-request A2A endpoint and an Ed25519 key derived from a runtime seed, so the same `requestId` always gives the same agent. It reads only the approved **public** repository's README, with no model and no GitHub token, so no token can reach a prompt or log. Bounds are request size, concurrency and time limits in the process, not a Docker container per agent. Private repositories, a model and per-agent containers are not built. |
+| 3 | Done: the portal receives Leash's webhook at `/api/leash/webhook`, verifies both envelopes and admission, and unlocks `/challenge/<request_id>` (PR #20). PR #29 fixed issues #23 (an authentic failed run now relocks an earlier unlock) and #24 (a receiver without chain configuration replies 503, so the delivery is retried). Confirmed live on 2026-12-05 (PR #25): the hosted portal received a real signed delivery on its first attempt and unlocked the challenge for request `fe2ea02d`. The challenge page now rechecks current qualification on every load, so an expired or superseded result relocks it. |
+| 4 | Done. The GitHub App and operator checks landed in PR #12. Sam accepted the [roster proposal](docs/roster-proposal.md) and built it in PR #25: a request carries an immutable roster of 1–500 addresses, entered in the dashboard and stored sorted and lowercase. `team_membership` checks the consenting operator against it, and the evidence holds only the roster's digest. |
+| 5 | Done to sam's design (`packages/agent`, `apps/api/src/services/runtime.ts`), accepted by djay on 2026-12-05. One runtime process serves every agent, with a per-request A2A endpoint and an Ed25519 key derived from a runtime seed, so the same `requestId` always gives the same agent. It reads only the approved **public** repository's README, with no model and no GitHub token, so no token can reach a prompt or log. Bounds are request size, concurrency and time limits in the process, not a Docker container per agent. Private repositories, a model and per-agent containers are not built. PR #25 added the receipt tool: the runtime signs a receipt of its own recent research for the governed account, with the signer chosen explicitly (`LEASH_RECEIPT_SIGNER=wallet` or `runtime`). |
 | 6 | Done to the same design. `runtime` returns `reachable` with latency, or `unreachable` with the reason when the probe fails. `sample_task` runs `repo-summary-v1` and is passed only when an independent reread of the README at the same commit matches the agent's signed summary. There is no model, so there is no cost to report. |
 
-Still open (2026-12-05). Code is left only in the first two items; the rest are confirmations and live runs.
+Still open (updated 2026-12-05, after PR #25). The roster, the receipt tool, the hosted delivery and the live Sepolia run are done. No code is left in Part 1; what remains is evidence and the submission.
 
 | Item | Kind | Waiting on |
 | --- | --- | --- |
-| Row 4: roster contract and `team_membership` | Code, after agreement | sam's review of the roster proposal |
-| Runtime receipt tool | Code, after agreement | Where the executor key lives (with sam), faucet funds, approval for live signing |
-| Row 1: real-wallet and GitHub App run | Confirmation | Reown project ID and a real-wallet test |
-| Row 3: one real hosted delivery | Configuration, then confirmation | Hosted portal environment |
-| M2: full GitHub hackathon flow on Sepolia | Live run, together | The receipt tool, funds and approval |
-| M4: demo run | Live run, together | M2 |
+| Row 1: browser-wallet run | Confirmation | A participant run with a browser wallet through RainbowKit |
+| Public rejected action on Sepolia | Live run, together | Its own reviewed scope. The helper and fork test are ready; the diagnostic is capped at 0.016 test ETH of gas |
+| M4: demo and sponsor submission | Live run, together | The demo video, the feedback form and the submission |
+
+The M2 flow ran live on Sepolia on 2026-12-05: bootstrap, agent ENS name and ERC-8004 identity, restricted account, receipt and portal admission. Evidence: [onleash-qualified-agent.json](docs/deployments/onleash-qualified-agent.json) and [onleash-operations-live.json](docs/deployments/onleash-operations-live.json).
 
 ## Organization launch task (2026-12-05)
 
