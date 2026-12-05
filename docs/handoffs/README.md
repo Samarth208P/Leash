@@ -34,6 +34,8 @@ Set the real PR link before merge when available. The PR's final merger comment 
 
 Current notes:
 
+- [2026-12-05 — djay — bootstrap test checks reviewed bytes](2026-12-05-djay-bootstrap-test-ci.md)
+
 - [2026-12-05 — djay — djay.md status update](2026-12-05-djay-status-update.md)
 
 - [2026-12-05 — djay — portal webhook fixes (#23, #24)](2026-12-05-djay-portal-webhook-fixes.md)

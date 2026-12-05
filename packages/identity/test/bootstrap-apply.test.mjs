@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 import { privateKeyToAccount } from 'viem/accounts';
-import { keccak256, parseTransaction } from 'viem';
+import { keccak256, parseTransaction, toHex } from 'viem';
 import { isolatedResolverDeployment } from '../dist/index.js';
 import {
   applyValidatedBootstrap,
@@ -17,8 +17,32 @@ const root = fileURLToPath(new URL('../../../', import.meta.url));
 const json = async (path) => JSON.parse(await readFile(join(root, path), 'utf8'));
 const reviewed = await json('packages/identity/bootstrap-proposal.json');
 const manifest = await json('docs/deployments/onleash-operations-proposed.json');
-const artifact = await json('contracts/out/ResearchReceipt.sol/ResearchReceipt.json');
 const source = await readFile(join(root, 'contracts/src/ResearchReceipt.sol'), 'utf8');
+// These tests use the reviewed bytes, not a fresh compile: a build made with a different
+// toolchain does not reproduce them byte for byte, so the exact-bytecode check fails in CI.
+// Operators still validate against their own compiled artifact.
+// - Creation bytecode: the reviewed deploy calldata minus its one ABI-encoded address argument.
+// - Runtime bytecode: the deployed contract, with the organizer immutable zeroed. The validator
+//   checks it against receipt.expected_runtime_keccak256 in the reviewed plan.
+const reviewedRuntime = await json('packages/identity/test/research-receipt-reviewed.json');
+const artifact = {
+  abi: [
+    {
+      type: 'constructor',
+      inputs: [{ name: 'organizer_', type: 'address' }],
+      stateMutability: 'nonpayable',
+    },
+  ],
+  bytecode: { object: reviewed.transactions[0].data.slice(0, -64) },
+  deployedBytecode: reviewedRuntime.deployedBytecode,
+  metadata: {
+    sources: {
+      'src/ResearchReceipt.sol': {
+        keccak256: keccak256(toHex(source.replace(/\r\n/g, '\n'))),
+      },
+    },
+  },
+};
 const requestId = '11111111-2222-4333-8444-555555555555';
 const fixture = () => {
   const plan = JSON.parse(JSON.stringify(reviewed));
@@ -104,6 +128,19 @@ test('only the exact reviewed source, roles, destinations, calldata, nonce and s
       reviewed,
     }),
   );
+  const tampered = (bytecode, text = source) =>
+    validateBootstrapPlan({
+      plan: fixture(),
+      requestId,
+      expectedHash: bootstrapPlanHash(fixture()),
+      manifest,
+      artifact: { ...artifact, bytecode: { object: bytecode } },
+      source: text,
+      reviewed,
+    });
+  const code = artifact.bytecode.object;
+  assert.throws(() => tampered(code.slice(0, -2) + (code.endsWith('00') ? '01' : '00')));
+  assert.throws(() => tampered(code, source + '\n// changed\n'));
 });
 
 // Public disposable test key. No network or real wallet file is used by these tests.
