@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { z } from 'zod';
-import { portalStore } from '../../../server/store';
+import { portalStore } from '../../../server/store.js';
 
 export const dynamic = 'force-dynamic';
 export const metadata = {

@@ -1,5 +1,5 @@
 import postgres from 'postgres';
-import { supabaseCa } from './supabase-ca';
+import { supabaseCa } from './supabase-ca.js';
 
 export type Unlock = {
   request_id: string;

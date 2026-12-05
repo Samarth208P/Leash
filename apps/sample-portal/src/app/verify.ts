@@ -1,7 +1,7 @@
 'use server';
 import { z } from 'zod';
-import { evaluateAdmission, verifyReport } from '../server/admission';
-import { envelopeSchema, trustedKeys } from '../server/trust';
+import { evaluateAdmission, verifyReport } from '../server/admission.js';
+import { envelopeSchema, trustedKeys } from '../server/trust.js';
 
 export async function inspectResult(raw: string, organizationId: string, requestId: string) {
   if (
