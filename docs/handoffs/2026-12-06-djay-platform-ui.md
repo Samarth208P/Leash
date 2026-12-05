@@ -3,7 +3,7 @@
 Date: 2026-12-06 (Asia/Calcutta)
 Author / branch: djay / `djay`
 Status: ready for review
-PR: not created yet
+PR: https://github.com/Samarth208P/Leash/pull/39
 Base: `main` at `3219151` (PR #38 merged)
 
 ## Significant change notice
