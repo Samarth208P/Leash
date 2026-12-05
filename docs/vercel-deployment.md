@@ -13,7 +13,7 @@ Owner: sam. Verified on 2026-12-05 (Asia/Calcutta). Vercel CLI 68.6.0; Node 22; 
 | API | https://onleash-api.vercel.app | `dpl_Daqd8BF1fUKGjyFgiHn2K5fkDtLe` |
 | API readiness | https://onleash-api.vercel.app/ready | Checks migration compatibility and SQL reachability, not complete sponsor qualification |
 
-The frontends call the trusted API from server components/actions. SQL credentials and report-signing keys are present only on the API project. The portal holds its own organization credential server-side. Production aliases are accessible without a Vercel login; preview/deployment-URL protection remains enabled. Git auto-deployment is not connected; deployments are explicit CLI operations from the reviewed working tree.
+The frontends call the trusted API from server components/actions. SQL credentials and report-signing keys are present only on the API project. The portal holds its own organization credential server-side. Production aliases are accessible without a Vercel login; preview/deployment-URL protection remains enabled. The `onleash` website and `onleash-portal` receiving demo are connected to `Samarth208P/Leash` through Vercel Git integration. Changes to `main` automatically create production deployments; branch previews are disabled. Their existing monorepo root/build settings and production-only environment variables are preserved. API/worker deployments still use the explicit staged CLI process below; they are not connected to Git auto-deployment.
 
 ## Runtime layout
 
