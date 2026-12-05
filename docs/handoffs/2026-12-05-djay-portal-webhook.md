@@ -39,6 +39,7 @@ Base: `main` at `51942fb` (PR #19 merged)
 - New portal env: `LEASH_ORGANIZATION_ID`, `PORTAL_DATABASE_URL`, `PORTAL_DATABASE_SCHEMA` (default `portal`).
 - New portal dependency: `postgres` 4.2.0, pinned exactly; the same version the API uses.
 - No change to the API, `packages/shared` or the Leash migrations.
+- `tsconfig.tests.json` now excludes `apps/sample-portal/**`, as it already did for `apps/web`. Turbopack can't resolve `.js` specifiers to `.ts` files, so the portal keeps extensionless imports, and its own Bundler-mode `typecheck` covers its tests.
 
 ## Validation
 
