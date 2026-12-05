@@ -60,7 +60,7 @@ flowchart LR
     G --> H[Verify evidence and decide admission]
 ```
 
-*Qualification architecture. The complete public on-chain run is still pending; local-fork validation is available below.*
+*One reviewed Sepolia request completed this flow on 5 December 2026: live identity, governed receipt, eight qualification checks and an unlocked receiving portal. [Public evidence](docs/deployments/onleash-qualified-agent.json).* 
 
 | Integration | Its job in Leash | Where to look |
 | --- | --- | --- |
@@ -77,11 +77,12 @@ Only the **result hash** belongs on-chain. Reports, repository contents, tokens 
 | **Hosted research workflow** | Wallet-owned organization/key recovery, managed creation, explicit connect-and-run, real public GitHub work, source-checked results and revoked-access denial passed against hosted services. [Current deployment and evidence](docs/handoffs/2026-12-05-sam-connected-workflows.md). |
 | **Hosted connections** | Wallet and agent signatures, popup consent, protected access, usage and revocation were exercised against the hosted API and Supabase. [Recorded browser evidence](docs/handoffs/2026-12-05-sam-hosted-deployment.md). |
 | **Sepolia parent identity** | `onleash.eth` is registered on **Sepolia · chain ID 11155111**. [Registration transaction ↗](https://sepolia.etherscan.io/tx/0xfa8a8dc4b1db2dcb9edc7c1b5c6174fa4c89847514d47af1575bb1eb27dd31cf) · [Address and resolver manifest](docs/deployments/onleash-sepolia.json). |
-| **Sepolia operational setup** | Eight reviewed transactions deployed ResearchReceipt and one isolated request resolver, granted registration-only issuance and funded dedicated senders. [Verified transactions and costs](docs/deployments/onleash-operations-live.json). Agent publication and admission remain separate pending steps. |
+| **Sepolia operational setup** | Eight reviewed transactions deployed ResearchReceipt and one isolated request resolver, granted registration-only issuance and funded dedicated senders. [Verified transactions and costs](docs/deployments/onleash-operations-live.json). |
+| **Public agent qualification** | The live ENS agent subname and ERC-8004 identity resolve to the approved runtime/account. Ten further transactions created the governed account, applied its restricted policy and recorded the research hash. All eight checks completed; the webhook delivered with HTTP 200 and the receiving portal unlocked. [Public transaction and admission evidence](docs/deployments/onleash-qualified-agent.json) · [Operational handoff](docs/handoffs/2026-12-05-sam-live-qualified-agent.md). |
 | **Local qualification rehearsal** | Signed consent, identity discovery, allowed receipt execution, forbidden-target rejection and receiver verification passed on a disposable Sepolia fork. [Rehearsal evidence](docs/handoffs/2026-12-05-sam-sponsor-qualification.md). No public transaction is broadcast by this rehearsal. |
-| **Complete public sponsor demo** | Still pending: live agent subname and ERC-8004 record, a Leash governed Account, public allowed/rejected transaction evidence, the 2–4 minute video and feedback-form submission. [Acceptance checklist](PARTNER_REQUIREMENTS.md) · [Builder feedback](FEEDBACK.md). |
+| **Complete public sponsor demo** | Public identity, governed Account, allowed receipt execution and qualified admission are verified. Still pending: public rejected-action evidence, the 2–4 minute video and feedback-form submission. [Acceptance checklist](PARTNER_REQUIREMENTS.md) · [Builder feedback](FEEDBACK.md). |
 
-Pinned integration packages: **`@bloxchain/sdk` 2.0.2** and **`@bloxchain/contracts` 2.0.0**. The parent name and upstream contracts are real deployments; they are not a claim that a Leash agent or governed Account has been published.
+Pinned integration packages: **`@bloxchain/sdk` 2.0.2** and **`@bloxchain/contracts` 2.0.0**. The public evidence describes one reviewed Sepolia request. Publication still requires explicit approvals and dedicated signing operations; qualification freshness is rechecked at admission. Free-tier availability and single-workstation pilot custody remain limitations.
 
 ### The boundary matters
 
@@ -91,7 +92,7 @@ Connection usage counts authorized operations, not model tokens. The protocol is
 
 ## Integrate your organization
 
-The hosted workflow supports wallet-owned organization creation, managed agent setup and durable repository research after connection. See the [connected user flow and architecture](docs/connected-workflows.md) and [validation/deployment status](docs/handoffs/2026-12-05-sam-connected-workflows.md). A research result is separate from ENS/ParticleCS qualification; live sponsor evidence remains required.
+The hosted workflow supports wallet-owned organization creation, managed agent setup and durable repository research after connection. See the [connected user flow and architecture](docs/connected-workflows.md) and [validation/deployment status](docs/handoffs/2026-12-05-sam-connected-workflows.md). A research result is separate from ENS/ParticleCS qualification; the [reviewed public run](docs/handoffs/2026-12-05-sam-live-qualified-agent.md) proves that additional path for one agent. Public rejected-action evidence remains outstanding.
 
 Open [organization setup](https://onleash-pearl.vercel.app/platform/organizations), publish access rules, and copy the generated server configuration. Follow the [organization quickstart](docs/organization-quickstart.md) for the receiving-app starter and an allow/revoke/deny rehearsal. Create an organization with your owner wallet or use an existing provisioned key. Store the one-time integration key on your receiving server; no Leash deployment is needed for hosted integrations.
 
