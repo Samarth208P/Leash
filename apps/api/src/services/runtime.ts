@@ -80,30 +80,45 @@ export async function performRuntimeCheck(
         ? await currentRevision(context.input.resource_scope.repo, signal)
         : null,
   };
-  const response = await fetch(endpoint, {
-    method: 'POST',
-    signal,
-    redirect: 'error',
-    headers: {
-      'content-type': 'application/json',
-      authorization: 'Bearer ' + jobToken(job, secret),
-    },
-    body: JSON.stringify({
-      jsonrpc: '2.0',
-      id: nonce,
-      method: 'message/send',
-      params: {
-        message: {
-          kind: 'message',
-          role: 'user',
-          messageId: nonce,
-          parts: [{ kind: 'data', data: job }],
-        },
-      },
-    }),
+  // A failed liveness probe is an observation (`unreachable`), not a missing check. Anything
+  // else that goes wrong stays `unavailable`; a cancelled operation still throws.
+  const unreachable = (reason: string, extra: Record<string, unknown> = {}): CheckOutcome => ({
+    result: 'unreachable',
+    method: 'signed_runtime_challenge',
+    observed_at: new Date().toISOString(),
+    detail: { reason, latency_ms: Date.now() - start, ...extra },
   });
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      method: 'POST',
+      signal,
+      redirect: 'error',
+      headers: {
+        'content-type': 'application/json',
+        authorization: 'Bearer ' + jobToken(job, secret),
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: nonce,
+        method: 'message/send',
+        params: {
+          message: {
+            kind: 'message',
+            role: 'user',
+            messageId: nonce,
+            parts: [{ kind: 'data', data: job }],
+          },
+        },
+      }),
+    });
+  } catch (error) {
+    if (name !== 'runtime' || context.signal.aborted) throw error;
+    return unreachable(signal.aborted ? 'timeout' : 'connection_failed');
+  }
   if (!response.ok) {
     await response.body?.cancel();
+    if (name === 'runtime') return unreachable('http_error', { http_status: response.status });
     if (name === 'sample_task' && response.status === 422)
       return {
         result: 'failed',
