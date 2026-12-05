@@ -2,7 +2,7 @@
 
 **Agent access, under your control.**
 
-[Open Leash](https://onleash-pearl.vercel.app/platform) · [Try the demo](https://onleash-portal.vercel.app/connect) · [Integrations](#built-for-ens--particlecs)
+[Open Leash](https://onleash-pearl.vercel.app/platform) · [Try the demo](https://onleash-portal.vercel.app/connect) · [Onchain evidence](https://onleash-pearl.vercel.app/evidence) · [Integrations](#built-for-ens--particlecs)
 
 AI agents are starting to work across apps, teams and events. Every new destination brings the same questions: **Whose agent is this? What can it do here? How do we cut off access?**
 
@@ -60,7 +60,7 @@ flowchart LR
     G --> H[Verify evidence and decide admission]
 ```
 
-*One reviewed Sepolia request completed this flow on 5 December 2026: live identity, governed receipt, eight qualification checks and an unlocked receiving portal. [Public evidence](docs/deployments/onleash-qualified-agent.json).*
+*One reviewed Sepolia request completed this flow on 5 December 2026: live identity, governed receipt, eight qualification checks and an unlocked receiving portal. [Public evidence](docs/deployments/onleash-qualified-agent.json), also shown with explorer links on the [evidence page](https://onleash-pearl.vercel.app/evidence).*
 
 | Integration | Its job in Leash | Where to look |
 | --- | --- | --- |
