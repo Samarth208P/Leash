@@ -1,24 +1,24 @@
 # Leash — ENS and ParticleCS acceptance plan
 
-Target partners: **ENS and ParticleCS**. Both are required for this hackathon build. Checked against the [official Agentic Markets prize page](https://ethglobal.com/events/agenticmarkets/prizes) on 2026-12-04. This is a build and submission checklist, not a claim of completed integration or prize eligibility. All boxes remain open until evidence exists.
+Target partners: **ENS and ParticleCS**. Both are required for this hackathon build. Checked against the [official Agentic Markets prize page](https://ethglobal.com/events/agenticmarkets/prizes) on 2026-12-04. This is a build and submission checklist, not a claim of completed integration or prize eligibility. A box is ticked only when linked evidence exists (status 2026-12-05).
 
 ## ENS requirements
 
 The ENSv2 agent-integration prize requires meaningful identity/discovery use, registered names resolving on Sepolia or Mainnet, functional behavior without hard-coded results, and a working live-demo link; video alone is insufficient. Mainnet is a bonus.
 
-- [ ] Real ENSv2 integration with registration and resolution evidence.
-- [ ] Registered agent name on an accepted network.
-- [ ] Receiving portal discovers and uses the agent through resolution.
-- [ ] Public working demo URL, with live chain reads and no fabricated check results.
+- [x] Real ENSv2 integration with registration and resolution evidence. The subname registration and record transactions, and verified `ens_binding` and `ens_resolution` checks: [evidence](docs/deployments/onleash-qualified-agent.json).
+- [x] Registered agent name on an accepted network: `agent-fe2ea02d43364531b0b95b1cab09c8e7.onleash.eth` on Sepolia.
+- [x] Receiving portal discovers and uses the agent through resolution: `apps/sample-portal/src/app/discover.ts`, and admission requires both ENS checks. The live portal unlocked on 2026-12-05.
+- [x] Public working demo URL, with live chain reads and no fabricated check results: https://onleash-pearl.vercel.app, https://onleash-portal.vercel.app, and the [evidence page](https://onleash-pearl.vercel.app/evidence).
 
 ## ParticleCS requirements
 
 Use current public `@bloxchain/contracts` and `@bloxchain/sdk`, official deployment addresses, and at least one governed Account on a supported network. Provide a public repository with setup, architecture and explorer/transaction links; a 2–4-minute video demonstrating permitted and rejected on-chain actions; root-level `FEEDBACK.md`; and the completed Builder Feedback Form linking the repository and feedback file. Note form completion in the submission.
 
-- [ ] Required packages, official addresses, supported network, and deployed governed Account.
-- [ ] Public repository and reproducible setup with on-chain evidence.
-- [ ] Video showing both execution outcomes.
-- [ ] Root-level feedback file, submitted form, and submission acknowledgement.
+- [x] Required packages, official addresses, supported network, and deployed governed Account: SDK 2.0.2, contracts 2.0.0, Sepolia, and account `0x2aB9A61374476420A5Af7b86FB0aFa5bF2CC6a81` ([evidence](docs/deployments/onleash-qualified-agent.json)).
+- [x] Public repository and reproducible setup with on-chain evidence: this repository, [local setup](docs/local-setup.md) and the [deployment records](docs/deployments).
+- [ ] Video showing both execution outcomes. It waits on the public rejection; the [script](docs/demo-video-script.md) is ready.
+- [ ] Root-level feedback file, submitted form, and submission acknowledgement. [FEEDBACK.md](FEEDBACK.md) is written; the form and submission are not done.
 
 Source for both checklists: [partner prize requirements](https://ethglobal.com/events/agenticmarkets/prizes). Recheck before submission for changes.
 
@@ -54,10 +54,10 @@ Provisioning retries reuse the same identity and account. Refresh runs re-read c
 
 ## Integration gates
 
-- [ ] **G0 — Validate dependencies:** choose a controlled ENS parent; prove ENSv2 registration/resolution; verify current Bloxchain packages, official network addresses, factory deployment and permission configuration. Record versions and chain IDs. Sepolia is the preferred common network, subject to a successful deployment spike and funding/gas check.
-- [ ] **G1 — Complete the product flow:** onboarding, research agent, qualification, identity resolution, governed account configuration, signed result and portal admission.
-- [ ] **G2 — Prove permissions:** successful receipt submission and an on-chain policy rejection using the restricted executor; independently inspect policy and receipts.
-- [ ] **G3 — Publish and rehearse:** working hosted demo, public repo and setup instructions, evidence links, limitations, root feedback file, video, and completed sponsor form. Check the live demo from a fresh browser without developer credentials.
+- [x] **G0 — Validate dependencies:** choose a controlled ENS parent; prove ENSv2 registration/resolution; verify current Bloxchain packages, official network addresses, factory deployment and permission configuration. Record versions and chain IDs. Sepolia is the preferred common network, subject to a successful deployment spike and funding/gas check.
+- [x] **G1 — Complete the product flow:** onboarding, research agent, qualification, identity resolution, governed account configuration, signed result and portal admission.
+- [ ] **G2 — Prove permissions:** successful receipt submission and an on-chain policy rejection using the restricted executor; independently inspect policy and receipts. The receipt is done; the public rejection is pending (fork-tested, and its read-only prepare step passed on 2026-12-05).
+- [ ] **G3 — Publish and rehearse:** working hosted demo, public repo and setup instructions, evidence links, limitations, root feedback file, video, and completed sponsor form. Check the live demo from a fresh browser without developer credentials. Done: the hosted demo, the public repository and the evidence links. Pending: the video and the form.
 
 Complete G0–G3 before secondary requester types, fleet management, payments, trading, or additional sponsors. Existing-agent support remains a product goal; prioritize one real provisioning path for the first complete demo.
 

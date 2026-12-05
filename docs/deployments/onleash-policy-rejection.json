@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "status": "not_run",
+  "chain_id": 11155111,
+  "request_id": "fe2ea02d-4336-4531-b0b9-5b1cab09c8e7",
+  "note": "The public Bloxchain policy rejection has not run yet. packages/identity/scripts/publish-rejection.mjs replaces this file with the mined transaction after rechecking it on Sepolia."
+}
