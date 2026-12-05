@@ -34,6 +34,8 @@ Set the real PR link before merge when available. The PR's final merger comment 
 
 Current notes:
 
+- [2026-12-05 — djay — public policy rejection published](2026-12-05-djay-rejection-published.md)
+
 - [2026-12-05 — djay — rejection publishing, checklist and submission draft](2026-12-05-djay-rejection-publishing.md)
 
 - [2026-12-05 — djay — submission prep: feedback, video script, rejection check](2026-12-05-djay-submission-prep.md)

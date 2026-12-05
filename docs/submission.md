@@ -3,7 +3,6 @@
 A draft to paste into the ETHGlobal Agentic Markets form. Every value is from the live run on 2026-12-05. Before submitting:
 
 - add the video link;
-- add the rejected-transaction link, once the public rejection is published;
 - recheck the [prize requirements](https://ethglobal.com/events/agenticmarkets/prizes), in case they changed.
 
 ## Project name
@@ -61,7 +60,7 @@ The demo flow is a GitHub research agent joining a hackathon. The agent research
 
 - **Governed account:** `0x2aB9A61374476420A5Af7b86FB0aFa5bF2CC6a81` on Sepolia.
 - **Permitted action:** the [research receipt](https://sepolia.etherscan.io/tx/0x5d2929229026b8fd236e8959310955a380b0655de4114155d7de4c94beffd253), mined with exactly one completed inner execution.
-- **Rejected action:** _add the mined `TargetNotWhitelisted` transaction once published._ It is a scripted negative test with the same restricted executor, not an agent decision.
+- **Rejected action:** the [policy rejection](https://sepolia.etherscan.io/tx/0x7e8dc19f7f03bf03c88971aa54847cab36816559b67154cc3dccf1b3aaeae91e), mined in block 12277394 and reverted by Bloxchain with `TargetNotWhitelisted`. It is a scripted negative test with the same restricted executor, not an agent decision.
 - **Feedback:** [FEEDBACK.md](https://github.com/Samarth208P/Leash/blob/main/FEEDBACK.md). The Builder Feedback Form was submitted on _add the date_.
 
 ## Limitations to state honestly
