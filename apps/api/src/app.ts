@@ -46,6 +46,8 @@ export interface AppOptions {
   chainConfig?: Omit<ChainPlanConfig, 'PUBLIC_API_URL'>;
   adapters?: Adapters;
   organizationRateLimit?: number;
+  /** Decisions per connection per minute; separate from the organization's management bucket. */
+  authorizeRateLimit?: number;
   logger?: boolean;
 }
 const idSchema = z.string().uuid();
@@ -164,17 +166,24 @@ export function buildApp(options: AppOptions) {
       request_id: request.id,
     });
   });
-  const authenticate = async (authorization: string | undefined) => {
+  const verifyOrganization = async (authorization: string | undefined) => {
     if (!authorization?.startsWith('Bearer ') || authorization.length > 256)
       throw new ApiError(401, 'unauthorized', 'A valid organization API key is required');
     const [org] = await sql<
       { id: string }[]
     >`SELECT id FROM organizations WHERE api_key_hash = ${sha256(authorization.slice(7))} AND disabled = false`;
     if (!org) throw new ApiError(401, 'unauthorized', 'A valid organization API key is required');
-    await rateLimit(sql, `org:${org.id}`, options.organizationRateLimit ?? 60);
     return org.id;
   };
-  registerPlatform(app, sql, publicUrl.origin, authenticate);
+  const authenticate = async (authorization: string | undefined) => {
+    const id = await verifyOrganization(authorization);
+    await rateLimit(sql, `org:${id}`, options.organizationRateLimit ?? 60);
+    return id;
+  };
+  registerPlatform(app, sql, publicUrl.origin, authenticate, {
+    verifyOrganization,
+    authorizeRateLimit: options.authorizeRateLimit ?? 60,
+  });
   const owned = async (orgId: string, id: string) => {
     idSchema.parse(id);
     const [row] = await sql<

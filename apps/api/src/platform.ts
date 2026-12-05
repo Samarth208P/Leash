@@ -71,6 +71,11 @@ export function registerPlatform(
   sql: Database,
   origin: string,
   authenticateOrg: (header?: string) => Promise<string>,
+  decisions: {
+    /** Checks the organization key without charging the organization's management bucket. */
+    verifyOrganization: (header?: string) => Promise<string>;
+    authorizeRateLimit: number;
+  },
 ) {
   const prefix = '/v1/platform';
   const owner = async (header?: string) => {
@@ -444,7 +449,7 @@ export function registerPlatform(
     return { access_token: token, connection_id: id, expires_at: expires };
   });
   app.post(prefix + '/authorize', async (request) => {
-    const org = await authenticateOrg(request.headers.authorization);
+    const org = await decisions.verifyOrganization(request.headers.authorization);
     const input = z
       .object({
         connection_id: uuid,
@@ -458,6 +463,9 @@ export function registerPlatform(
       .string()
       .regex(/^[A-Za-z0-9_.:-]{8,128}$/)
       .parse(request.headers['idempotency-key']);
+    // Each connection has its own decision budget, so one busy agent cannot deny every other
+    // participant (or the organization's own API calls) for the rest of the minute.
+    await rateLimit(sql, `authorize:${org}:${input.connection_id}`, decisions.authorizeRateLimit);
     const hash = sha256(JSON.stringify({ action: input.action, resource: input.resource }));
     return sql.begin(async (tx) => {
       const [c] = await tx<

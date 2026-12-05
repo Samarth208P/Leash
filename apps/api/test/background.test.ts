@@ -79,4 +79,15 @@ describe('background workers', () => {
     expect(webhooks).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
   });
+  it('runs an optional maintenance task on its own queue', async () => {
+    const tasks = {
+      checks: vi.fn(async () => {}),
+      webhooks: vi.fn(async () => {}),
+      maintenance: vi.fn(async () => {}),
+    };
+    const workers = startBackgroundWorkers(tasks, vi.fn());
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(tasks.maintenance).toHaveBeenCalledTimes(2);
+    await workers.stop();
+  });
 });

@@ -34,6 +34,8 @@ Set the real PR link before merge when available. The PR's final merger comment 
 
 Current notes:
 
+- [2026-12-05 — djay — platform decision limit and cleanup](2026-12-05-djay-platform-limits.md)
+
 - [2026-12-05 — djay — rows 5–6 runtime acceptance](2026-12-05-djay-runtime-unreachable.md)
 
 - [2026-12-05 — sam — reusable agent connections](2026-12-05-sam-agent-platform.md)

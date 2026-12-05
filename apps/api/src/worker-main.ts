@@ -2,7 +2,7 @@ import { createResultSigner } from '@leash/identity';
 import { bounded } from './adapters.js';
 import { startBackgroundWorkers } from './background.js';
 import { loadConfig } from './config.js';
-import { assertMigrationReady, connectDatabase } from './database.js';
+import { assertMigrationReady, connectDatabase, pruneExpired, throttled } from './database.js';
 import { createAdapters } from './integrations.js';
 import { deliverOnce } from './outbox.js';
 import { readinessTimeoutMs } from './readiness.js';
@@ -24,6 +24,7 @@ try {
     {
       checks: () => runOnce(sql, adapters, signer),
       webhooks: () => deliverOnce(sql),
+      maintenance: throttled(60_000, () => pruneExpired(sql)),
     },
     (task) => console.error('Background operation failed:', task),
     5000,
