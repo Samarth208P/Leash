@@ -18,3 +18,17 @@ The user requests easier organization setup, a hosted demo, and completion of th
 Dependencies: existing free Vercel/Supabase services, dedicated funded testnet authorities, real wallet signatures, GitHub OAuth and runtime configuration. Report unavailable dependencies truthfully. No paid fallback or automatic merge.
 
 Validation and final evidence will be appended as each step completes. Current state is not a completion claim.
+
+## Implemented and checked
+
+- Guided `/platform/organizations`, read-only research preset and per-event integration configuration; backend enforcement and exact callback remain required. No public signup or shared demo credential exposure.
+- Request roster schema, dashboard field, current-consent adapter and digest evidence. The old roster assertion was updated for the additional evidence field.
+- Optional request-derived receipt signer, separate runtime executor seed, signed research-proof validation, bounded receipt-only payload and journaled CLI transport. Existing operator-wallet signing remains available when the runtime signer is not configured. New cards prefer their per-request executor; legacy cards retain the configured executor fallback.
+- **Please take note — critical change:** optional runtime custody of restricted executor keys. **Impact:** only configured runtimes can sign their recent research receipt, without ETH or operator authority. **Action required:** provision a separate secret only in the runtime, pin the receipt and fee cap, and validate fork execution before enabling public signing. Never put the executor seed in the API or frontend.
+- Shared organization-session decisions recorded on the PR 26 handoff. README credits Codex/Claude and states agent disablement is permanent.
+- Supabase admin connection verified as postgres in leash; no password reset needed. Provisioned a dedicated portal role with no leash schema usage and no CREATE privilege. `supabase/portal.sql` enables RLS and grants only receiver operations; production no longer creates schemas at request time.
+- Portal production settings now include its organization ID and restricted DSN. Web deployment `dpl_B9BCMkHhWQP8nREGF29wHJCezb5C` and portal `dpl_ChSgs7zsKbNGzTxKd2agxgeyfzDi` are READY. The API deployment will follow the pushed implementation.
+- `pnpm test` with isolated loopback PostgreSQL: 251 passed in 30 files. `pnpm typecheck`: passed. Web and portal production builds: passed.
+- Hosted browser smoke passed actual wallet/agent signatures using disposable test keys, popup consent, PKCE exchange, protected access, usage, revocation, disable cleanup and mobile layout. This is not a real installed-wallet test.
+
+Still in progress: final lint/format, organization browser checks, real outbox delivery, receipt fork validation and public-chain prerequisites. Reown ID and real wallet require account/wallet participation; user is available. No public receipt signature or chain transaction has been sent.

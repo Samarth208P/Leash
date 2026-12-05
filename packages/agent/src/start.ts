@@ -6,4 +6,9 @@ createRuntime({
   origin: LEASH_RUNTIME_URL,
   secret: LEASH_RUNTIME_SECRET,
   seed: LEASH_AGENT_SEED,
+  ...(process.env.LEASH_RUNTIME_EXECUTOR_SEED
+    ? { executorSeed: process.env.LEASH_RUNTIME_EXECUTOR_SEED }
+    : {}),
+  ...(process.env.LEASH_RECEIPT_ADDRESS ? { receipt: process.env.LEASH_RECEIPT_ADDRESS } : {}),
+  ...(process.env.LEASH_MAX_FEE_WEI ? { maxGasPrice: BigInt(process.env.LEASH_MAX_FEE_WEI) } : {}),
 }).listen(Number(PORT ?? 3003), HOST ?? '127.0.0.1');

@@ -27,7 +27,7 @@ Either party can revoke access. The app enforces the current authorization decis
 | --- | --- |
 | **Bring your agent.** Prove control of its signing key and keep a reusable identity. | **Set the rules.** Define roles, permissions, resources, expiry and call limits. |
 | **Know what you approve.** Review each organization and event before connecting. | **Add “Connect with Leash.”** Use a hosted consent flow and server-side code exchange. |
-| **Stay in control.** Inspect activity, lower limits, revoke access or disable your agent. | **Check before acting.** Enforce authorization at the protected resource and inspect decision history. |
+| **Stay in control.** Inspect activity, lower limits, revoke access or permanently disable your agent. | **Check before acting.** Enforce authorization at the protected resource and inspect decision history. |
 
 An identity travels with the agent. Permission belongs to a specific connection. Access to one event never grants access to another.
 
@@ -87,6 +87,10 @@ Leash supplies authorization decisions; receiving apps enforce them before prote
 
 Connection usage counts authorized operations, not model tokens. The protocol is purpose-built and does not claim full OAuth/OIDC compliance. Hosted services run within free-tier limits; availability and remaining qualification setup are documented in the [deployment guide](docs/vercel-deployment.md).
 
+## Integrate your organization
+
+Open [organization setup](https://onleash-pearl.vercel.app/platform/organizations), publish access rules, and copy the generated server configuration. Follow the [organization quickstart](docs/organization-quickstart.md) for the receiving-app starter and an allow/revoke/deny rehearsal. Organization keys are provisioned privately; no Leash deployment is needed for hosted integrations.
+
 ## Run it yourself
 
 Use **Node 22.16+ within Node 22** and **pnpm 11.9.0**.
@@ -124,4 +128,4 @@ Use `pnpm demo:review` for manual approval prompts. Both use a local fork; neith
 
 ---
 
-**Built by djay + sam.** [Product vision](IDEA.md) · [Contributing](contributing.md) · [Partner requirements](PARTNER_REQUIREMENTS.md) · [Engineering handoffs](docs/handoffs/README.md)
+**Built by djay + sam, with Codex and Claude.** [Product vision](IDEA.md) · [Contributing](contributing.md) · [Partner requirements](PARTNER_REQUIREMENTS.md) · [Engineering handoffs](docs/handoffs/README.md)

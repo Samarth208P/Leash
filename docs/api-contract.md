@@ -100,3 +100,7 @@ Webhook delivery allows public HTTPS hostnames on port 443 only. Every DNS addre
 ## Reusable platform extension
 
 The additive `/v1/platform` contract is specified in [agent platform](agent-platform.md). It introduces owner sessions, reusable agent registrations, event role policies, consent grants, PKCE connection handoffs and authorization usage. Existing onboarding results do not automatically create platform grants or vice versa.
+
+## Request-bound team roster
+
+New requests with `team_membership` require `roster: { members: ["0x…"] }`; supplying a roster without that check is rejected. Accept 1–500 syntactically valid Ethereum addresses, reject duplicates case-insensitively, normalize to lowercase and sort before the immutable input digest. The 32 KB request limit remains. Consent binds the roster through that digest. Refresh uses current request-bound consent and the same roster; revoked, expired or foreign consent cannot pass. Results contain the consenting operator and `roster_sha256` (SHA-256 of JSON of the sorted lowercase list), never the member list. Existing stored requests without rosters remain readable and return unavailable for membership.

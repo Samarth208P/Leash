@@ -1,6 +1,6 @@
 # @leash/agent
 
-The managed research agent reads one approved public GitHub repository. Each request has a reproducible HTTPS endpoint and a distinct Ed25519 identity. It supports the synchronous [A2A 0.3 JSON-RPC message/send method](https://a2a-protocol.org/v0.3.0/specification/). It does not execute repository code, use model APIs, handle wallet keys, or support private repositories.
+The managed research agent reads one approved public GitHub repository. Each request has a reproducible HTTPS endpoint and a distinct Ed25519 identity. It supports the synchronous [A2A 0.3 JSON-RPC message/send method](https://a2a-protocol.org/v0.3.0/specification/). It does not execute repository code, use model APIs, hold personal wallet keys, or support private repositories.
 
 ## Run
 
@@ -24,3 +24,11 @@ For `repo-summary-v1` the worker rechecks the request's GitHub App access, obtai
 Reads are capped at 128 KiB of README data. The service limits incoming jobs to 8 KiB, eight concurrent requests and an eight-second upstream timeout. An in-memory nonce cache rejects duplicate short-lived authorizations within each running instance. Worker retries sign a fresh nonce. The only external effect of replay after restarting an instance is another public GitHub read. Exhausting the free quota stops the operation.
 
 Run `pnpm exec vitest run packages/agent/test apps/api/test/runtime.test.ts` for the signed transport, bounds and qualification tests.
+
+## Optional restricted receipt signer
+
+Set `LEASH_RUNTIME_EXECUTOR_SEED` (independent random secret, at least 32 characters), `LEASH_RECEIPT_ADDRESS` and positive `LEASH_MAX_FEE_WEI` together in the runtime only. The API needs only the existing runtime job secret and origin. Cards publish `leash_executor_address`, derived separately for each request. Seed compromise affects all derived executors; a per-request key compromise affects that request. Back up the seed privately to preserve addresses across restarts.
+
+The `sign-receipt` data operation uses a separate HMAC domain over the entire canonical request. It accepts the recent Ed25519 research proof and unsigned Bloxchain meta-transaction, never caller-defined EIP-712 types. It checks Sepolia, request/result hashes, configured receipt, zero value/payment, exact selector/calldata, derived executor, handler/account binding, fee cap, short deadline and SDK-generated message hash. It refuses other operations. The executor holds no gas; the existing journaled broadcaster relays. No automatic broadcast is added. CLI `chain receipt` uses this operation when runtime settings exist and continues to require current stored participant approvals.
+
+Runtime transport nonce protection is per instance; after restart, an otherwise still-valid signing request can be replayed. Bloxchain's on-chain signer nonce and the journal prevent duplicate execution. Expired research proofs (older than five minutes) require requalification. Existing configured accounts are not migrated or silently re-keyed.

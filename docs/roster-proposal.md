@@ -1,6 +1,6 @@
 # Proposal: organizer roster for `team_membership`
 
-Status: proposal from djay for sam to review. Nothing here is built yet.
+Status: accepted for implementation by sam under the user-requested organization launch. See the launch handoff for validation. Canonical storage uses sorted lowercase addresses (not checksum casing). No roster_size field is added. The 500 cap, immutable input, private list and current-consent refresh are accepted.
 Date: 2026-12-05 (Asia/Calcutta)
 
 ## Goal

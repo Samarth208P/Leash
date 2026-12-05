@@ -188,3 +188,72 @@
 .platform progress::-moz-progress-bar {
   background: #000;
 }
+
+.organization-setup {
+  padding-top: 120px;
+}
+.organization-intro {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(160px, 1fr);
+  align-items: center;
+  gap: 32px;
+}
+.organization-intro h1 {
+  max-width: 18ch;
+  line-height: 1;
+}
+.organization-intro img {
+  width: 100%;
+  height: auto;
+  max-height: 360px;
+  object-fit: contain;
+  transform: rotate(10deg);
+}
+.organization-route {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 32px;
+  padding: 32px 0 32px 24px;
+  border-block: 1px solid black;
+  margin: 32px 0;
+}
+.organization-route strong {
+  font-size: 20px;
+}
+.organization-route p {
+  font-size: 14px;
+}
+.platform-integration {
+  border-top: 1px solid #aaa;
+  padding: 16px 0;
+}
+.platform-integration summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.platform-integration label {
+  display: grid;
+  gap: 8px;
+}
+.integration-steps {
+  padding-left: 22px;
+  line-height: 1.7;
+}
+#organization-access {
+  scroll-margin-top: 100px;
+}
+@media (max-width: 700px) {
+  .organization-setup {
+    padding-top: 100px;
+  }
+  .organization-intro {
+    grid-template-columns: 1fr;
+  }
+  .organization-intro img {
+    display: none;
+  }
+  .organization-route {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+}

@@ -37,6 +37,10 @@ const cardSchema = z.object({
   protocolVersion: z.literal('0.3.0'),
   url: z.string(),
   leash_signing_key: z.string().max(256),
+  leash_executor_address: z
+    .string()
+    .regex(/^0x[\da-fA-F]{40}$/)
+    .optional(),
 });
 const rpcSchema = z.object({
   jsonrpc: z.literal('2.0'),
@@ -48,7 +52,7 @@ const rpcSchema = z.object({
   }),
 });
 
-export async function readAgentKey(endpoint: string, signal: AbortSignal) {
+export async function readAgentCard(endpoint: string, signal: AbortSignal) {
   const raw = await readBounded(
     await fetch(endpoint + '/.well-known/agent-card.json', { signal, redirect: 'error' }),
     8192,
@@ -56,7 +60,10 @@ export async function readAgentKey(endpoint: string, signal: AbortSignal) {
   const card = cardSchema.parse(JSON.parse(raw));
   if (card.url !== endpoint) throw Error('Runtime endpoint mismatch');
   assertAgentPublicKey(card.leash_signing_key);
-  return card.leash_signing_key;
+  return card;
+}
+export async function readAgentKey(endpoint: string, signal: AbortSignal) {
+  return (await readAgentCard(endpoint, signal)).leash_signing_key;
 }
 
 export async function performRuntimeCheck(
@@ -208,7 +215,8 @@ export function createRuntimeAdapters(
     provisionAgent: async (context) => {
       const accountOwner = await operator(context);
       const endpoint = agentEndpoint(origin, context.requestId);
-      const signing_key = await readAgentKey(endpoint, context.signal);
+      const card = await readAgentCard(endpoint, context.signal);
+      const signing_key = card.leash_signing_key;
       const record: AgentRecord = {
         id: context.requestId,
         mode: 'provisioned',
@@ -219,10 +227,10 @@ export function createRuntimeAdapters(
       if (context.input.checks.includes('account_policy')) {
         const {
           LEASH_SEPOLIA_RPC_URL: rpc,
-          LEASH_EXECUTOR_ADDRESS: exe,
           LEASH_BROADCASTER_ADDRESS: br,
           LEASH_RECOVERY_ADDRESS: rec,
         } = config;
+        const exe = card.leash_executor_address ?? config.LEASH_EXECUTOR_ADDRESS;
         if (!rpc || !exe || !br || !rec) throw Error('Governance role addresses required');
         const executor = getAddress(exe),
           broadcaster = getAddress(br),

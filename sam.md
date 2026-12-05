@@ -23,6 +23,10 @@ Part 2 is backend and on-chain work with no UI: the API server, its database and
 | 5 | **Key and wallet challenges** (`packages/identity`) | Agent control: a nonce the agent must sign with its declared key, checked at its endpoint. Wallet control: an EIP‑191 / EIP‑712 signed challenge, with the option to create a dedicated agent wallet. Keep the agent's signing key, the operator's wallet and the payment address as separate roles. Never hold a participant's personal wallet key. | `agent_control` and `agent_wallet_control` are `verified` for the right key and `failed` for a wrong one, with method `signed_challenge`. |
 | 6 | **ERC‑8004 and ENS** (`packages/identity`, `contracts/`) | Register the agent in an ERC‑8004 identity registry on Sepolia (deploy our own if there is no usable one). Publish only the metadata the operator approved. Issue a `<name>.leash.eth` subname (or one under a Sepolia test parent) and set the records for ENSIP‑25. Read the chain afterward to confirm both. | `registerIdentity` fills `AgentRecord.registry` and `ens`. `ens_binding` is `verified` only after the on-chain read confirms it, and the evidence includes the tx hashes. |
 
+## Organization launch task (2026-12-05)
+
+Owner: sam. Status: in_progress. User requested completion of the remaining integration blockers and easier hosted organization setup. Work order, decisions and validation: [launch handoff](docs/handoffs/2026-12-05-sam-organization-launch.md). Shared addition: optional immutable `roster.members` (1–500 unique Ethereum addresses), required exactly for `team_membership`; canonical lowercase sorted storage, digest-only evidence, no list in response views. Existing requests without a roster remain readable; new membership requests require one. No migration. Djay reviews the final shared changes.
+
 ## Shared contract
 
 This section is identical in both docs. The v1 baseline landed in PR #4. Update both files together when changing the contract. Runtime schemas in packages/shared and docs/api-contract.md specify exact v1 fields. The tables below describe responsibilities; adapters.ts defines executable function signatures.

@@ -133,7 +133,10 @@ describe('roster', () => {
     const roster = [account.address.toLowerCase(), 'not an address'];
     expect(checkRoster(roster, account.address, now)).toMatchObject({
       result: 'verified',
-      evidence: [{ kind: 'operator', ref: account.address }],
+      evidence: [
+        { kind: 'operator', ref: account.address },
+        { kind: 'roster_sha256', ref: expect.stringMatching(/^[a-f0-9]{64}$/) },
+      ],
     });
     expect(checkRoster(roster, other.address, now).result).toBe('failed');
     expect(checkRoster(roster, 'bad', now).detail).toEqual({ reason: 'operator_invalid' });

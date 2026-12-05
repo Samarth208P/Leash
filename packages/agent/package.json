@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./receipt": {
+      "types": "./dist/receipt.d.ts",
+      "default": "./dist/receipt.js"
+    },
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
@@ -15,6 +19,9 @@
     "start": "node dist/start.js"
   },
   "dependencies": {
+    "@bloxchain/sdk": "2.0.2",
+    "@leash/identity": "workspace:*",
+    "viem": "2.58.8",
     "zod": "3.25.76"
   }
 }

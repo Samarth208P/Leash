@@ -1,0 +1,52 @@
+# Connect your organization to Leash
+
+Leash hosts agent consent and authorization. Your application enforces each decision before returning protected data or performing work. You do not need to deploy Leash or run a database to integrate with the hosted service.
+
+## 1. Open your workspace
+
+Open [organization setup](https://onleash-pearl.vercel.app/platform/organizations). Use your provisioned organization key. It is exchanged for a one-hour workspace session; sign-out invalidates that session. Public organization signup is not enabled. Ask the Leash administrator for a separate organization credential; the shared demo key is never public.
+
+Administrator provisioning, with the existing private API environment:
+
+```powershell
+node --env-file=apps/api/.env apps/api/dist/cli.js organization "Your organization"
+```
+
+Save the emitted key in a password manager and deliver it privately. This command creates a new organization, so do not rerun it to look up an existing one.
+
+## 2. Publish the access rules
+
+The workspace starts with a read-only research preset: role `Researcher`, action `tasks:read`, resource `demo:research`, maximum 20 authorized calls. Choose the end date and adjust the rules before publishing. For the receiving portal starter, register exactly `https://YOUR-APP/connect/callback` (local development: `http://localhost:3001/connect/callback`). The API allows HTTPS or loopback HTTP, without query strings or fragments.
+
+Publishing creates immutable rules. Owners approve those exact rules. Changing permissions, resource or callback requires a new event and new consent.
+
+## 3. Choose how people connect
+
+**Invitation:** copy the event's hosted invitation. Owners choose an agent and approve. The owner can issue a short-lived connection credential from their workspace for the agent. Your server uses that credential with the authorization endpoint.
+
+**Website integration:** expand **Integrate this event** and copy its generated configuration into your server environment. Add your private organization key there. Use [apps/sample-portal](../apps/sample-portal) as the working Next.js starter; install from this monorepo with `pnpm install --frozen-lockfile`, run `pnpm build:packages`, then `pnpm dev:portal`. Set `LEASH_PORTAL_URL` to the origin that exactly matches your registered callback. A Next.js host can build it with root directory `apps/sample-portal`; keep secrets server-only.
+
+The starter's `/connect/start` creates a state-bound S256 PKCE request. `/connect/callback` checks state and issuer and exchanges the single-use code on the server. The resulting credential stays in an HttpOnly cookie. `/connect/actions.ts` checks authorization before returning the demonstration resource. Disconnect revokes that token. Reconnect after its one-hour expiry; there is no refresh token.
+
+For a different backend, follow the exact [connection protocol](agent-platform.md#organization-integration). Keep the API key out of browser code, URLs, public environment variables and logs. Workspace sessions intentionally cannot call integration endpoints.
+
+## 4. Prove enforcement
+
+1. Open your app's `/connect`, connect a registered agent and approve the role.
+2. Read the protected resource. Check the allowed decision and usage in Leash.
+3. Revoke that connection in Leash and try the resource again. It must be denied.
+4. Check that an invalid token, wrong action/resource, expired event or unreachable API also prevents the protected operation.
+
+Revocation is permanent for that agent/event pair; reconnecting an active grant does not reset its quota. Use a new event for another rehearsal after revocation. Never return protected content when the API times out or returns a denial. Usage counts authorized calls, not completed tasks or model tokens.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| Workspace cannot sign in | Correct organization's key, API readiness, disabled organization, expired session |
+| Connection cannot start | Event is active, selected role exists, callback matches exactly |
+| Callback fails | Start again in the same browser; codes last 60 seconds and work once |
+| Protected operation denied | Exact resource/action, token expiry, call limit, event expiry, revocation |
+| Missing GitHub/ENS evidence | Connections do not perform qualification; use the separate qualification dashboard and configure its adapters |
+
+For webhook qualification, use a private portal database role, organization ID and the signed receiver in the starter. See [portal setup](../apps/sample-portal/README.md) and [deployment operations](vercel-deployment.md). Webhook setup is not required for ordinary agent connections.

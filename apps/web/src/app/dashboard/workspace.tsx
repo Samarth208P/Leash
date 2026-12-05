@@ -262,6 +262,7 @@ const options: CheckName[] = [
   'team_membership',
 ];
 export function NewRequest() {
+  const [teamMembership, setTeamMembership] = useState(false);
   const [mode, modeSet] = useState('provision');
   const [busy, wait] = useState(false),
     [created, set] = useState<{ id: string; path: string; expires: string } | null>(null);
@@ -295,6 +296,15 @@ export function NewRequest() {
         ...f.getAll('check'),
       ],
       ...(f.get('webhook') ? { webhook_url: f.get('webhook') } : {}),
+      ...(teamMembership
+        ? {
+            roster: {
+              members: String(f.get('roster') ?? '')
+                .split(/[\s,]+/)
+                .filter(Boolean),
+            },
+          }
+        : {}),
     };
     const json = JSON.stringify(input);
     if (json !== retry.current.input) retry.current = { input: json, key: crypto.randomUUID() };
@@ -424,12 +434,31 @@ export function NewRequest() {
                     name="check"
                     value={k}
                     defaultChecked={k !== 'team_membership'}
+                    onChange={
+                      k === 'team_membership'
+                        ? (e) => setTeamMembership(e.target.checked)
+                        : undefined
+                    }
                     disabled={k === 'operator_consent'}
                   />
                   {label(k)}
                   {k === 'operator_consent' ? ' (required)' : ''}
                 </label>
               ))}
+              {teamMembership && (
+                <label className="field">
+                  Team roster
+                  <textarea
+                    name="roster"
+                    required
+                    placeholder="One operator wallet address per line"
+                  />
+                  <small>
+                    1–500 unique addresses. The list stays private and cannot change after creation.
+                    Membership uses the wallet that signs consent.
+                  </small>
+                </label>
+              )}
             </section>
           </div>
           <button className="btn black" disabled={busy}>

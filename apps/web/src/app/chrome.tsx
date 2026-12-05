@@ -48,6 +48,7 @@ export function ErrorBubble({ text }: { text: string }) {
 const links = [
   ['/', 'Home'],
   ['/platform', 'Agent platform'],
+  ['/platform/organizations', 'For organizations'],
   ['/dashboard', 'Qualification'],
   ['/setup', 'Agent setup'],
   ['/guide', 'Guide'],

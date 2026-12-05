@@ -90,11 +90,11 @@ export function attest(seed: string, job: Job, summary: Summary | null): Proof {
     signature: sign(null, payload(job, summary), key(seed, job.request_id)).toString('base64url'),
   };
 }
-export function verifyProof(raw: unknown, expected: Job, pem: string): Proof {
+export function verifyProof(raw: unknown, expected: Job, pem: string, now = Date.now()): Proof {
   const proof = proofSchema.parse(raw);
   if (
     JSON.stringify(proof.job) !== JSON.stringify(jobSchema.parse(expected)) ||
-    expected.expires_at <= Date.now() ||
+    expected.expires_at <= now ||
     (expected.operation === 'probe') !== (proof.summary === null) ||
     (proof.summary && proof.summary.commit !== expected.commit) ||
     createPublicKey(pem).asymmetricKeyType !== 'ed25519' ||

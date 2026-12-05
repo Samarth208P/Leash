@@ -10,6 +10,7 @@ import type {
   PlatformEvent,
 } from '@leash/shared';
 import { WalletProviders } from '../participant/[token]/wallet';
+import { IntegrationKit } from './integration-kit';
 import {
   ownerChallenge,
   ownerSignIn,
@@ -119,14 +120,14 @@ function OwnerBoundary({
     <WalletLogin done={() => void load()} />
   );
 }
-export function PlatformWorkspace() {
+export function PlatformWorkspace({ apiOrigin }: { apiOrigin: string }) {
   return (
     <WalletProviders>
-      <Workspace />
+      <Workspace apiOrigin={apiOrigin} />
     </WalletProviders>
   );
 }
-function Workspace() {
+function Workspace({ apiOrigin }: { apiOrigin: string }) {
   const [tab, setTab] = useState<'owner' | 'organization'>('owner');
   return (
     <main className="platform">
@@ -148,7 +149,7 @@ function Workspace() {
           {(owner, signOut) => <OwnerWorkspace owner={owner} signOut={signOut} />}
         </OwnerBoundary>
       ) : (
-        <OrganizationWorkspace />
+        <OrganizationWorkspace apiOrigin={apiOrigin} />
       )}
     </main>
   );
@@ -347,7 +348,7 @@ function RegisterAgent({ done }: { done: () => Promise<void> }) {
     </details>
   );
 }
-function OrganizationWorkspace() {
+export function OrganizationWorkspace({ apiOrigin }: { apiOrigin: string }) {
   const [events, setEvents] = useState<PlatformEvent[]>([]),
     [connections, setConnections] = useState<PlatformConnection[]>([]),
     [activity, setActivity] = useState<PlatformDecision[]>([]),
@@ -390,6 +391,18 @@ function OrganizationWorkspace() {
         <p>
           Create event rules, invite agent owners and inspect connections. Use the organization key
           issued by your Leash administrator.
+        </p>
+        <p>
+          No key yet? Ask your Leash administrator to provision your organization. You can explore
+          the{' '}
+          <a
+            href={
+              process.env.NEXT_PUBLIC_RECEIVER_URL || 'https://onleash-portal.vercel.app/connect'
+            }
+          >
+            hosted connection demo
+          </a>{' '}
+          first. No database, wallet transaction or deployment is needed to configure an event here.
         </p>
         <form
           className="platform-form"
@@ -494,6 +507,7 @@ function OrganizationWorkspace() {
                       <span>Closed or expired</span>
                     )}
                   </div>
+                  <IntegrationKit event={e} api={apiOrigin} />
                 </article>
               ))
             )}
@@ -508,7 +522,7 @@ function OrganizationWorkspace() {
 }
 function CreateEvent({ done }: { done: () => Promise<void> }) {
   const [roles, setRoles] = useState([
-      { name: 'Participant', permissions: 'tasks:read, submissions:write', max_calls: 100 },
+      { name: 'Researcher', permissions: 'tasks:read', max_calls: 20 },
     ]),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
@@ -545,13 +559,14 @@ function CreateEvent({ done }: { done: () => Promise<void> }) {
     }
   }
   return (
-    <details className="platform-panel">
+    <details className="platform-panel" open>
       <summary>Create an event or task</summary>
       <p>Published rules cannot be expanded. Create a new event when permissions change.</p>
+      <p>Start with read-only research access, then adjust the rules before publishing.</p>
       <form className="platform-form" onSubmit={submit}>
         <label>
           Name
-          <input name="name" required maxLength={120} />
+          <input name="name" required maxLength={120} defaultValue="Research workspace" />
         </label>
         <label>
           Type
@@ -563,11 +578,22 @@ function CreateEvent({ done }: { done: () => Promise<void> }) {
         </label>
         <label>
           Rules and purpose
-          <textarea name="description" required maxLength={2000} />
+          <textarea
+            name="description"
+            required
+            maxLength={2000}
+            defaultValue="Read the shared research brief. No write access or wallet transactions."
+          />
         </label>
         <label>
           Exact resource identifier
-          <input name="resource" required placeholder="hackathon:summer-2026" maxLength={512} />
+          <input
+            name="resource"
+            required
+            placeholder="hackathon:summer-2026"
+            maxLength={512}
+            defaultValue="demo:research"
+          />
         </label>
         <label>
           Access ends (your local time)
@@ -578,7 +604,7 @@ function CreateEvent({ done }: { done: () => Promise<void> }) {
           <input
             name="redirect_uri"
             type="url"
-            placeholder="https://your-app.example/leash/callback"
+            placeholder="https://your-app.example/connect/callback"
           />
         </label>
         {roles.map((r, i) => (

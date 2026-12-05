@@ -117,9 +117,29 @@ export const createRequestSchema = z
     template: z.literal('github-research-v1').default('github-research-v1'),
     test_id: z.literal('repo-summary-v1').default('repo-summary-v1'),
     existing_agent: agentRecordSchema.optional(),
+    roster: z
+      .object({
+        members: z
+          .array(addressSchema.transform((address) => address.toLowerCase()))
+          .min(1)
+          .max(500)
+          .refine(
+            (members) => new Set(members).size === members.length,
+            'Duplicate roster addresses',
+          )
+          .transform((members) => members.sort()),
+      })
+      .strict()
+      .optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
+    if (value.checks.includes('team_membership') !== Boolean(value.roster))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['roster'],
+        message: 'A roster is required exactly when team_membership is requested',
+      });
     if (
       value.action === 'connect_existing' &&
       (!value.existing_agent?.endpoint ||
