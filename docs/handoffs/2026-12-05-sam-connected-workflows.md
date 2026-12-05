@@ -1,6 +1,6 @@
 # Connected organization, agent and research workflows
 
-Owner: sam. Branch: `sam`. Status: ready_for_review; hosted rollout in progress. PR: https://github.com/Samarth208P/Leash/pull/25
+Owner: sam. Branch: `sam`. Status: ready_for_review; hosted research flow verified. PR: https://github.com/Samarth208P/Leash/pull/25
 
 **Please take note — critical change:** wallet-owned organization creation, optional server-managed agent keys and durable authorized research jobs. **Impact:** additive platform APIs, custody disclosures, migration 0004 and deployment compatibility. **Action required:** djay reviews authorization, key isolation and final evidence before merge; apply migration and database hardening before deploying compatible services.
 
@@ -10,10 +10,10 @@ The user requested multiple agents to complete the connected user journey and st
 
 | Owner | Scope | Acceptance | Status |
 | --- | --- | --- | --- |
-| sam / root | Platform workflow services, wallet-owned organizations, managed agent registration, durable jobs, migration, API tests and shared contract | Tenant isolation, explicit scoped execution, atomic quota/idempotency, revocation and lease recovery tested with PostgreSQL | in_progress |
-| runtime agent | Managed runtime hosted adapter, bounded execution, GitHub error classification | Real handler and protocol tests; no fabricated provider results | in_progress |
-| identity agent | Read-only ENS/account deployment preflight | Distinct operational roles and live chain prerequisites reported separately from agent qualification | in_progress |
-| experience agent | Shared organization session, guided setup, managed agents and portal job UI | Browser walkthrough; meaningful errors and visible job outcomes | in_progress |
+| sam / root | Platform workflow services, wallet-owned organizations, managed agent registration, durable jobs, migration, API tests and shared contract | Tenant isolation, explicit scoped execution, atomic quota/idempotency, revocation and lease recovery tested with PostgreSQL | ready_for_review |
+| runtime agent | Managed runtime hosted adapter, bounded execution, GitHub error classification | Real handler and protocol tests; no fabricated provider results | ready_for_review |
+| identity agent | Read-only ENS/account deployment preflight | Distinct operational roles and live chain prerequisites reported separately from agent qualification | ready_for_review |
+| experience agent | Shared organization session, guided setup, managed agents and portal job UI | Browser walkthrough; meaningful errors and visible job outcomes | ready_for_review |
 
 ## Contract decisions before implementation
 
@@ -52,3 +52,27 @@ Final full-suite, explicit connect-and-run browser, deployment IDs and hosted sm
 Final local validation: `pnpm test` with isolated loopback PostgreSQL passed **332 tests in 40 files**. The explicit connect-and-run browser flow also passed, with actual signed runtime output, source re-read and revocation denial. Both frontend production builds passed. A prior parallel run exposed a test-budget mismatch in hosted startup (the whole test allowed only the same five seconds as one readiness check); its test timeout now includes migration and cleanup time while the production readiness deadline remains unchanged. A cookie mock was updated for the additional retry cookie read. Both failing tests passed afterward.
 
 `pnpm typecheck` and `pnpm lint` passed. Changed-file Prettier and Markdown link checks passed (19 Markdown files, no missing links). Repository-wide `pnpm format:check` still reports 29 pre-existing, untouched files; it is not recorded as a pass. No unrelated formatting was included.
+
+## Hosted rollout
+
+Migration 0004 was applied after the verified backup; all three new tables have RLS enabled and runtime-role policies applied. The first API deployment failed because the existing Dockerfile omitted the already-required WalletConnect patch directory. The migration compatibility guard consequently returned 503 until a compatible API could be deployed. Commit 0d695e6 adds the missing COPY; deployment validation is in progress. No data rollback or ledger manipulation occurred.
+
+Web deployment dpl_D33EwUdY72RW3Y32au8wSt7xu2zh and portal deployment dpl_BQVNHREBe7VY4WimVAtB1gPG1jsP are READY from the pushed implementation. The new research event a5ee41d8-e3b8-45e4-aee1-d5240009e3b0 requests research:run on github:Samarth208P/Leash, 20 calls, expiry 2027-01-05 00:00 IST. Existing events/grants remain unchanged. The GitHub connector lacked PR-write permission; the existing authenticated Git credential successfully updated draft PR #25.
+
+### Successful production verification
+
+- API/runtime/worker deployment **dpl_ENH8oPF2HKxhrt1c1MkBRGVBX5Fj** from pushed `0d695e6` is READY. `/health`, `/ready`, `/runtime/health` and capability reads return 200. The new worker is ready in `bom1` on the matching image; the temporary 503 interval ended with this deployment.
+- `LEASH_HOSTED_SMOKE=1 LEASH_HOSTED_RESEARCH_SMOKE=1 BROWSER_CHANNEL=msedge node apps/web/test/hosted-platform.mjs` passed actual hosted managed registration, cross-site PKCE consent, explicit connect-and-run, public GitHub research, protected results, revoked result/read denial, disabled-agent cleanup and mobile layout. The wallet signatures use disposable software accounts; this is not an installed-wallet claim.
+- Job **131dcd24-abb4-4874-8792-2a9c89b61c5e** succeeded on its first attempt at **2026-12-05 20:01:40 IST**, reading commit `c0a508e66636fd725f6351ce84836de691bfa0a3`. Its connection was revoked and its test agent disabled; audit evidence remains. Screenshots: ignored `artifacts/platform/hosted-research-result.png`, `hosted-research-mobile.png`, `hosted-owner-mobile.png`.
+- A separate hosted API check passed owner organization creation, workspace access, key rotation and rejection of the old key/session. Labeled verification organization `c4f9072a-3fb1-4b36-a7d6-ce02ab0f9c30` was disabled afterward, with audit rows retained.
+- No public chain transaction was signed or broadcast. Read-only parent/infrastructure evidence, local-fork receipts and successful off-chain research remain distinct.
+
+### Remaining work and next owner
+
+User: configure the web App's `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET`, verify the real participant OAuth callback, then rebuild the web deployment. API App credentials, slug and shared state secret are already present.
+
+Djay and sam: review the proposed operational manifest and custody/parent/resolver grant scope before funding/activating roles or deploying the reviewed receipt contract. The operations guide explicitly requires this review before any public testnet write. Current request-specific consent and separate publication/policy approvals are still mandatory. Then use the coordinated CLI, collect public allowed/rejected evidence, refresh and prove qualified admission. The parent wallet's existing test ETH is not missing.
+
+Sam: preserve persistent runtime secrets and migration 0004, stop at free-tier quotas and retain a free existing-hardware worker fallback. This implementation does not establish an enterprise SLA, corporate verification, multi-member org roles, zero-code arbitrary-app integration or completed sponsor submission.
+
+PR remains draft and unmerged. Djay must review the final pushed head; no automatic merge was performed.

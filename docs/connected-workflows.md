@@ -1,6 +1,19 @@
 # Connected research workflow
 
-Owner: sam. Status: implemented on `sam`, pending review; the [handoff](handoffs/2026-12-05-sam-connected-workflows.md) records deployment evidence. Organization onboarding, managed agents and durable public-repository research extend reusable connections. ENS/account qualification retains its own approvals and evidence.
+Owner: sam. Status: deployed from `sam`, pending integration review; the [handoff](handoffs/2026-12-05-sam-connected-workflows.md) records deployment evidence. Organization onboarding, managed agents and durable public-repository research extend reusable connections. ENS/account qualification retains its own approvals and evidence.
+
+## Current completion boundary
+
+| Original gap | Current state |
+| --- | --- |
+| Hosted GitHub qualification | API App credentials configured and real selected-repository access verified; web OAuth client settings and participant callback remain pending |
+| Hosted managed research agent | Live function runtime, managed key proof, real public GitHub work and verified results passed |
+| Automatic per-agent ENS | Approved journaled CLI sequence and deployment preflight implemented; live subname publication still needs reviewed permissions and operator approvals |
+| Public governed account | Dedicated encrypted keys prepared; funding, grants, reviewed receipt deployment and public allowed/rejected evidence remain pending |
+| Qualified admission | Complete local-fork qualification and signed receiver verification passed; public qualified admission remains pending |
+| Execution after connecting | Live explicit Connect and run research queues one authorized job; ordinary Connect still grants access only |
+| SaaS onboarding | Wallet-owned organization creation/key recovery and managed agent creation passed live; arbitrary third-party apps still require backend integration |
+| Always-on assurance | Durable leases/retries, backups for migration and fail-closed checks added; free-tier limits and lack of production SLA remain |
 
 ```mermaid
 flowchart LR

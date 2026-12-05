@@ -35,13 +35,13 @@ An identity travels with the agent. Permission belongs to a specific connection.
 
 The **hosted connection demo** is available in the [owner workspace](https://onleash-pearl.vercel.app/platform) and [receiving portal](https://onleash-portal.vercel.app/connect).
 
-1. **Register an agent** in the owner workspace using wallet sign-in and a signature from the agent's own key. You'll need an agent signing key; wallet sign-in alone doesn't register one.
-2. **Open the receiving portal** and choose **Connect with Leash**.
+1. **Create a research agent** in the owner workspace after wallet sign-in. Leash manages its signing key and bounded runtime. You can also register an existing agent using its own key proof.
+2. **Open the receiving portal** and choose **Connect and run research** to request one public-repository research job. Ordinary **Connect with Leash** grants access without starting work.
 3. **Review the request** in the consent window: organization, event, role, resource, expiry and call limit. Select your agent and approve.
-4. **Try the protected resource.** The portal checks authorization before returning its demonstration content.
+4. **Inspect the result.** The worker reads a pinned public GitHub commit, verifies the signed result against the source, and checks authorization again before the portal displays it.
 5. **Revoke the connection** in Leash, then try again. The next protected operation is denied.
 
-The hosted demo event allows **20 authorized calls per agent** and expires **5 January 2027, 00:00 IST**. Revocation is permanent for that event/agent pair; reconnecting does not reset its quota. Organization access is provisioned, with no public organization signup. See the [demo configuration and operating limits](docs/vercel-deployment.md).
+The hosted demo event allows **20 authorized calls per agent** and expires **5 January 2027, 00:00 IST**. Revocation is permanent for that event/agent pair; reconnecting does not reset its quota. Wallet owners can create one organization and recover its integration key; existing provisioned keys remain supported. See the [demo configuration and operating limits](docs/vercel-deployment.md).
 
 ## Built for ENS + ParticleCS
 
@@ -74,6 +74,7 @@ Only the **result hash** belongs on-chain. Reports, repository contents, tokens 
 
 | Layer | Evidence and current status |
 | --- | --- |
+| **Hosted research workflow** | Wallet-owned organization/key recovery, managed creation, explicit connect-and-run, real public GitHub work, source-checked results and revoked-access denial passed against hosted services. [Current deployment and evidence](docs/handoffs/2026-12-05-sam-connected-workflows.md). |
 | **Hosted connections** | Wallet and agent signatures, popup consent, protected access, usage and revocation were exercised against the hosted API and Supabase. [Recorded browser evidence](docs/handoffs/2026-12-05-sam-hosted-deployment.md). |
 | **Sepolia parent identity** | `onleash.eth` is registered on **Sepolia · chain ID 11155111**. [Registration transaction ↗](https://sepolia.etherscan.io/tx/0xfa8a8dc4b1db2dcb9edc7c1b5c6174fa4c89847514d47af1575bb1eb27dd31cf) · [Address and resolver manifest](docs/deployments/onleash-sepolia.json). |
 | **Local qualification rehearsal** | Signed consent, identity discovery, allowed receipt execution, forbidden-target rejection and receiver verification passed on a disposable Sepolia fork. [Rehearsal evidence](docs/handoffs/2026-12-05-sam-sponsor-qualification.md). No public transaction is broadcast by this rehearsal. |
@@ -89,9 +90,9 @@ Connection usage counts authorized operations, not model tokens. The protocol is
 
 ## Integrate your organization
 
-The `sam` review build adds wallet-owned organization creation, managed agent setup and durable repository research after connection. See the [connected user flow and architecture](docs/connected-workflows.md) and [validation/deployment status](docs/handoffs/2026-12-05-sam-connected-workflows.md). A research result is separate from ENS/ParticleCS qualification; live sponsor evidence remains required.
+The hosted workflow supports wallet-owned organization creation, managed agent setup and durable repository research after connection. See the [connected user flow and architecture](docs/connected-workflows.md) and [validation/deployment status](docs/handoffs/2026-12-05-sam-connected-workflows.md). A research result is separate from ENS/ParticleCS qualification; live sponsor evidence remains required.
 
-Open [organization setup](https://onleash-pearl.vercel.app/platform/organizations), publish access rules, and copy the generated server configuration. Follow the [organization quickstart](docs/organization-quickstart.md) for the receiving-app starter and an allow/revoke/deny rehearsal. Organization keys are provisioned privately; no Leash deployment is needed for hosted integrations.
+Open [organization setup](https://onleash-pearl.vercel.app/platform/organizations), publish access rules, and copy the generated server configuration. Follow the [organization quickstart](docs/organization-quickstart.md) for the receiving-app starter and an allow/revoke/deny rehearsal. Create an organization with your owner wallet or use an existing provisioned key. Store the one-time integration key on your receiving server; no Leash deployment is needed for hosted integrations.
 
 ## Run it yourself
 
@@ -102,7 +103,7 @@ pnpm install --frozen-lockfile
 pnpm build
 ```
 
-Then follow [local setup](docs/local-setup.md) to configure the API, database and signing keys. The [web app](apps/web/README.md) runs on port **3000**, the [receiving portal](apps/sample-portal/README.md) on **3001**, and the [API](apps/api/README.md) on **3002**. The connection platform requires migration **0003**; see its [setup and contract](docs/agent-platform.md).
+Then follow [local setup](docs/local-setup.md) to configure the API, database and signing keys. The [web app](apps/web/README.md) runs on port **3000**, the [receiving portal](apps/sample-portal/README.md) on **3001**, and the [API](apps/api/README.md) on **3002**. The connected workflow requires migration **0004**; see its [setup and contract](docs/agent-platform.md).
 
 For the local identity/account rehearsal, install the [Docker, Foundry and RPC prerequisites](docs/identity-and-accounts/README.md), then run:
 
