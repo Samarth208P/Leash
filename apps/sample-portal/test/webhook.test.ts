@@ -85,11 +85,122 @@ describe('receiver webhook', () => {
     current = false;
     expect((await receive(delivery().raw)).body).toEqual({ received: true, unlocked: false });
     expect(await store.unlock(request)).toMatchObject({ unlocked: false, status: 'withheld' });
+    // A required check observed too long ago is an authentic run that does not qualify.
     const stale = delivery(report({ runtime: 600000 }));
     expect(await receive(stale.raw)).toEqual({
       status: 200,
-      body: { received: true, unlocked: false, reason: 'report_not_accepted' },
+      body: { received: true, unlocked: false, reason: 'not_qualified' },
     });
+    expect(await store.unlock(request)).toMatchObject({ unlocked: false, status: 'withheld' });
+  });
+
+  it('locks a challenge again when a newer authentic run fails a required check (#23)', async () => {
+    const eligible = delivery();
+    expect((await receive(eligible.raw)).body).toMatchObject({ unlocked: true });
+    const next = randomUUID();
+    const failed = delivery(
+      report(
+        {},
+        false,
+        {
+          run_id: next,
+          latest_run_id: next,
+          state: 'action_required',
+          failed_steps: ['runtime'],
+          issued_at: new Date(Date.now() + 1000).toISOString(),
+        },
+        { runtime: 'unreachable' },
+      ),
+    );
+    expect(await receive(failed.raw, failed.delivery_id)).toEqual({
+      status: 200,
+      body: { received: true, unlocked: false, reason: 'not_qualified' },
+    });
+    // The page renders this stored decision, so it now agrees with the acknowledgment.
+    expect(await store.unlock(request)).toMatchObject({
+      run_id: next,
+      unlocked: false,
+      status: 'withheld',
+    });
+    expect(await store.seen(failed.delivery_id)).toBe(true);
+    expect((await receive(failed.raw, failed.delivery_id)).body).toMatchObject({ duplicate: true });
+    // The failed run was decided from the report alone: no chain read was needed.
+    expect(chain.receipt).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not let an older failed run unlock or relock a newer decision', async () => {
+    expect((await receive(delivery().raw)).body).toMatchObject({ unlocked: true });
+    const older = delivery(
+      report(
+        {},
+        false,
+        { state: 'action_required', issued_at: new Date(Date.now() - 60000).toISOString() },
+        { runtime: 'unreachable' },
+      ),
+    );
+    expect((await receive(older.raw)).body).toMatchObject({ reason: 'not_qualified' });
+    expect(await store.unlock(request)).toMatchObject({ unlocked: true, status: 'eligible' });
+  });
+
+  it('never lets an unauthentic or misdirected result change a decision', async () => {
+    expect((await receive(delivery().raw)).body).toMatchObject({ unlocked: true });
+    const failing = report({}, false, { state: 'action_required' }, { runtime: 'unreachable' });
+    const notAccepted = { received: true, unlocked: false, reason: 'report_not_accepted' };
+    // A failing result with a forged inner signature, wrapped in a validly signed delivery.
+    const forged = delivery({ ...failing, signature: 'A'.repeat(86) });
+    expect((await receive(forged.raw)).body).toEqual(notAccepted);
+    // A failing result signed for another request, or one that is not the latest run.
+    const otherRequest = delivery(report({}, false, { request_id: randomUUID() }));
+    expect((await receive(otherRequest.raw)).body).toEqual(notAccepted);
+    const notLatest = delivery(
+      report({}, false, { latest_run_id: randomUUID(), state: 'action_required' }),
+    );
+    expect((await receive(notLatest.raw)).body).toEqual(notAccepted);
+    // An expired failing result.
+    const expired = delivery(
+      report({}, false, { expires_at: new Date(Date.now() - 1000).toISOString() }),
+    );
+    expect((await receive(expired.raw)).body).toEqual(notAccepted);
+    expect(await store.unlock(request)).toMatchObject({ unlocked: true, status: 'eligible' });
+    for (const d of [forged, otherRequest, notLatest, expired])
+      expect(await store.seen(d.delivery_id)).toBe(false);
+  });
+
+  it.each([
+    ['a missing Sepolia RPC', 'LEASH_SEPOLIA_RPC_URL', ''],
+    ['a missing receipt address', 'LEASH_RECEIPT_ADDRESS', ''],
+    ['an invalid receipt address', 'LEASH_RECEIPT_ADDRESS', '0x1234'],
+  ])(
+    'asks Leash to retry instead of consuming a delivery with %s (#24)',
+    async (_, name, value) => {
+      vi.stubEnv(name, value);
+      const d = delivery();
+      expect(await receive(d.raw, d.delivery_id)).toEqual({
+        status: 503,
+        body: { error: 'receiver_not_configured' },
+      });
+      expect(await store.seen(d.delivery_id)).toBe(false);
+      expect(await store.unlock(request)).toBeNull();
+      // Configuration restored while the report is fresh: the same delivery is evaluated.
+      vi.stubEnv('LEASH_SEPOLIA_RPC_URL', 'https://rpc.example');
+      vi.stubEnv('LEASH_RECEIPT_ADDRESS', address);
+      expect(await receive(d.raw, d.delivery_id)).toEqual({
+        status: 200,
+        body: { received: true, unlocked: true },
+      });
+      expect((await receive(d.raw, d.delivery_id)).body).toMatchObject({ duplicate: true });
+    },
+  );
+
+  it('keeps a genuinely ineligible report final even without chain configuration', async () => {
+    vi.stubEnv('LEASH_SEPOLIA_RPC_URL', '');
+    const ineligible = delivery(report({}, false, { agent: null }));
+    expect(await receive(ineligible.raw)).toEqual({
+      status: 200,
+      body: { received: true, unlocked: false },
+    });
+    expect(await store.unlock(request)).toMatchObject({ unlocked: false, status: 'withheld' });
+    expect(await store.seen(ineligible.delivery_id)).toBe(true);
   });
 
   it('does not let an older run overwrite a newer decision', async () => {

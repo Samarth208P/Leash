@@ -16,10 +16,13 @@ The integration reuses Next.js and the existing API. No paid service or new depe
 
 1. Verifies the outer delivery envelope against the trusted API's keys, then checks the signed `delivery_id` against the `Leash-Delivery-Id` header and the organization against `LEASH_ORGANIZATION_ID`.
 2. Acknowledges a delivery ID it has already processed without repeating work.
-3. Verifies the inner signed result with the same rules as the paste form: required checks, five-minute freshness, live identity, account policy, research receipt and the issuer's `result-status`.
-4. Records the decision and unlocks `/challenge/<request_id>` only when admission is eligible. An older run never overwrites a newer decision.
+3. Checks that the inner result is authentic: signed by Leash for this organization and request, the request's latest run, and inside its validity window. A result that fails this is acknowledged as `report_not_accepted` and changes nothing.
+4. Checks qualification with the same rules as the paste form: required checks, five-minute freshness, live identity, account policy, research receipt and the issuer's `result-status`. An authentic run that does not qualify is a final, locked decision (`not_qualified`): it replaces an earlier unlock for that request.
+5. Records the delivery and the decision, and unlocks `/challenge/<request_id>` only when admission is eligible. An older run never overwrites a newer decision.
 
-It replies 503 only when a retry can help (keys, chain evidence or the store unavailable), which Leash retries with the same bytes. Bad signatures (401), a foreign organization (403) and malformed bodies (400) are final. A stale or ineligible report is acknowledged and stays locked.
+It replies 503 only when a retry can help, and then records nothing, so Leash's retry with the same bytes is evaluated afresh. That covers unavailable keys, chain evidence or store, and a receiver missing `LEASH_SEPOLIA_RPC_URL` or a valid `LEASH_RECEIPT_ADDRESS` (`receiver_not_configured`). Bad signatures (401), a foreign organization (403) and malformed bodies (400) are final.
+
+Earlier versions acknowledged a delivery that arrived without chain configuration as final and stored a `not_evaluated` decision, so Leash stopped retrying it. To recover such a request, set the configuration, then refresh the request in the Leash dashboard (or `POST /v1/agent-requests/{id}/refresh`). The new run is delivered under a new delivery ID and is evaluated normally.
 
 Decisions are stored in Postgres through `PORTAL_DATABASE_URL`. The portal creates its own schema (`PORTAL_DATABASE_SCHEMA`, default `portal`) with two tables, `deliveries` and `unlocks`. It connects once per instance, without prepared statements, so either Supabase pooler works. Without a URL, local development keeps decisions in memory; production refuses deliveries instead. The challenge page is public to anyone who knows the request ID, and its brief is demonstration content.
 

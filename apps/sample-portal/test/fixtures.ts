@@ -14,6 +14,7 @@ export function report(
   age: Partial<Record<(typeof checkNames)[number], number>> = {},
   expiredWallet = false,
   extra: Record<string, unknown> = {},
+  results: Partial<Record<(typeof checkNames)[number], string>> = {},
 ) {
   const time = new Date().toISOString(),
     expiry = new Date(Date.now() + 240000).toISOString();
@@ -46,7 +47,9 @@ export function report(
       checkNames.map((name) => [
         name,
         {
-          result: name === 'runtime' ? 'reachable' : name === 'sample_task' ? 'passed' : 'verified',
+          result:
+            results[name] ??
+            (name === 'runtime' ? 'reachable' : name === 'sample_task' ? 'passed' : 'verified'),
           observed_at: new Date(Date.now() - (age[name] ?? 0)).toISOString(),
           expires_at:
             name === 'agent_wallet_control' && expiredWallet
