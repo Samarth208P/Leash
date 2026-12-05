@@ -3,7 +3,7 @@ import { readinessTimeoutMs } from './readiness.js';
 import { createResultSigner } from '@leash/identity';
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
-import { assertMigrationReady, connectDatabase } from './database.js';
+import { assertMigrationReady, connectDatabase, pruneExpired, throttled } from './database.js';
 import { runOnce } from './worker.js';
 import { deliverOnce } from './outbox.js';
 import { createAdapters } from './integrations.js';
@@ -48,6 +48,7 @@ try {
       {
         checks: () => runOnce(sql, adapters, signer),
         webhooks: () => deliverOnce(sql),
+        maintenance: throttled(60_000, () => pruneExpired(sql)),
       },
       (task) =>
         app.log.error({ task }, 'Background operation failed; durable lease will permit recovery'),

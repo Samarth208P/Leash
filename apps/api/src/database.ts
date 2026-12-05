@@ -157,6 +157,33 @@ export async function rateLimit(sql: Database, subject: string, limit: number) {
   if (Number(bucket?.count) > limit)
     throw new ApiError(429, 'rate_limited', 'Rate limit exceeded; retry after one minute');
 }
+/**
+ * Expired one-time platform credentials and finished rate windows are not evidence. Delete them
+ * in bounded batches so unauthenticated challenge requests cannot grow storage without limit.
+ * Connections, decisions and events are history and are never pruned here.
+ */
+export async function pruneExpired(sql: Database, batch = 1000) {
+  const grace = sql`now() - interval '1 hour'`;
+  const counts = [
+    await sql`DELETE FROM platform_challenges WHERE id IN (SELECT id FROM platform_challenges WHERE expires_at < ${grace} LIMIT ${batch})`,
+    await sql`DELETE FROM platform_sessions WHERE token_hash IN (SELECT token_hash FROM platform_sessions WHERE expires_at < ${grace} LIMIT ${batch})`,
+    await sql`DELETE FROM platform_tokens WHERE token_hash IN (SELECT token_hash FROM platform_tokens WHERE expires_at < ${grace} LIMIT ${batch})`,
+    await sql`DELETE FROM platform_codes WHERE code_hash IN (SELECT code_hash FROM platform_codes WHERE expires_at < ${grace} LIMIT ${batch})`,
+    // A session row stays while its code row exists (foreign key); codes go first.
+    await sql`DELETE FROM platform_connect_sessions WHERE id IN (SELECT s.id FROM platform_connect_sessions s WHERE s.expires_at < ${grace} AND NOT EXISTS (SELECT 1 FROM platform_codes c WHERE c.session_id = s.id) LIMIT ${batch})`,
+    await sql`DELETE FROM rate_buckets WHERE subject IN (SELECT subject FROM rate_buckets WHERE window_start < date_trunc('minute', now()) - interval '1 minute' LIMIT ${batch})`,
+  ].map((result) => result.count);
+  return counts.reduce((sum, count) => sum + count, 0);
+}
+/** Run a task at most once per interval from a fast polling loop. */
+export function throttled(intervalMs: number, task: () => Promise<unknown>) {
+  let next = 0;
+  return async () => {
+    if (Date.now() < next) return;
+    next = Date.now() + intervalMs;
+    await task();
+  };
+}
 export async function requestView(sql: Database, row: RequestRow): Promise<RequestView> {
   return sql.begin('isolation level repeatable read read only', async (tx) => {
     const [current] = await tx<

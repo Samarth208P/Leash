@@ -2,7 +2,13 @@ import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from '
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { buildApp } from '../src/app.js';
-import { connectDatabase, createOrganization, migrate, type Database } from '../src/database.js';
+import {
+  connectDatabase,
+  createOrganization,
+  migrate,
+  pruneExpired,
+  type Database,
+} from '../src/database.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 describe.skipIf(!databaseUrl)('Reusable agent platform with real PostgreSQL', () => {
@@ -413,4 +419,40 @@ describe.skipIf(!databaseUrl)('Reusable agent platform with real PostgreSQL', ()
       expect((await get('/owner/connections', ownerToken)).json().items[0].active).toBe(false);
     },
   );
+  it('rate-limits decisions per connection without spending the organization bucket', async () => {
+    const busy = await connected(),
+      quiet = await connected();
+    const orgBucket = async () =>
+      (
+        await sql<
+          { count: number }[]
+        >`SELECT count FROM rate_buckets WHERE subject=${'org:' + org.organization_id}`
+      )[0]?.count ?? 0;
+    const before = await orgBucket();
+    await sql`INSERT INTO rate_buckets(subject, window_start, count)
+      VALUES (${`authorize:${org.organization_id}:${busy.id}`}, date_trunc('minute', now()), 60)
+      ON CONFLICT(subject) DO UPDATE SET window_start=EXCLUDED.window_start, count=EXCLUDED.count`;
+    expect((await authorize(busy, 'over-budget')).statusCode).toBe(429);
+    const other = await authorize(quiet, 'still-served');
+    expect(other.statusCode, other.body).toBe(200);
+    expect(other.json().allowed).toBe(true);
+    expect(await orgBucket()).toBe(before);
+  });
+  it('prunes expired one-time credentials and old rate windows but keeps live ones', async () => {
+    const c = await connected();
+    const live = await login();
+    await post('/auth/challenge', '', { address: operator.address });
+    await sql`UPDATE platform_challenges SET expires_at=now()-interval '2 hours'`;
+    await sql`UPDATE platform_sessions SET expires_at=now()-interval '2 hours' WHERE token_hash <> ${createHash('sha256').update(live).digest('hex')}`;
+    await sql`UPDATE platform_tokens SET expires_at=now()-interval '2 hours'`;
+    await sql`INSERT INTO rate_buckets(subject, window_start, count) VALUES ('login:stale', now()-interval '1 hour', 1)`;
+    expect(await pruneExpired(sql)).toBeGreaterThan(0);
+    expect((await sql`SELECT count(*)::int AS n FROM platform_challenges`)[0]!.n).toBe(0);
+    expect((await sql`SELECT count(*)::int AS n FROM platform_tokens`)[0]!.n).toBe(0);
+    expect((await sql`SELECT 1 FROM rate_buckets WHERE subject='login:stale'`).length).toBe(0);
+    expect((await get('/me', live)).statusCode).toBe(200);
+    expect((await get('/me', ownerToken)).statusCode).toBe(401);
+    // Connections and their history are not credentials and stay.
+    expect((await get('/owner/connections', live)).json().items[0].id).toBe(c.id);
+  });
 });

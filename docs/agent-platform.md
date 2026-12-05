@@ -36,7 +36,7 @@ Usage counts authorization reservations, not model tokens, monetary cost or comp
 
 ## API contract
 
-All paths below start with `/v1/platform`. JSON objects are strict. Organization endpoints use the existing organization bearer key. Owner endpoints use the opaque session returned by wallet sign-in. Responses are `no-store`; do not log bodies, cookies or callback queries. Global and principal rate limits apply.
+All paths below start with `/v1/platform`. JSON objects are strict. Organization endpoints use the existing organization bearer key. Owner endpoints use the opaque session returned by wallet sign-in. Responses are `no-store`; do not log bodies, cookies or callback queries. Global and principal rate limits apply. `POST /authorize` has its own budget per connection (60 decisions a minute by default) and does not spend the organization's management bucket, so one busy agent cannot deny the others.
 
 | Endpoint | Authority | Behavior |
 | --- | --- | --- |
@@ -102,4 +102,4 @@ With an expendable local `TEST_DATABASE_URL`, run `pnpm check`, `pnpm test`, `pn
 
 Migration 0003 adds tables without converting existing request-scoped agents. Existing ENS/Bloxchain approval remains independent. Old builds fail migration readiness after upgrade; roll back using a compatible build retaining the ledger, not by deleting grants or history.
 
-No hosted deployment, live wallet extension, new public identity, public-chain enforcement or sponsor acceptance is claimed. Smart-wallet signatures, organization self-service signup, automatic endpoint discovery, key recovery/rotation, token refresh, approval webhooks, full OAuth/MCP compliance and model-token/cost telemetry are not implemented. Lists are capped at 200; pagination, archival and retention require an operational follow-up. The example portal supports one pending connection per browser. Its disconnect clears only the browser cookie; revoke in Leash to stop all access.
+No hosted deployment, live wallet extension, new public identity, public-chain enforcement or sponsor acceptance is claimed. Smart-wallet signatures, organization self-service signup, automatic endpoint discovery, key recovery/rotation, token refresh, approval webhooks, full OAuth/MCP compliance and model-token/cost telemetry are not implemented. Lists are capped at 200; pagination and archival require an operational follow-up. The API and worker processes delete expired challenges, owner sessions, connection tokens, codes, connect sessions and old rate windows about once a minute, an hour after expiry; connections, events and decisions are kept. The example portal supports one pending connection per browser. Its disconnect clears only the browser cookie; revoke in Leash to stop all access.
