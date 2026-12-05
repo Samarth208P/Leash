@@ -89,6 +89,8 @@ Connection usage counts authorized operations, not model tokens. The protocol is
 
 ## Integrate your organization
 
+The `sam` review build adds wallet-owned organization creation, managed agent setup and durable repository research after connection. See the [connected user flow and architecture](docs/connected-workflows.md) and [validation/deployment status](docs/handoffs/2026-12-05-sam-connected-workflows.md). A research result is separate from ENS/ParticleCS qualification; live sponsor evidence remains required.
+
 Open [organization setup](https://onleash-pearl.vercel.app/platform/organizations), publish access rules, and copy the generated server configuration. Follow the [organization quickstart](docs/organization-quickstart.md) for the receiving-app starter and an allow/revoke/deny rehearsal. Organization keys are provisioned privately; no Leash deployment is needed for hosted integrations.
 
 ## Run it yourself

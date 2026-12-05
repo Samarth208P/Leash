@@ -9,9 +9,14 @@
     "api/index.mjs": {
       "maxDuration": 60,
       "includeFiles": "apps/api/{migrations,certs}/**"
-    }
+    },
+    "api/runtime.mjs": { "maxDuration": 15 }
   },
-  "rewrites": [{ "source": "/(.*)", "destination": "/api" }],
+  "rewrites": [
+    { "source": "/agents/:path*", "destination": "/api/runtime" },
+    { "source": "/runtime/health", "destination": "/api/runtime" },
+    { "source": "/(.*)", "destination": "/api" }
+  ],
   "daemons": {
     "worker": {
       "root": ".",

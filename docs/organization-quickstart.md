@@ -4,7 +4,9 @@ Leash hosts agent consent and authorization. Your application enforces each deci
 
 ## 1. Open your workspace
 
-Open [organization setup](https://onleash-pearl.vercel.app/platform/organizations). Use your provisioned organization key. It is exchanged for a one-hour workspace session; sign-out invalidates that session. Public organization signup is not enabled. Ask the Leash administrator for a separate organization credential; the shared demo key is never public.
+In the connected-workflow review build, wallet owners can create one organization directly, open its workspace and rotate its integration key. Store the initial key securely; a lost response can be recovered by rotating it from the owner workspace. Rotation invalidates the old key and organization sessions. Hosted rollout status and the complete contract are in [connected workflows](connected-workflows.md).
+
+Open [organization setup](https://onleash-pearl.vercel.app/platform/organizations). Use your provisioned organization key. It is exchanged for a one-hour workspace session; sign-out invalidates that session. If wallet-owned signup is unavailable in your deployment, ask the Leash administrator for a separate credential. The shared demo key is never public.
 
 Administrator provisioning, with the existing private API environment:
 
@@ -47,6 +49,6 @@ Revocation is permanent for that agent/event pair; reconnecting an active grant 
 | Connection cannot start | Event is active, selected role exists, callback matches exactly |
 | Callback fails | Start again in the same browser; codes last 60 seconds and work once |
 | Protected operation denied | Exact resource/action, token expiry, call limit, event expiry, revocation |
-| Missing GitHub/ENS evidence | Connections do not perform qualification; use the separate qualification dashboard and configure its adapters |
+| Missing GitHub/ENS evidence | Research jobs are separate from sponsor qualification; use the qualification dashboard and configure its adapters |
 
 For webhook qualification, use a private portal database role, organization ID and the signed receiver in the starter. See [portal setup](../apps/sample-portal/README.md) and [deployment operations](vercel-deployment.md). Webhook setup is not required for ordinary agent connections.

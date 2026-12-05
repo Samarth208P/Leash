@@ -4,7 +4,7 @@
 
 ## Prepare the services
 
-1. Install the frozen workspace, build the packages, and start local PostgreSQL as described in [local setup](local-setup.md). Use the two ordered migrations from the combined API build. Back up a hosted database before migrating. After a hosted migration, reapply the Supabase grants and RLS script. An older API will reject a database with newer migrations.
+1. Install the frozen workspace, build the packages, and start local PostgreSQL as described in [local setup](local-setup.md). Apply all ordered migrations shipped with the combined API build (currently 0001–0004). Back up a hosted database before migrating. After a hosted migration, reapply the Supabase grants and RLS script. An older API will reject a database with newer migrations.
 2. Configure the request-bound GitHub App callback, the API signing key, and the trusted origins for the web app and receiver. See [configuration](required-configuration.md) and each app’s environment example. The managed pilot reads a public repository’s README at a specific commit. It still requires active consent and GitHub access for a qualifying run.
 3. Start the [research runtime](../packages/agent/README.md) and set its trusted HTTPS origin on the API. Set separate executor, broadcaster and recovery addresses and the Sepolia RPC in the API environment. These configuration values select the pilot’s authorities across requests. Each account is distinct. Do not share a production executor or recovery key across unrelated tenants without a custody review.
 4. Configure a dedicated child issuer and resolver writer and a reviewed ResearchReceipt deployment with its organizer. The parent administrator must stay outside the application. Check deployment bytecode, organizer, faucet balances and narrow permissions. A grant on a shared resolver may cover other names. Verify its scope before granting it. Use the same trusted receipt address on the API and the receiver.
@@ -17,6 +17,7 @@ Run the CLI on the signer’s computer with the intended database and schema. Us
 | Command from the repository root | Effect |
 | --- | --- |
 | `pnpm --filter @leash/api chain predict <request-uuid> <operator-address>` | Read the deterministic factory address for the account. No wallet required. |
+| `pnpm --filter @leash/api chain complete <request-uuid> --broadcast` | Run account, policy, publication, receipt authorization and receipt submission in order through the existing approval-checked, journaled commands. Stop at the first failure. |
 | `pnpm --filter @leash/api chain account <request-uuid> --broadcast` | Ask the operator to create the approved Sepolia account. |
 | `pnpm --filter @leash/api chain policy <request-uuid> --broadcast` | Ask the operator to approve the restricted policy and the broadcaster to relay it. Verify exact permissions, roles and the receipt target. |
 | `pnpm --filter @leash/api chain publish <request-uuid> --broadcast` | Register approved public metadata and ENS records with the assigned signers, read them back and attach the identity to the request. |
@@ -25,6 +26,16 @@ Run the CLI on the signer’s computer with the intended database and schema. Us
 | `pnpm --filter @leash/api chain revoke <request-uuid> --broadcast` | Ask the receipt organizer to withdraw this permission. Existing hashes remain public. This withdrawal remains possible after participant consent expires. |
 
 Before sending a receipt, refresh the sample task if its observation is stale. After publication and policy setup, refresh the requested checks from the dashboard to obtain a fresh signed report. The receiver independently verifies the name and token, the account, receipt and current report. A request marked completed alone is insufficient for admission.
+
+## Run the approved sequence
+
+The `complete` command connects the five existing on-chain steps for one qualification request. Use the canonical lowercase UUID from `agent_requests`, not a reusable platform-agent or connection ID. Prepare the provisioned agent, repository consent/GitHub qualification, both independent operator approvals, dedicated operational authorities and reviewed receipt deployment first. Run the read-only [deployment preflight](../packages/identity/README.md#deployment-preflight), review its limitations, then run the command on the signer's computer using the loopback wallet bridge. The operator, issuer, writer, broadcaster and receipt organizer review their own wallet operations; this command does not grant authority to a hosted API or place personal keys in the runtime.
+
+Each step delegates to the same command listed above. Approval, current consent, deterministic account, chain, fee cap, signer, journal and readback checks remain in force. The JSON summary lists completed steps and public transaction hashes. A failed command or unverified policy/receipt readback stops the sequence, exits nonzero and reports `action_required` with the failed step and a sanitized recovery action. Previously mined operations remain on-chain. Retry with the same request and configuration so the durable journal reconciles existing transactions; do not delete journal entries or use a new request ID to force a retry.
+
+Publication and policy approvals expire after at most five minutes; the accepted research observation also has a five-minute freshness limit. A long wallet review or multiple confirmations can exhaust that window. Renew the applicable approval for the same intent or refresh stale research, then retry. A receipt's recorded result hash is immutable: if the repository revision and resulting research hash changed after submission, inspect that evidence instead of attempting to overwrite it.
+
+A successful sequence reports `chain_steps_completed`, not qualified admission. It does not refresh checks, deliver a new signed report, run a negative test or submit sponsor evidence. Follow the returned next action: refresh the requested checks in the dashboard, verify signed delivery and acceptance in the receiving portal, and separately capture an approved Bloxchain-enforced rejected public transaction. Do not present a simulated, prevented or unsent action as a mined rejection. No public transaction was broadcast to validate this coordinator; its tests inject command results and verify sequencing, failure stops, unchanged retry arguments and sanitized output.
 
 ## Recovery and withdrawal
 

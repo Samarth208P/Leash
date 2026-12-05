@@ -15,6 +15,18 @@ From the workspace root run `pnpm --filter @leash/agent build`, set the followin
 
 Generate each independent secret with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` in a private terminal. Keep both secrets out of public cards and results.
 
+## Hosted runtime
+
+The API deployment now includes `api/runtime.mjs`, with `/agents/*` and `/runtime/health` routed to a request-scoped Node function. Its Web Request adapter and the standalone listener share the same protocol service, signatures, authorization and resource limits. No second always-running daemon is needed. Durable qualification and webhook work still belongs to the existing database worker; the runtime only performs the bounded operation submitted to it.
+
+Configure the existing API project with `LEASH_RUNTIME_URL=https://onleash-api.vercel.app`, `LEASH_RUNTIME_SECRET` and an independent persistent `LEASH_AGENT_SEED`, then redeploy using the [API deployment procedure](../../docs/vercel-deployment.md). Use the same runtime origin/credential on the worker. The seed is server-only; changing it invalidates previously recorded agent keys. The project-level environment is shared with API/worker functions, so this convenience deployment is not a separate key-custody boundary. A standalone runtime on existing hardware remains available when stronger process isolation is required.
+
+`GET /runtime/health` returns 200 only after runtime configuration validates. It proves initialization, not GitHub authorization, a completed task, ENS publication or governed-account qualification. Missing/partial setup returns a generic 503 without exposing configuration values. `LEASH_RECEIPT_ADDRESS` alone is permitted in the shared API environment and does not enable signing. The shared hosted handler **rejects any `LEASH_RUNTIME_EXECUTOR_SEED` setting**; the optional receipt signer must run in a separate isolated standalone runtime. Never upload the receipt-executor seed to the API project's shared environment.
+
+The hosted function has a 15-second duration cap. Nonce deduplication and the eight-job concurrency bound apply per warm instance; platform/qualification database leases provide durable orchestration. A replay across instances can repeat a public README read or research-proof response; it cannot bypass the request HMAC or expand scope. Public cards are reproducible for any valid request UUID and do not prove enrollment.
+
+Provider compatibility and budget checked 2026-12-05: Vercel documents [Web Request handlers and Node support](https://vercel.com/docs/functions/runtimes/node-js), [function limits](https://vercel.com/docs/functions/limitations), and [Hobby quotas](https://vercel.com/docs/plans/hobby). The current free plan includes 4 CPU-hours, 360 GB-hours and one million function invocations per month; quota exhaustion can pause service. No paid fallback, new provider, model API or availability guarantee is introduced. At quota exhaustion stop or move the same runtime to existing hardware. This code change has not itself configured or deployed the hosted runtime.
+
 ## Request and evidence
 
 The public card at `/agents/<request-id>/.well-known/agent-card.json` describes the protocol and verification key. The endpoint at `/agents/<request-id>` accepts a bearer credential bound to the request ID, operation, repository, commit, expiration and nonce. A card alone does not establish enrollment. Provisioning checks current wallet consent. When governance is requested, configure `LEASH_SEPOLIA_RPC_URL`, `LEASH_EXECUTOR_ADDRESS`, `LEASH_BROADCASTER_ADDRESS` and `LEASH_RECOVERY_ADDRESS` on the API worker. The proposed account address comes from the factory prediction for the request and consenting operator. Participant approvals and chain readback govern whether the account has been configured.
@@ -23,11 +35,11 @@ For `repo-summary-v1` the worker rechecks the request's GitHub App access, obtai
 
 Reads are capped at 128 KiB of README data. The service limits incoming jobs to 8 KiB, eight concurrent requests and an eight-second upstream timeout. An in-memory nonce cache rejects duplicate short-lived authorizations within each running instance. Worker retries sign a fresh nonce. The only external effect of replay after restarting an instance is another public GitHub read. Exhausting the free quota stops the operation.
 
-Run `pnpm exec vitest run packages/agent/test apps/api/test/runtime.test.ts` for the signed transport, bounds and qualification tests.
+Run `pnpm exec vitest run packages/agent/test apps/api/test/runtime.test.ts` for the signed transport, hosted configuration, bounds and qualification tests. Run `pnpm --filter @leash/agent build` and `pnpm --filter @leash/agent typecheck` before deployment.
 
 ## Optional restricted receipt signer
 
-Set `LEASH_RUNTIME_EXECUTOR_SEED` (independent random secret, at least 32 characters), `LEASH_RECEIPT_ADDRESS` and positive `LEASH_MAX_FEE_WEI` together in the runtime only. The API needs only the existing runtime job secret and origin. Cards publish `leash_executor_address`, derived separately for each request. Seed compromise affects all derived executors; a per-request key compromise affects that request. Back up the seed privately to preserve addresses across restarts.
+In a **separate isolated standalone runtime**, set `LEASH_RUNTIME_EXECUTOR_SEED` (independent random secret, at least 32 characters), `LEASH_RECEIPT_ADDRESS` and positive `LEASH_MAX_FEE_WEI` together. The API needs only the existing runtime job secret and origin. The shared API-hosted handler refuses this seed and cannot be used for receipt signing. Cards publish `leash_executor_address`, derived separately for each request. Seed compromise affects all derived executors; a per-request key compromise affects that request. Back up the seed privately to preserve addresses across restarts.
 
 The `sign-receipt` data operation uses a separate HMAC domain over the entire canonical request. It accepts the recent Ed25519 research proof and unsigned Bloxchain meta-transaction, never caller-defined EIP-712 types. It checks Sepolia, request/result hashes, configured receipt, zero value/payment, exact selector/calldata, derived executor, handler/account binding, fee cap, short deadline and SDK-generated message hash. It refuses other operations. The executor holds no gas; the existing journaled broadcaster relays. No automatic broadcast is added. CLI `chain receipt` uses this operation when runtime settings exist and continues to require current stored participant approvals.
 

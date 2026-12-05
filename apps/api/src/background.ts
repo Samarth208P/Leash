@@ -1,9 +1,9 @@
-type BackgroundTask = 'checks' | 'webhooks' | 'maintenance';
+type BackgroundTask = 'checks' | 'webhooks' | 'maintenance' | 'research';
 
 /** Independent queues, with at most one active operation per queue in this process. */
 export function startBackgroundWorkers(
   tasks: Record<'checks' | 'webhooks', () => Promise<unknown>> &
-    Partial<Record<'maintenance', () => Promise<unknown>>>,
+    Partial<Record<'maintenance' | 'research', () => Promise<unknown>>>,
   onError: (task: BackgroundTask) => void,
   pollIntervalMs = 500,
 ) {

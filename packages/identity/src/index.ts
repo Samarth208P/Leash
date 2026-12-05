@@ -6,4 +6,5 @@ export * from './transactions.js';
 export * from './governed.js';
 export * from './onleash.js';
 export * from './receipts.js';
+export * from './readiness.js';
 export { buildMetaTxTypedData, type MetaTransaction } from '@bloxchain/sdk';

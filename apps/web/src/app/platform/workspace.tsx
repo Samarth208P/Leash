@@ -11,6 +11,7 @@ import type {
 } from '@leash/shared';
 import { WalletProviders } from '../participant/[token]/wallet';
 import { IntegrationKit } from './integration-kit';
+import { ManagedAgent, OwnedOrganizations, OwnerJobs, ServiceReadiness } from './managed-workspace';
 import {
   ownerChallenge,
   ownerSignIn,
@@ -136,6 +137,21 @@ function Workspace({ apiOrigin }: { apiOrigin: string }) {
         Bring an agent once. Connect it to events, tasks and organizations with permissions you can
         inspect and revoke.
       </p>
+      <ol className="workspace-journey" aria-label="Agent workflow">
+        <li>
+          <strong>Create an agent</strong>
+          <span>Managed research or your own runtime</span>
+        </li>
+        <li>
+          <strong>Approve access</strong>
+          <span>A specific organization, resource and limit</span>
+        </li>
+        <li>
+          <strong>Run and review</strong>
+          <span>Start work in the receiving app</span>
+        </li>
+      </ol>
+      <ServiceReadiness />
       <div className="platform-tabs" aria-label="Workspace audience">
         <button aria-pressed={tab === 'owner'} onClick={() => setTab('owner')}>
           For agent owners
@@ -211,7 +227,10 @@ function OwnerWorkspace({ owner, signOut }: { owner: string; signOut: () => Prom
                   <p>{a.description}</p>
                   <p className="platform-muted">{a.endpoint}</p>
                   <p>
-                    Agent key proven · Endpoint self-reported{a.disabled_at ? ' · Disabled' : ''}
+                    {a.managed
+                      ? 'Managed runtime · Signing key held by Leash'
+                      : 'Agent key proven · Endpoint self-reported'}
+                    {a.disabled_at ? ' · Disabled' : ''}
                   </p>
                   <code>{a.id}</code>
                   {!a.disabled_at && (
@@ -238,11 +257,16 @@ function OwnerWorkspace({ owner, signOut }: { owner: string; signOut: () => Prom
               ))
             )}
           </div>
-          <RegisterAgent done={load} />
+          <div className="platform-stack">
+            <ManagedAgent done={load} />
+            <RegisterAgent done={load} />
+          </div>
         </div>
       </section>
       <Connections items={connections} audience="owner" refresh={load} />
+      <OwnerJobs key={activity.length} />
       <Activity items={activity} />
+      <OwnedOrganizations />
     </>
   );
 }
@@ -255,7 +279,7 @@ function RegisterAgent({ done }: { done: () => Promise<void> }) {
     [busy, setBusy] = useState(false);
   return (
     <details className="platform-panel">
-      <summary>Register an agent</summary>
+      <summary>Register an existing agent</summary>
       <p>Use the agent’s Ed25519 public key. Keep its private key in the agent runtime.</p>
       {!challenge ? (
         <form
@@ -386,59 +410,67 @@ export function OrganizationWorkspace({ apiOrigin }: { apiOrigin: string }) {
   if (loading && !connected) return <p role="status">Checking organization access…</p>;
   if (!connected)
     return (
-      <section className="platform-panel">
-        <h2>A shared entry point for your agents.</h2>
-        <p>
-          Create event rules, invite agent owners and inspect connections. Use the organization key
-          issued by your Leash administrator.
-        </p>
-        <p>
-          No key yet? Ask your Leash administrator to provision your organization. You can explore
-          the{' '}
-          <a
-            href={
-              new URL(
-                '/connect',
-                process.env.NEXT_PUBLIC_RECEIVER_URL || 'https://onleash-portal.vercel.app',
-              ).href
-            }
+      <>
+        <section className="platform-panel">
+          <h2>Create your organization</h2>
+          <p>
+            Sign in with your wallet to create and administer a workspace. No transaction is sent.
+          </p>
+          <WalletProviders>
+            <OwnerBoundary>{() => <OwnedOrganizations />}</OwnerBoundary>
+          </WalletProviders>
+        </section>
+        <section className="platform-panel">
+          <h2>Already have an organization key?</h2>
+          <p>
+            Open an existing workspace using the key issued by its administrator. You can explore
+            the{' '}
+            <a
+              href={
+                new URL(
+                  '/connect',
+                  process.env.NEXT_PUBLIC_RECEIVER_URL || 'https://onleash-portal.vercel.app',
+                ).href
+              }
+            >
+              hosted connection demo
+            </a>{' '}
+            first. No database, wallet transaction or deployment is needed to configure an event
+            here.
+          </p>
+          <form
+            className="platform-form"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setLoading(true);
+              try {
+                value(await organizationSignIn(key.trim()));
+                setKey('');
+                await load();
+              } catch (e) {
+                setError(errorText(e));
+              } finally {
+                setLoading(false);
+              }
+            }}
           >
-            hosted connection demo
-          </a>{' '}
-          first. No database, wallet transaction or deployment is needed to configure an event here.
-        </p>
-        <form
-          className="platform-form"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setLoading(true);
-            try {
-              value(await organizationSignIn(key.trim()));
-              setKey('');
-              await load();
-            } catch (e) {
-              setError(errorText(e));
-            } finally {
-              setLoading(false);
-            }
-          }}
-        >
-          <label>
-            Organization API key
-            <input
-              type="password"
-              value={key}
-              onChange={(e) => setKey(e.target.value)}
-              required
-              autoComplete="off"
-            />
-          </label>
-          <Button type="submit" disabled={loading}>
-            Open organization workspace
-          </Button>
-        </form>
-        <Notice text={error} error />
-      </section>
+            <label>
+              Organization API key
+              <input
+                type="password"
+                value={key}
+                onChange={(e) => setKey(e.target.value)}
+                required
+                autoComplete="off"
+              />
+            </label>
+            <Button type="submit" disabled={loading}>
+              Open organization workspace
+            </Button>
+          </form>
+          <Notice text={error} error />
+        </section>
+      </>
     );
   return (
     <>
@@ -456,6 +488,20 @@ export function OrganizationWorkspace({ apiOrigin }: { apiOrigin: string }) {
         <Link href="/dashboard">Qualification requests</Link>
       </div>
       <Notice text={error} error />
+      <ol className="workspace-journey" aria-label="Organization workflow">
+        <li>
+          <strong>Publish rules</strong>
+          <span>Choose the exact repository and permitted work</span>
+        </li>
+        <li>
+          <strong>Invite owners</strong>
+          <span>Each owner approves their agent’s access</span>
+        </li>
+        <li>
+          <strong>Review operations</strong>
+          <span>Inspect decisions and revoke at any time</span>
+        </li>
+      </ol>
       <section className="platform-section">
         <h2>Your events and tasks</h2>
         <div className="platform-grid">
@@ -524,7 +570,8 @@ export function OrganizationWorkspace({ apiOrigin }: { apiOrigin: string }) {
   );
 }
 function CreateEvent({ done }: { done: () => Promise<void> }) {
-  const [roles, setRoles] = useState([
+  const [preset, setPreset] = useState<'read' | 'research'>('read'),
+    [roles, setRoles] = useState([
       { name: 'Researcher', permissions: 'tasks:read', max_calls: 20 },
     ]),
     [error, setError] = useState(''),
@@ -565,8 +612,32 @@ function CreateEvent({ done }: { done: () => Promise<void> }) {
     <details className="platform-panel" open>
       <summary>Create an event or task</summary>
       <p>Published rules cannot be expanded. Create a new event when permissions change.</p>
-      <p>Start with read-only research access, then adjust the rules before publishing.</p>
-      <form className="platform-form" onSubmit={submit}>
+      <label className="event-preset">
+        Starting workflow
+        <select
+          value={preset}
+          onChange={(e) => {
+            const next = e.target.value as 'read' | 'research';
+            setPreset(next);
+            setRoles([
+              {
+                name: 'Researcher',
+                permissions: next === 'research' ? 'research:run' : 'tasks:read',
+                max_calls: 20,
+              },
+            ]);
+          }}
+        >
+          <option value="read">Read a protected event resource</option>
+          <option value="research">Run public repository research</option>
+        </select>
+      </label>
+      <p>
+        {preset === 'research'
+          ? 'Owners approve a managed agent to research one public GitHub repository. Each new job uses one authorized call.'
+          : 'Owners approve access to the resource your server protects.'}
+      </p>
+      <form key={preset} className="platform-form" onSubmit={submit}>
         <label>
           Name
           <input name="name" required maxLength={120} defaultValue="Research workspace" />
@@ -585,7 +656,11 @@ function CreateEvent({ done }: { done: () => Promise<void> }) {
             name="description"
             required
             maxLength={2000}
-            defaultValue="Read the shared research brief. No write access or wallet transactions."
+            defaultValue={
+              preset === 'research'
+                ? 'Run bounded research against this public repository. No repository writes or wallet transactions.'
+                : 'Read the shared research brief. No write access or wallet transactions.'
+            }
           />
         </label>
         <label>
@@ -593,9 +668,12 @@ function CreateEvent({ done }: { done: () => Promise<void> }) {
           <input
             name="resource"
             required
-            placeholder="hackathon:summer-2026"
+            placeholder={
+              preset === 'research' ? 'github:owner/repository' : 'hackathon:summer-2026'
+            }
             maxLength={512}
-            defaultValue="demo:research"
+            defaultValue={preset === 'research' ? '' : 'demo:research'}
+            pattern={preset === 'research' ? 'github:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+' : undefined}
           />
         </label>
         <label>
@@ -913,19 +991,26 @@ function Consent({
     [limit, setLimit] = useState(event.roles.find((r) => r.name === initialRole)?.max_calls ?? 1),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
+    [loadingAgents, setLoadingAgents] = useState(true),
     [complete, setComplete] = useState(false);
   const policy = event.roles.find((r) => r.name === role);
-  useEffect(() => {
-    void platformRead('/agents', 'owner').then((r) => {
-      try {
-        const a = value<{ items: PlatformAgent[] }>(r).items.filter((a) => !a.disabled_at);
-        setAgents(a);
-        setAgent(a[0]?.id ?? '');
-      } catch (e) {
-        setError(errorText(e));
-      }
-    });
+  const loadAgents = useCallback(async () => {
+    setLoadingAgents(true);
+    setError('');
+    try {
+      const r = await platformRead('/agents', 'owner');
+      const a = value<{ items: PlatformAgent[] }>(r).items.filter((a) => !a.disabled_at);
+      setAgents(a);
+      setAgent(a[0]?.id ?? '');
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setLoadingAgents(false);
+    }
   }, []);
+  useEffect(() => {
+    void loadAgents();
+  }, [loadAgents]);
   if (complete)
     return (
       <div className="platform-panel">
@@ -933,6 +1018,10 @@ function Consent({
         <p>
           The organization can see this connection. You can inspect usage, issue a credential or
           revoke access from your workspace.
+        </p>
+        <p>
+          Next, open the receiving app and start the approved task. A connection does not start work
+          automatically.
         </p>
         <Link className="btn black" href="/platform">
           Manage connection
@@ -943,7 +1032,11 @@ function Consent({
     <section className="platform-panel">
       <h2>Review access</h2>
       <Notice text={error} error />
-      {!agents.length ? (
+      {loadingAgents ? (
+        <p role="status">Loading your agents…</p>
+      ) : !agents.length && error ? (
+        <Button onClick={() => void loadAgents()}>Retry loading agents</Button>
+      ) : !agents.length ? (
         <p>
           You need a registered agent before approving.{' '}
           <Link href="/platform">Register one in your workspace</Link>, then return to this

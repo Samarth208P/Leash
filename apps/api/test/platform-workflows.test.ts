@@ -1,0 +1,438 @@
+import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { buildApp } from '../src/app.js';
+import {
+  connectDatabase,
+  createOrganization,
+  migrate,
+  sha256,
+  type Database,
+} from '../src/database.js';
+import { runPlatformJobOnce } from '../src/platform-worker.js';
+import type { PlatformRuntime } from '../src/services/platform-runtime.js';
+import type { CheckOutcome } from '@leash/shared';
+
+const url = process.env.TEST_DATABASE_URL;
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((accept) => {
+    resolve = accept;
+  });
+  return { promise, resolve };
+}
+describe.skipIf(!url)('Connected workflows with PostgreSQL', () => {
+  const schema = 'test_' + randomUUID().replaceAll('-', '');
+  let admin: Database, sql: Database, app: ReturnType<typeof buildApp>;
+  let org: Awaited<ReturnType<typeof createOrganization>>, other: typeof org;
+  let ownerToken: string, strangerToken: string;
+  const owner = '0x' + '1'.repeat(40),
+    stranger = '0x' + '2'.repeat(40);
+  const result = (): CheckOutcome => ({
+    result: 'passed',
+    method: 'repo_summary_readback',
+    observed_at: new Date().toISOString(),
+    expires_at: new Date(Date.now() + 300000).toISOString(),
+    detail: { rubric: 'repo-summary-v1' },
+    evidence: [{ kind: 'task_digest', ref: '0x' + '3'.repeat(64) }],
+  });
+  const runtime: PlatformRuntime = {
+    provision: vi.fn(async (id: string) => ({
+      endpoint: 'https://runtime.example/agents/' + id,
+      public_key: generateKeyPairSync('ed25519')
+        .publicKey.export({ format: 'pem', type: 'spki' })
+        .toString(),
+    })),
+    execute: vi.fn(async () => result()),
+  };
+  const headers = (token: string) => ({ authorization: 'Bearer ' + token });
+  const post = (path: string, token: string, payload: object = {}, key?: string) =>
+    app.inject({
+      method: 'POST',
+      url: '/v1/platform' + path,
+      headers: { ...headers(token), ...(key ? { 'idempotency-key': key } : {}) },
+      payload,
+    });
+  const get = (path: string, token: string) =>
+    app.inject({ method: 'GET', url: '/v1/platform' + path, headers: headers(token) });
+  async function connected(
+    max = 5,
+    permissions = ['research:run'],
+    resource = 'github:Samarth208P/Leash',
+  ) {
+    const agent = (
+      await post('/agents/managed', ownerToken, { name: 'Research agent' }, randomUUID())
+    ).json();
+    expect(agent.id).toBeDefined();
+    const event = (
+      await post('/events', org.api_key, {
+        name: 'Research sprint',
+        description: 'Research public source',
+        kind: 'task',
+        resource,
+        expires_at: new Date(Date.now() + 3600000).toISOString(),
+        roles: [{ name: 'Researcher', permissions, max_calls: max }],
+      })
+    ).json();
+    const response = await post('/connections', ownerToken, {
+      agent_id: agent.id,
+      event_id: event.id,
+      role: 'Researcher',
+      max_calls: max,
+      consent: true,
+    });
+    expect(response.statusCode, response.body).toBe(201);
+    const id = response.json().connection_id as string;
+    const token = (await post(`/owner/connections/${id}/token`, ownerToken)).json()
+      .access_token as string;
+    return { id, agent_id: agent.id as string, token };
+  }
+  const enqueue = (c: { id: string; token: string }, key = randomUUID()) =>
+    post('/jobs', org.api_key, { connection_id: c.id, access_token: c.token }, key);
+  beforeAll(async () => {
+    admin = connectDatabase(url!);
+    await admin`CREATE SCHEMA ${admin(schema)}`;
+    sql = connectDatabase(url!, schema);
+    await migrate(sql);
+  });
+  beforeEach(async () => {
+    await app?.close();
+    await sql`TRUNCATE organizations,platform_agents,platform_sessions,rate_buckets CASCADE`;
+    org = await createOrganization(sql, 'Organizer');
+    other = await createOrganization(sql, 'Other');
+    ownerToken = randomBytes(32).toString('base64url');
+    strangerToken = randomBytes(32).toString('base64url');
+    for (const [token, subject] of [
+      [ownerToken, owner],
+      [strangerToken, stranger],
+    ] as const)
+      await sql`INSERT INTO platform_sessions(token_hash,owner,expires_at) VALUES (${sha256(token)},${subject},now()+interval '1 hour')`;
+    vi.mocked(runtime.provision).mockClear();
+    vi.mocked(runtime.execute)
+      .mockReset()
+      .mockImplementation(async () => result());
+    app = buildApp({
+      sql,
+      signingKey: generateKeyPairSync('ed25519')
+        .privateKey.export({ format: 'pem', type: 'pkcs8' })
+        .toString(),
+      setupSecret: 's'.repeat(40),
+      publicUrl: 'https://api.example',
+      workflows: { runtime },
+      organizationRateLimit: 1000,
+    });
+  });
+  afterAll(async () => {
+    await app?.close();
+    await sql?.end();
+    await admin`DROP SCHEMA IF EXISTS ${admin(schema)} CASCADE`;
+    await admin?.end();
+  });
+  it('creates one owned organization, isolates sessions and supports credential recovery', async () => {
+    const responses = await Promise.all([
+      post('/organizations', ownerToken, { name: 'New org' }),
+      post('/organizations', ownerToken, { name: 'Other org' }),
+    ]);
+    expect(responses.map((r) => r.statusCode).sort()).toEqual([201, 409]);
+    const created = responses.find((r) => r.statusCode === 201)!.json();
+    expect((await get('/organizations', strangerToken)).json().items).toEqual([]);
+    expect(
+      (await post(`/organizations/${created.organization_id}/session`, strangerToken)).statusCode,
+    ).toBe(404);
+    const session = (
+      await post(`/organizations/${created.organization_id}/session`, ownerToken)
+    ).json();
+    expect((await get('/events', session.token)).statusCode).toBe(200);
+    const rotated = (
+      await post(`/organizations/${created.organization_id}/key`, ownerToken)
+    ).json();
+    expect(rotated.api_key).not.toBe(created.api_key);
+    expect((await get('/events', created.api_key)).statusCode).toBe(401);
+    expect((await get('/events', session.token)).statusCode).toBe(401);
+    expect((await get('/events', rotated.api_key)).statusCode).toBe(200);
+    expect(
+      (await post(`/organizations/${created.organization_id}/key`, strangerToken)).statusCode,
+    ).toBe(404);
+  });
+  it('proves a managed key once for concurrent idempotent registration and rejects changed details', async () => {
+    const key = randomUUID(),
+      calls = await Promise.all([
+        post('/agents/managed', ownerToken, { name: 'One' }, key),
+        post('/agents/managed', ownerToken, { name: 'One' }, key),
+      ]);
+    expect(calls.map((r) => r.statusCode)).toEqual([201, 201]);
+    expect(calls[0]!.json().id).toBe(calls[1]!.json().id);
+    expect(runtime.provision).toHaveBeenCalledTimes(1);
+    expect((await post('/agents/managed', ownerToken, { name: 'Different' }, key)).statusCode).toBe(
+      409,
+    );
+    expect((await get('/agents', ownerToken)).json().items[0].managed).toBe(true);
+  });
+  it('reserves once across concurrent retries and publishes durable research with tenant isolation', async () => {
+    const c = await connected(),
+      key = randomUUID();
+    const responses = await Promise.all([enqueue(c, key), enqueue(c, key)]);
+    expect(responses.map((r) => r.statusCode)).toEqual([202, 202]);
+    const job = responses[0]!.json();
+    expect(job.id).toBe(responses[1]!.json().id);
+    expect(
+      (await sql`SELECT used_calls FROM platform_connections WHERE id=${c.id}`)[0]!.used_calls,
+    ).toBe(1);
+    expect((await get('/jobs/' + job.id, other.api_key)).statusCode).toBe(404);
+    expect((await get('/owner/jobs', strangerToken)).json().items).toEqual([]);
+    await runPlatformJobOnce(sql, runtime);
+    const done = await post('/jobs/' + job.id + '/result', org.api_key, {
+      connection_id: c.id,
+      access_token: c.token,
+    });
+    expect(done.json().state).toBe('succeeded');
+    expect(done.json().result.result).toBe('passed');
+    expect((await get('/jobs/' + job.id, org.api_key)).json().result).toBeNull();
+    expect((await get('/jobs', org.api_key)).json().items[0].result).toBeNull();
+    expect((await get('/owner/jobs', ownerToken)).json().items).toHaveLength(1);
+    await sql`UPDATE platform_connections SET revoked_at=now() WHERE id=${c.id}`;
+    expect(
+      (
+        await post('/jobs/' + job.id + '/result', org.api_key, {
+          connection_id: c.id,
+          access_token: c.token,
+        })
+      ).statusCode,
+    ).toBe(403);
+    expect((await get('/jobs/' + job.id, org.api_key)).json().result).toBeNull();
+  });
+  it('rejects workspace credentials, wrong tenant, missing scope and external agents', async () => {
+    const c = await connected();
+    const data = { connection_id: c.id, access_token: c.token };
+    const session = (await post('/organization/session', org.api_key)).json();
+    expect((await post('/jobs', session.token, data, randomUUID())).statusCode).toBe(401);
+    expect((await post('/jobs', other.api_key, data, randomUUID())).statusCode).toBe(404);
+    const wrong = await connected(5, ['tasks:read']);
+    expect((await enqueue(wrong)).statusCode).toBe(403);
+    await sql`UPDATE platform_agents SET managed=false WHERE id=${c.agent_id}`;
+    expect((await enqueue(c)).statusCode).toBe(403);
+  });
+  it('enforces concurrent quota before dispatch', async () => {
+    const c = await connected(1);
+    const responses = await Promise.all([enqueue(c), enqueue(c)]);
+    expect(responses.map((r) => r.statusCode).sort()).toEqual([202, 403]);
+    expect(runtime.execute).not.toHaveBeenCalled();
+  });
+  it('cancels queued work on revocation and denies replay and result access', async () => {
+    const c = await connected(),
+      key = randomUUID(),
+      job = (await enqueue(c, key)).json();
+    await sql`UPDATE platform_connections SET revoked_at=now() WHERE id=${c.id}`;
+    await runPlatformJobOnce(sql, runtime);
+    expect(runtime.execute).not.toHaveBeenCalled();
+    expect((await get('/jobs/' + job.id, org.api_key)).json().state).toBe('cancelled');
+    expect((await enqueue(c, key)).statusCode).toBe(403);
+    expect(
+      (
+        await post('/jobs/' + job.id + '/result', org.api_key, {
+          connection_id: c.id,
+          access_token: c.token,
+        })
+      ).statusCode,
+    ).toBe(403);
+  });
+  it('discards an in-flight result if authorization is withdrawn', async () => {
+    const c = await connected(),
+      job = (await enqueue(c)).json();
+    vi.mocked(runtime.execute).mockImplementationOnce(async () => {
+      await sql`UPDATE platform_agents SET disabled_at=now() WHERE id=${c.agent_id}`;
+      return result();
+    });
+    await runPlatformJobOnce(sql, runtime);
+    const view = (await get('/jobs/' + job.id, org.api_key)).json();
+    expect(view.state).toBe('cancelled');
+    expect(view.result).toBeNull();
+  });
+  it('bounds retry count and keeps provider secrets out of errors', async () => {
+    const c = await connected(),
+      job = (await enqueue(c)).json();
+    vi.mocked(runtime.execute).mockRejectedValue(new Error('secret-provider-value'));
+    for (let i = 0; i < 3; i++) {
+      await runPlatformJobOnce(sql, runtime);
+      await sql`UPDATE platform_jobs SET available_at=now() WHERE id=${job.id}`;
+    }
+    const view = (await get('/jobs/' + job.id, org.api_key)).json();
+    expect(view.state).toBe('failed');
+    expect(JSON.stringify(view)).not.toContain('secret-provider-value');
+    expect(
+      (await sql`SELECT used_calls FROM platform_connections WHERE id=${c.id}`)[0]!.used_calls,
+    ).toBe(1);
+  });
+  it('recovers expired leases and fences a worker after cancellation', async () => {
+    const c = await connected(),
+      job = (await enqueue(c)).json();
+    await sql`UPDATE platform_jobs SET state='running',attempts=1,lease_token=${randomUUID()},lease_until=now()-interval '1 second' WHERE id=${job.id}`;
+    vi.mocked(runtime.execute).mockImplementationOnce(async () => {
+      expect((await post('/owner/jobs/' + job.id + '/cancel', ownerToken)).statusCode).toBe(200);
+      return result();
+    });
+    await runPlatformJobOnce(sql, runtime);
+    expect((await get('/jobs/' + job.id, org.api_key)).json().state).toBe('cancelled');
+  });
+  it('stops queued work after token expiry and hides secrets in job views', async () => {
+    const c = await connected(),
+      job = (await enqueue(c)).json();
+    expect(job.token_hash).toBeUndefined();
+    expect(job.idempotency_key).toBeUndefined();
+    await sql`UPDATE platform_tokens SET expires_at=now()-interval '1 second' WHERE token_hash=${sha256(c.token)}`;
+    await runPlatformJobOnce(sql, runtime);
+    expect(runtime.execute).not.toHaveBeenCalled();
+    expect((await get('/jobs/' + job.id, org.api_key)).json().state).toBe('cancelled');
+  });
+  it('allows only one concurrent worker to execute a job with an active lease', async () => {
+    const c = await connected(),
+      job = (await enqueue(c)).json();
+    const entered = deferred<void>(),
+      release = deferred<CheckOutcome>();
+    vi.mocked(runtime.execute).mockImplementationOnce(async () => {
+      entered.resolve();
+      return release.promise;
+    });
+    const workers = [runPlatformJobOnce(sql, runtime), runPlatformJobOnce(sql, runtime)];
+    try {
+      await entered.promise;
+      expect(await Promise.race(workers)).toBe(false);
+      expect(runtime.execute).toHaveBeenCalledTimes(1);
+      expect((await get('/jobs/' + job.id, org.api_key)).json().state).toBe('running');
+    } finally {
+      release.resolve(result());
+      await Promise.all(workers);
+    }
+    const [stored] = await sql`SELECT state,attempts FROM platform_jobs WHERE id=${job.id}`;
+    expect(stored).toMatchObject({ state: 'succeeded', attempts: 1 });
+    expect(
+      (await sql`SELECT used_calls FROM platform_connections WHERE id=${c.id}`)[0]!.used_calls,
+    ).toBe(1);
+  });
+  it('does not publish after its lease expires even before another worker claims the job', async () => {
+    const c = await connected(),
+      job = (await enqueue(c)).json();
+    vi.mocked(runtime.execute).mockImplementationOnce(async () => {
+      await sql`UPDATE platform_jobs SET lease_until=now()-interval '1 second' WHERE id=${job.id}`;
+      return result();
+    });
+    await runPlatformJobOnce(sql, runtime);
+    const [expired] = await sql`SELECT state,attempts,result FROM platform_jobs WHERE id=${job.id}`;
+    expect(expired).toMatchObject({ state: 'running', attempts: 1, result: null });
+    await runPlatformJobOnce(sql, runtime);
+    const [recovered] = await sql`SELECT state,attempts FROM platform_jobs WHERE id=${job.id}`;
+    expect(recovered).toMatchObject({ state: 'succeeded', attempts: 2 });
+    expect(
+      (await sql`SELECT used_calls FROM platform_connections WHERE id=${c.id}`)[0]!.used_calls,
+    ).toBe(1);
+  });
+  it('fences a late completion while a replacement worker owns the running job', async () => {
+    const c = await connected(),
+      job = (await enqueue(c)).json();
+    const firstEntered = deferred<void>(),
+      firstResult = deferred<CheckOutcome>();
+    const secondEntered = deferred<void>(),
+      secondResult = deferred<CheckOutcome>();
+    vi.mocked(runtime.execute)
+      .mockImplementationOnce(async () => {
+        firstEntered.resolve();
+        return firstResult.promise;
+      })
+      .mockImplementationOnce(async () => {
+        secondEntered.resolve();
+        return secondResult.promise;
+      });
+    const first = runPlatformJobOnce(sql, runtime);
+    let second: Promise<boolean> | undefined;
+    const stale = { ...result(), evidence: [{ kind: 'task_digest', ref: '0x' + '4'.repeat(64) }] };
+    const winner = { ...result(), evidence: [{ kind: 'task_digest', ref: '0x' + '5'.repeat(64) }] };
+    try {
+      await firstEntered.promise;
+      const [original] = await sql`SELECT lease_token FROM platform_jobs WHERE id=${job.id}`;
+      await sql`UPDATE platform_jobs SET lease_until=now()-interval '1 second' WHERE id=${job.id}`;
+      second = runPlatformJobOnce(sql, runtime);
+      await secondEntered.promise;
+      const [replacement] = await sql`SELECT lease_token FROM platform_jobs WHERE id=${job.id}`;
+      expect(replacement!.lease_token).not.toBe(original!.lease_token);
+      firstResult.resolve(stale);
+      await first;
+      const [during] =
+        await sql`SELECT state,result,lease_token,attempts FROM platform_jobs WHERE id=${job.id}`;
+      expect(during).toMatchObject({
+        state: 'running',
+        result: null,
+        lease_token: replacement!.lease_token,
+        attempts: 2,
+      });
+      secondResult.resolve(winner);
+      await second;
+      const [done] = await sql`SELECT state,result,attempts FROM platform_jobs WHERE id=${job.id}`;
+      expect(done).toMatchObject({ state: 'succeeded', result: winner, attempts: 2 });
+      expect(runtime.execute).toHaveBeenCalledTimes(2);
+      expect(
+        (await sql`SELECT used_calls FROM platform_connections WHERE id=${c.id}`)[0]!.used_calls,
+      ).toBe(1);
+    } finally {
+      firstResult.resolve(stale);
+      secondResult.resolve(winner);
+      await Promise.all([first, second]);
+    }
+  });
+  it.each([
+    [
+      'expired',
+      () => ({
+        ...result(),
+        observed_at: new Date(Date.now() - 10000).toISOString(),
+        expires_at: new Date(Date.now() - 1000).toISOString(),
+      }),
+    ],
+    ['future', () => ({ ...result(), observed_at: new Date(Date.now() + 60000).toISOString() })],
+    ['stale', () => ({ ...result(), observed_at: new Date(Date.now() - 301000).toISOString() })],
+    [
+      'malformed digest',
+      () => ({ ...result(), evidence: [{ kind: 'task_digest', ref: 'invalid-digest' }] }),
+    ],
+    [
+      'zero digest',
+      () => ({ ...result(), evidence: [{ kind: 'task_digest', ref: '0x' + '0'.repeat(64) }] }),
+    ],
+    [
+      'duplicate digest',
+      () => ({ ...result(), evidence: [...result().evidence!, ...result().evidence!] }),
+    ],
+    [
+      'missing digest',
+      () => ({ ...result(), evidence: [{ kind: 'readme_sha256', ref: '3'.repeat(64) }] }),
+    ],
+    [
+      'missing expiry',
+      () => {
+        const candidate = result();
+        delete candidate.expires_at;
+        return candidate;
+      },
+    ],
+  ] as const)(
+    'rejects %s success observations without publishing or charging another call',
+    async (_name, candidate) => {
+      const c = await connected(),
+        job = (await enqueue(c)).json();
+      vi.mocked(runtime.execute).mockImplementation(async () => candidate());
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        await runPlatformJobOnce(sql, runtime);
+        const [stored] =
+          await sql`SELECT state,attempts,result FROM platform_jobs WHERE id=${job.id}`;
+        expect(stored).toMatchObject({
+          state: attempt < 3 ? 'queued' : 'failed',
+          attempts: attempt,
+          result: null,
+        });
+        if (attempt < 3) await sql`UPDATE platform_jobs SET available_at=now() WHERE id=${job.id}`;
+      }
+      expect(runtime.execute).toHaveBeenCalledTimes(3);
+      expect(
+        (await sql`SELECT used_calls FROM platform_connections WHERE id=${c.id}`)[0]!.used_calls,
+      ).toBe(1);
+    },
+  );
+});

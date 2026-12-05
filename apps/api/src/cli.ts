@@ -20,8 +20,14 @@ if (command === 'keygen') {
   try {
     if (command === 'chain') {
       const { runChainCommand } = await import('./chain-command.js');
+      const { runQualificationPlan } = await import('./services/qualification-plan.js');
       const { BaseError } = await import('viem');
-      const result = await runChainCommand(sql, process.argv.slice(3)).catch((error: unknown) => {
+      const argv = process.argv.slice(3);
+      const operation =
+        argv[0] === 'complete'
+          ? runQualificationPlan(argv, (step) => runChainCommand(sql, step))
+          : runChainCommand(sql, argv);
+      const result = await operation.catch((error: unknown) => {
         // Provider errors may include signed bytes or credentials embedded in an RPC URL.
         if (error instanceof BaseError)
           throw new Error(
@@ -32,6 +38,13 @@ if (command === 'keygen') {
       process.stdout.write(
         JSON.stringify(result, (_, v) => (typeof v === 'bigint' ? v.toString() : v)) + '\n',
       );
+      if (
+        typeof result === 'object' &&
+        result !== null &&
+        'status' in result &&
+        result.status === 'action_required'
+      )
+        process.exitCode = 1;
     } else if (command === 'migrate') {
       await migrate(sql);
       process.stdout.write('Migrations applied.\n');
@@ -41,7 +54,7 @@ if (command === 'keygen') {
       );
     else
       throw new Error(
-        'Commands: migrate, organization <name>, keygen <path>, chain <action> <request-id>',
+        'Commands: migrate, organization <name>, keygen <path>, chain <action> <request-id>; chain complete <request-id> --broadcast',
       );
   } finally {
     await sql.end();

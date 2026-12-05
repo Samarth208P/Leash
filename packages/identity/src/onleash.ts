@@ -121,9 +121,13 @@ async function observationBlock(client: PublicClient) {
   return client.getBlockNumber();
 }
 
-export async function verifyOnleashParent(client: PublicClient): Promise<CheckOutcome> {
+export async function verifyOnleashParent(
+  client: PublicClient,
+  atBlock?: bigint,
+): Promise<CheckOutcome> {
   try {
-    const blockNumber = await observationBlock(client);
+    const latest = await observationBlock(client);
+    const blockNumber = atBlock ?? latest;
     const valid = await parentAt(client, blockNumber);
     return {
       ...observation(valid ? 'verified' : 'failed', 'parent_owner_expiry_pointers_and_provenance'),

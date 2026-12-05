@@ -242,6 +242,56 @@
 #organization-access {
   scroll-margin-top: 100px;
 }
+.platform-stack {
+  display: grid;
+  gap: 20px;
+}
+.workspace-journey {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  padding: 24px 0 24px 24px;
+  border-block: 1px solid #8ba2b6;
+}
+.workspace-journey li {
+  padding-left: 4px;
+}
+.workspace-journey span {
+  display: block;
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.platform-readiness {
+  margin: 24px 0;
+}
+.platform-readiness summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.readiness-list {
+  max-width: 720px;
+}
+.readiness-list div {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 10px 0;
+  border-bottom: 1px solid #8ba2b6;
+}
+.readiness-list dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+}
+.event-preset {
+  display: grid;
+  gap: 8px;
+  font-weight: 700;
+}
+#organization-access > .platform-panel + .platform-panel {
+  margin-top: 24px;
+}
 @media (max-width: 700px) {
   .organization-setup {
     padding-top: 100px;
@@ -253,6 +303,10 @@
     display: none;
   }
   .organization-route {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .workspace-journey {
     grid-template-columns: 1fr;
     gap: 16px;
   }

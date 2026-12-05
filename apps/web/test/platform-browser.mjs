@@ -13,6 +13,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { chromium, expect } from '@playwright/test';
 import { connectDatabase, createOrganization, migrate } from '../../api/dist/database.js';
+import { createRuntime } from '../../../packages/agent/dist/server.js';
+import { createPlatformRuntime } from '../../api/dist/services/platform-runtime.js';
+import { runPlatformJobOnce } from '../../api/dist/platform-worker.js';
 
 const url = new URL(process.env.TEST_DATABASE_URL ?? '');
 assert.ok(
@@ -24,10 +27,14 @@ const admin = connectDatabase(url.href),
   dir = await mkdtemp(join(tmpdir(), 'leash-platform-'));
 const apiOrigin = 'http://127.0.0.1:3292',
   webOrigin = 'http://127.0.0.1:3290',
-  portalOrigin = 'http://127.0.0.1:3291';
+  portalOrigin = 'http://127.0.0.1:3291',
+  runtimeOrigin = 'http://127.0.0.1:3293',
+  researchOrigin = 'http://127.0.0.1:3294',
+  runtimeSecret = randomBytes(32).toString('hex');
 const processes = [];
 let sql,
   browser,
+  runtime,
   created = false;
 const web = fileURLToPath(new URL('../', import.meta.url)),
   portal = fileURLToPath(new URL('../../sample-portal/', import.meta.url));
@@ -55,6 +62,12 @@ try {
   url.pathname = '/' + db;
   sql = connectDatabase(url.href);
   await migrate(sql);
+  runtime = createRuntime({
+    origin: runtimeOrigin,
+    secret: runtimeSecret,
+    seed: randomBytes(32).toString('hex'),
+  });
+  await new Promise((resolve) => runtime.listen(3293, '127.0.0.1', resolve));
   const org = await createOrganization(sql, 'Open research hackathon'),
     pem = join(dir, 'sign.pem');
   await writeFile(
@@ -70,6 +83,8 @@ try {
     PUBLIC_API_URL: apiOrigin,
     HOST: '127.0.0.1',
     PORT: '3292',
+    LEASH_RUNTIME_URL: runtimeOrigin,
+    LEASH_RUNTIME_SECRET: runtimeSecret,
   });
   await ready(apiOrigin + '/ready', api);
   const eventInput = {
@@ -107,7 +122,7 @@ try {
   browser = await chromium.launch(
     process.env.BROWSER_CHANNEL ? { channel: process.env.BROWSER_CHANNEL } : {},
   );
-  const context = await browser.newContext(),
+  const context = await browser.newContext({ reducedMotion: 'reduce' }),
     p = await context.newPage(),
     operator = privateKeyToAccount(generatePrivateKey());
   await context.exposeFunction('signOwnerMessage', async (raw) =>
@@ -135,7 +150,7 @@ try {
   }
   await p.getByRole('button', { name: 'Sign in with wallet', exact: true }).click();
   await expect(p.getByRole('heading', { name: 'Your agents', exact: true })).toBeVisible();
-  await p.getByText('Register an agent', { exact: true }).click();
+  await p.getByText('Register an existing agent', { exact: true }).click();
   const keys = generateKeyPairSync('ed25519');
   await p.getByLabel('Agent name', { exact: true }).fill('Atlas research agent');
   await p
@@ -190,11 +205,16 @@ try {
   await p.getByRole('button', { name: 'Publish event rules' }).click();
   await expect(p.getByRole('heading', { name: 'Documentation task', exact: true })).toBeVisible();
   const organizationCookie = (await context.cookies()).find(
-    (cookie) => cookie.name === 'leash-platform-org',
+    (cookie) => cookie.name === 'leash-organization-session',
   );
   assert.ok(
     organizationCookie && organizationCookie.httpOnly && organizationCookie.value !== org.api_key,
   );
+  assert.equal(organizationCookie.path, '/');
+  await p.goto(webOrigin + '/dashboard');
+  await expect(
+    p.getByText('No requests yet. Create your first request above.', { exact: true }),
+  ).toBeVisible();
   await p.goto(webOrigin + '/platform/organizations');
   await expect(p.getByRole('heading', { name: 'Your events and tasks' })).toBeVisible();
   const eventCard = p
@@ -232,7 +252,9 @@ try {
   await expect(
     p.getByText('No requests yet. Create your first request above.', { exact: true }),
   ).toBeVisible();
-  const dashboardCookie = (await context.cookies()).find((cookie) => cookie.name === 'onleash-org');
+  const dashboardCookie = (await context.cookies()).find(
+    (cookie) => cookie.name === 'leash-organization-session',
+  );
   assert.ok(dashboardCookie && dashboardCookie.httpOnly && dashboardCookie.value !== org.api_key);
   assert.equal(
     (
@@ -256,6 +278,152 @@ try {
   await p.goto(webOrigin + '/platform');
   await p.getByRole('button', { name: 'For agent owners' }).click();
   await expect(p.getByRole('heading', { name: 'Your agents', exact: true })).toBeVisible();
+  await p.getByLabel('New organization name').fill('Research organization browser test');
+  await p.getByRole('button', { name: 'Create organization', exact: true }).click();
+  await expect(
+    p.getByRole('heading', { name: 'Research organization browser test is ready' }),
+  ).toBeVisible();
+  await p.getByRole('button', { name: 'I saved the key. Hide it.' }).click();
+  p.once('dialog', (dialog) => dialog.accept());
+  await p.getByRole('button', { name: 'Rotate integration key' }).click();
+  await expect(
+    p.getByRole('heading', { name: 'Research organization browser test is ready' }),
+  ).toBeVisible();
+  await p.getByRole('button', { name: 'I saved the key. Hide it.' }).click();
+  await p.getByRole('button', { name: 'Open Research organization browser test' }).click();
+  await expect(p.getByRole('heading', { name: 'Your events and tasks' })).toBeVisible();
+  await p.goto(webOrigin + '/dashboard');
+  await expect(
+    p.getByText('No requests yet. Create your first request above.', { exact: true }),
+  ).toBeVisible();
+  await p.goto(webOrigin + '/platform');
+  await p.getByLabel('Research agent name').fill('Managed browser researcher');
+  await p.getByRole('button', { name: 'Create managed agent' }).click();
+  await expect(
+    p.getByRole('heading', { name: 'Managed browser researcher', exact: true }),
+  ).toBeVisible({ timeout: 20000 });
+  // Start a second functional scenario with a fresh rate bucket in this disposable database.
+  // Rate-limit enforcement is covered separately in the API tests.
+  await sql`DELETE FROM rate_buckets WHERE subject=${'owner:' + operator.address.toLowerCase()}`;
+
+  const researchEventResponse = await globalThis.fetch(apiOrigin + '/v1/platform/events', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + org.api_key, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      ...eventInput,
+      name: 'Public repository research',
+      resource: 'github:Samarth208P/Leash',
+      redirect_uri: researchOrigin + '/connect/callback',
+      roles: [{ name: 'Researcher', permissions: ['research:run'], max_calls: 2 }],
+    }),
+  });
+  assert.equal(researchEventResponse.status, 201);
+  const researchEvent = await researchEventResponse.json();
+  const researchServer = start([next, 'start', '-H', '127.0.0.1', '-p', '3294'], portal, {
+    LEASH_API_URL: apiOrigin,
+    LEASH_WEB_URL: webOrigin,
+    LEASH_PORTAL_URL: researchOrigin,
+    LEASH_ORGANIZATION_KEY: org.api_key,
+    LEASH_EVENT_ID: researchEvent.id,
+    LEASH_EVENT_ROLE: 'Researcher',
+    LEASH_EVENT_RESOURCE: researchEvent.resource,
+    LEASH_EVENT_ACTION: 'research:run',
+  });
+  await ready(researchOrigin + '/connect', researchServer);
+  const researchPage = await context.newPage();
+  await researchPage.goto(researchOrigin + '/connect');
+  // The two loopback portal ports share cookies; discard the earlier read-only credential.
+  if (await researchPage.getByRole('button', { name: 'Disconnect this browser' }).isVisible())
+    await researchPage.getByRole('button', { name: 'Disconnect this browser' }).click();
+  const researchPopupPromise = context.waitForEvent('page');
+  await researchPage.getByRole('button', { name: 'Connect and run research', exact: true }).click();
+  const researchPopup = await researchPopupPromise;
+  await expect(researchPopup.getByRole('heading', { name: 'Review access' })).toBeVisible();
+  await researchPopup
+    .getByRole('combobox')
+    .first()
+    .selectOption({ label: 'Managed browser researcher' })
+    .catch(async () => {
+      throw Error('Research consent: ' + (await researchPopup.locator('main').innerText()));
+    });
+  await researchPopup.getByRole('button', { name: 'Approve and connect agent' }).click();
+  await expect(
+    researchPopup.getByRole('heading', { name: 'Your agent is connected.' }),
+  ).toBeVisible();
+  await researchPopup.getByRole('button', { name: 'Return to the event' }).click();
+  await expect(researchPage.getByRole('heading', { name: 'Research queued' })).toBeVisible();
+  await runPlatformJobOnce(
+    sql,
+    createPlatformRuntime({
+      LEASH_RUNTIME_URL: runtimeOrigin,
+      LEASH_RUNTIME_SECRET: runtimeSecret,
+    }),
+  );
+  await expect(researchPage.getByRole('heading', { name: 'Research complete' })).toBeVisible({
+    timeout: 30000,
+  });
+  await expect(researchPage.getByRole('link', { name: 'Inspect the source commit' })).toBeVisible();
+  await researchPage.screenshot({ path: join(output, 'research-result.png'), fullPage: true });
+  await researchPage.reload();
+  await expect(researchPage.getByRole('heading', { name: 'Research complete' })).toBeVisible();
+  const ownerCookie = (await context.cookies()).find(
+    (cookie) => cookie.name === 'leash-platform-owner',
+  );
+  const secondAgentResponse = await globalThis.fetch(apiOrigin + '/v1/platform/agents/managed', {
+    method: 'POST',
+    headers: {
+      authorization: 'Bearer ' + ownerCookie.value,
+      'content-type': 'application/json',
+      'idempotency-key': randomUUID(),
+    },
+    body: JSON.stringify({
+      name: 'Second managed researcher',
+      description: 'Connection isolation check',
+    }),
+  });
+  assert.equal(secondAgentResponse.status, 201);
+  const secondPopupPromise = context.waitForEvent('page');
+  await researchPage.getByRole('button', { name: 'Connect with Leash' }).click();
+  const secondPopup = await secondPopupPromise;
+  await expect(secondPopup.getByRole('heading', { name: 'Review access' })).toBeVisible();
+  await secondPopup
+    .getByRole('combobox')
+    .first()
+    .selectOption({ label: 'Second managed researcher' });
+  await secondPopup.getByRole('button', { name: 'Approve and connect agent' }).click();
+  await expect(
+    secondPopup.getByRole('heading', { name: 'Your agent is connected.' }),
+  ).toBeVisible();
+  await secondPopup.getByRole('button', { name: 'Return to the event' }).click();
+  await expect(
+    researchPage.getByRole('button', { name: 'Run repository research', exact: true }),
+  ).toBeVisible();
+  await expect(researchPage.getByRole('heading', { name: 'Research complete' })).toHaveCount(0);
+  await researchPage.getByRole('button', { name: 'Run repository research', exact: true }).click();
+  await expect(researchPage.getByRole('heading', { name: 'Research queued' })).toBeVisible();
+  await runPlatformJobOnce(
+    sql,
+    createPlatformRuntime({
+      LEASH_RUNTIME_URL: runtimeOrigin,
+      LEASH_RUNTIME_SECRET: runtimeSecret,
+    }),
+  );
+  await expect(researchPage.getByRole('heading', { name: 'Research complete' })).toBeVisible({
+    timeout: 30000,
+  });
+  await p.getByRole('button', { name: 'Refresh', exact: true }).click();
+  const researchConnection = p.locator('article').filter({
+    has: p.getByRole('heading', {
+      name: 'Second managed researcher / Public repository research',
+      exact: true,
+    }),
+  });
+  await researchConnection.getByRole('button', { name: 'Revoke connection' }).click();
+  await researchPage.reload();
+  await expect(researchPage.locator('main').getByRole('alert')).toContainText(
+    'Research access was denied',
+  );
+  await expect(researchPage.getByRole('heading', { name: 'Research complete' })).toHaveCount(0);
   assert.ok(
     await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
     'Owner mobile layout overflows',
@@ -266,12 +434,13 @@ try {
   api.kill();
   await new Promise((resolve) => api.once('exit', resolve));
   await p.getByRole('button', { name: 'Refresh', exact: true }).click();
-  await expect(p.locator('main').getByRole('alert')).toContainText('unavailable');
+  await expect(p.locator('main').getByRole('alert').first()).toContainText('unavailable');
   globalThis.console.log(
-    'Passed wallet sign-in, signed agent registration, consent popup, PKCE callback, protected resource enforcement, usage history, revocation, event creation, mobile layouts and API outage.',
+    'Passed wallet sign-in, signed agent registration, consent popup, PKCE callback, resource enforcement, shared organization session, self-service organization and key rotation, managed runtime registration, live GitHub research job/result, revoked result denial, event creation, mobile layouts and API outage.',
   );
 } finally {
   await browser?.close();
+  if (runtime) await new Promise((resolve) => runtime.close(resolve));
   for (const child of processes.reverse()) {
     if (child.exitCode === null && child.signalCode === null) {
       const exit = new Promise((resolve) => child.once('exit', resolve));

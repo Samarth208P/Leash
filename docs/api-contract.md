@@ -1,6 +1,6 @@
 # Backend API v1
 
-Owner: sam; consumers: djay. Proposed in [PR #4](https://github.com/Samarth208P/Leash/pull/4). Runtime schemas in `packages/shared/src/index.ts` are authoritative. The server binds loopback by default and requires persistent PostgreSQL and signing configuration. This API does not yet have real Part 1 adapters.
+Owner: sam; consumers: djay. Runtime schemas in `packages/shared/src/index.ts` are authoritative. The server requires persistent PostgreSQL and signing configuration; real integrations are installed only when configured. Additive wallet-owned organizations, managed agents and durable research endpoints are specified in [connected workflows](connected-workflows.md). Qualification endpoints and separate chain approvals remain unchanged.
 
 ## Organizations and requests
 

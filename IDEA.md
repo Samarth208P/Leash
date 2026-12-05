@@ -16,6 +16,8 @@ The value is the managed workflow and independently inspectable evidence. Identi
 
 ## Reusable agent connections (2026-12-05 direction)
 
+The connected-workflow extension adds wallet-owned organizations, managed research agent creation and explicit research jobs after scoped connection. The worker rechecks permission, validates signed public-repository output and releases results through a protected receiver route. See [system flow and service boundaries](docs/connected-workflows.md). These features provide a usable off-chain journey; they preserve independent ENS publication, account-policy approval and sponsor qualification gates.
+
 Leash is a shared identity and governance service for agent owners and organizations running events, tasks and hackathons. Owners register an agent once and approve each organization connection separately. Organizations define immutable event rules and roles; owners choose an agent and consent to exact permissions, resource, expiry and usage limits. Both sides can revoke a connection and inspect authorization decisions. Organization services must enforce those decisions at their resource boundary. A registration proves key control, not competence or endpoint safety.
 
 The existing ENS/ParticleCS onboarding remains the qualification and on-chain evidence path. The reusable platform is additive and does not turn an off-chain connection into on-chain approval. See [platform design and research](docs/agent-platform.md) for implementation boundaries and the connection protocol.

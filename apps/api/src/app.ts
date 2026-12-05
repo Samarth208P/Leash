@@ -1,4 +1,5 @@
 import { registerPlatform } from './platform.js';
+import type { WorkflowOptions } from './platform-workflows.js';
 import { runtimeMetrics } from './metrics.js';
 import { acceptApproval, issueApproval, requireApproval } from './services/approvals.js';
 import { loadChainPlan, type ChainPlanConfig } from './services/chain-plan.js';
@@ -46,6 +47,7 @@ export interface AppOptions {
   publicUrl: string;
   chainConfig?: Omit<ChainPlanConfig, 'PUBLIC_API_URL'>;
   adapters?: Adapters;
+  workflows?: WorkflowOptions;
   organizationRateLimit?: number;
   /** Decisions per connection per minute; separate from the organization's management bucket. */
   authorizeRateLimit?: number;
@@ -202,6 +204,7 @@ export function buildApp(options: AppOptions) {
     authenticateDashboard,
     verifyOrganization,
     authorizeRateLimit: options.authorizeRateLimit ?? 60,
+    workflows: options.workflows,
   });
   const owned = async (orgId: string, id: string) => {
     idSchema.parse(id);

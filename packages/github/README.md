@@ -16,9 +16,11 @@ All calls use `fetch` with a 15-second limit. Keys, JWTs, OAuth codes and tokens
 
 - `signStartState` / `signVerifiedState` / `verifyInstallState`: HMAC-SHA256 tokens (`LEASH_GITHUB_STATE_SECRET`, at least 32 bytes) carrying the request ID, a one-time nonce and an expiry. The *start* state (15 minutes) goes to GitHub; the *verified* state (5 minutes) also carries the installation and GitHub user and is posted to the API, which consumes the nonce.
 - `confirmInstaller({ code, installationId }, client)`: exchanges the OAuth code from the install callback, checks that `GET /user/installations` includes the installation, returns the GitHub user, then revokes the user token.
-- `checkGithubAccess(api, { installationId, repo })`: `verified` only when the installation is active, belongs to the repository owner, has no permission other than Contents/Metadata read (and has Contents read), and a token narrowed to that one repository can read it. 4xx is `failed`; network errors, 5xx, 429 and Leash's own App authentication failures are `unavailable`.
+- `checkGithubAccess(api, { installationId, repo })`: `verified` only when the installation is active, belongs to the repository owner, has no permission other than Contents/Metadata read (and has Contents read), and a token narrowed to that one repository can read it. Ordinary 4xx is `failed`; network errors, 5xx, 429, 403 rate limits identified by provider headers, and Leash's own App authentication failures are `unavailable`. Quotas never become a false participant denial.
 - `getRepoToken(api, { installationId, repo })`: a short-lived one-repository read token for the agent tools in row 5.
 - `createGithubAppApi({ appId, privateKey })` signs App JWTs (RS256, five minutes).
+
+The transport refuses redirects, bounds streamed JSON to 1 MiB and cancels rejected/oversized responses. Provider error bodies and credentials are never included in outcomes or errors. Hosted API configuration accepts literal multiline `GITHUB_APP_PRIVATE_KEY` instead of `GITHUB_APP_PRIVATE_KEY_FILE`; choose exactly one. Web OAuth still requires its client ID/secret, the registered callback and matching state secret. An App private key alone cannot complete participant authorization.
 
 ### Create your own test App (free)
 

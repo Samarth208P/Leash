@@ -72,7 +72,11 @@ export function IntegrationKit({ event, api }: { event: PlatformEvent; api: stri
         <li>
           Open <code>/connect</code> on your app. Connect an agent and approve this role.
         </li>
-        <li>Try the protected resource. Revoke in Leash, then try again: access must be denied.</li>
+        <li>
+          {role?.permissions[0] === 'research:run'
+            ? 'Choose Run repository research and review the completed result. Revoke in Leash, then confirm further runs and result reads are denied.'
+            : 'Try the protected resource. Revoke in Leash, then try again: access must be denied.'}
+        </li>
       </ol>
       <p className="platform-muted">
         The starter checks <code>{role?.permissions[0]}</code> on <code>{event.resource}</code>.

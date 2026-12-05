@@ -31,6 +31,8 @@ export function connectionConfig() {
 }
 export const pendingCookie = 'leash-connect-pending';
 export const connectionCookie = 'leash-portal-connection';
+export const jobCookie = 'leash-portal-job';
+export const jobStartCookie = 'leash-portal-job-start';
 export const cookieOptions = {
   httpOnly: true,
   secure: process.env.NODE_ENV === 'production',

@@ -35,10 +35,10 @@ export default function Organizations() {
       </header>
       <ol className="organization-route" aria-label="Organization setup steps">
         <li>
-          <strong>Connect your organization</strong>
+          <strong>Create your organization</strong>
           <p>
-            Use the key issued by your Leash administrator. The workspace exchanges it for a
-            short-lived session.
+            Sign in with your wallet, create a workspace and save its server key. Existing
+            administrators can also sign in with their organization key.
           </p>
         </li>
         <li>
@@ -51,8 +51,8 @@ export default function Organizations() {
         <li>
           <strong>Invite and verify</strong>
           <p>
-            Share the invitation or copy the generated server configuration. Test access, revoke,
-            and confirm denial.
+            Share the invitation or copy the generated server configuration. Run the approved task,
+            inspect the result, then test revocation.
           </p>
         </li>
       </ol>

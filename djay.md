@@ -51,6 +51,8 @@ Owner: sam. Status: in_progress. User requested completion of the remaining inte
 
 ## Shared contract
 
+Connected-workflow extension (2026-12-05, sam, ready_for_review): migration 0004 adds wallet-owned organization creation/key recovery, managed agent registration and durable public-repository jobs. `research:run` requires an immutable `github:owner/repository` scope. Submission, dispatch and protected result access enforce current authority; job retries share one quota reservation. Shared schemas, endpoints, custody and rollback are specified in [connected workflows](docs/connected-workflows.md). Ordinary research success does not satisfy ENS/account qualification. Djay reviews the final API, custody and UI changes in PR #25 before merge.
+
 This section is identical in both docs. The v1 baseline landed in PR #4. Update both files together when changing the contract. Runtime schemas in packages/shared and docs/api-contract.md specify exact v1 fields. The tables below describe responsibilities; adapters.ts defines executable function signatures.
 
 **Layout:** `apps/web`, `apps/sample-portal`, `packages/github`, `packages/operator`, `packages/agent` (Part 1). `apps/api`, `packages/identity`, `contracts/` (Part 2). `packages/shared` belongs to both of us. **Starter stack:** TypeScript, Node 22, pnpm, Next.js/React/Tailwind, Fastify, Postgres/Drizzle, viem, wagmi/RainbowKit, Octokit, Zod and Bloxchain SDK/contracts. Vitest/Playwright and ESLint/Prettier are configured; Docker/Foundry are separate prerequisites. See [local setup](docs/local-setup.md). **Testnet:** Sepolia.

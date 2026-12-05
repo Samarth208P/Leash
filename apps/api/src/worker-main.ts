@@ -7,6 +7,8 @@ import { createAdapters } from './integrations.js';
 import { deliverOnce } from './outbox.js';
 import { readinessTimeoutMs } from './readiness.js';
 import { runOnce } from './worker.js';
+import { createPlatformRuntime } from './services/platform-runtime.js';
+import { runPlatformJobOnce } from './platform-worker.js';
 
 // No ingress, no migration, no HTTP server. Leases retain crash/retry semantics.
 try {
@@ -20,9 +22,11 @@ try {
   }
   const adapters = createAdapters(config, { sql });
   const signer = createResultSigner(config.signingKey);
+  const runtime = createPlatformRuntime(config);
   const workers = startBackgroundWorkers(
     {
       checks: () => runOnce(sql, adapters, signer),
+      research: () => runPlatformJobOnce(sql, runtime),
       webhooks: () => deliverOnce(sql),
       maintenance: throttled(60_000, () => pruneExpired(sql)),
     },

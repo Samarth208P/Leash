@@ -234,6 +234,54 @@ body {
 .portal aside {
   overflow-wrap: anywhere;
 }
+.portal .connection-workspace {
+  min-height: 0;
+  padding: clamp(20px, 4vw, 40px);
+}
+.portal .connection-workspace:after {
+  display: none;
+}
+.connection-workspace > button,
+.research-workspace > button {
+  margin: 8px 8px 8px 0;
+}
+.research-workspace {
+  margin: 28px 0;
+  padding-top: 24px;
+  border-top: 1px solid #8ba2b6;
+}
+.research-workspace p {
+  max-width: 68ch;
+}
+.research-result {
+  background: white;
+  border: 1px solid black;
+  border-radius: 20px;
+  margin-top: 24px;
+  padding: 24px;
+  overflow-wrap: anywhere;
+}
+.research-result h3 {
+  font-size: 22px;
+  margin: 0 0 16px;
+}
+.research-result h4 {
+  margin: 16px 0 8px;
+}
+.research-result small {
+  display: block;
+  margin-top: 20px;
+}
+.research-result details {
+  margin-top: 16px;
+}
+.research-result summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.research-result dd {
+  margin: 4px 0 16px;
+}
 @media (max-width: 640px) {
   .portal section {
     padding-top: 130px;

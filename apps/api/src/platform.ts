@@ -11,6 +11,7 @@ import {
 } from '@leash/shared';
 import { ApiError } from './errors.js';
 import { jsonValue, rateLimit, sha256, type Database } from './database.js';
+import { registerPlatformWorkflows, type WorkflowOptions } from './platform-workflows.js';
 
 const uuid = z.string().uuid();
 const secret = () => randomBytes(32).toString('base64url');
@@ -65,7 +66,7 @@ const isActive = (c: ConnectionRow) =>
   !c.organization_disabled &&
   c.expires_at > new Date();
 
-/** Additive platform boundary. No chain signatures or agent execution happen here. */
+/** Platform authorization boundary; separate workflow routes queue scoped read-only jobs. */
 export function registerPlatform(
   app: FastifyInstance,
   sql: Database,
@@ -77,6 +78,7 @@ export function registerPlatform(
     /** Checks the organization key without charging the organization's management bucket. */
     verifyOrganization: (header?: string) => Promise<string>;
     authorizeRateLimit: number;
+    workflows?: WorkflowOptions | undefined;
   },
 ) {
   const prefix = '/v1/platform';
@@ -91,6 +93,12 @@ export function registerPlatform(
   // Organization sessions share platform_sessions with an `org:` subject; owner sessions are
   // wallet addresses, so neither can stand in for the other.
   const organization = decisions.authenticateDashboard;
+  registerPlatformWorkflows(
+    app,
+    sql,
+    { owner, organization, integration: authenticateOrg },
+    decisions.workflows ?? {},
+  );
   const event = async (id: string, org?: string) => {
     uuid.parse(id);
     const [row] = await sql<
@@ -182,7 +190,7 @@ export function registerPlatform(
     const who = await owner(request.headers.authorization);
     return {
       items:
-        await sql`SELECT id,name,description,endpoint,public_key,created_at,disabled_at FROM platform_agents WHERE owner=${who} ORDER BY created_at DESC LIMIT 200`,
+        await sql`SELECT id,name,description,endpoint,public_key,managed,created_at,disabled_at FROM platform_agents WHERE owner=${who} ORDER BY created_at DESC LIMIT 200`,
     };
   });
   app.post(prefix + '/agents/challenge', async (request) => {

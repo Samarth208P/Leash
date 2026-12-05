@@ -1,6 +1,6 @@
 # Connected organization, agent and research workflows
 
-Owner: sam. Branch: `sam`. Status: in_progress. PR: https://github.com/Samarth208P/Leash/pull/25
+Owner: sam. Branch: `sam`. Status: ready_for_review; hosted rollout in progress. PR: https://github.com/Samarth208P/Leash/pull/25
 
 **Please take note — critical change:** wallet-owned organization creation, optional server-managed agent keys and durable authorized research jobs. **Impact:** additive platform APIs, custody disclosures, migration 0004 and deployment compatibility. **Action required:** djay reviews authorization, key isolation and final evidence before merge; apply migration and database hardening before deploying compatible services.
 
@@ -26,3 +26,29 @@ The user requested multiple agents to complete the connected user journey and st
 - Free-tier availability remains a limitation. No paid service, mainnet spend or unreviewed public transaction is authorized by this implementation.
 
 Validation, final interfaces, deployment effects and remaining external prerequisites will be appended after implementation. This note records proposed work, not completion.
+
+## Implemented behavior and review
+
+- Wallet-owned organization creation, shared web organization sessions, one-time integration key and explicit rotation/recovery. Rotation invalidates old keys and workspace sessions. External integrations remain API-key-only.
+- Managed agent key-control probe and server-custody disclosure; bounded creation with concurrent idempotency. External-agent proof flow remains available.
+- New `research:run` event preset and `github:owner/repository` scope; durable job reservation, retries, leases, cancellation and owner history. Runtime adapter verifies real signed output and independently rereads the pinned source.
+- Protected portal result polling, connection switching, revocation and explicit connect-and-run intent with a stable retry operation. Ordinary connections do not start jobs.
+- Hosted runtime HTTP function and configuration fail-closed behavior. The API project refuses receipt-executor seeds because shared environment variables do not provide an isolation boundary.
+- Read-only identity deployment preflight and one approved qualification CLI sequence. Separate publication/policy approvals and journal checks remain mandatory.
+- Independent review corrected result access through management history, lost-key recovery, stale worker publication, invalid result freshness/digests and stale UI reports after reconnecting a different agent.
+
+## Validation and operational preparation
+
+- Local browser passed organization creation/key rotation/open, shared dashboard session, managed agent registration, two real public GitHub jobs, connection switching, revocation denial, mobile overflow and API outage. Evidence images live under ignored `artifacts/platform/`; no keys appear in retained screenshots.
+- Focused PostgreSQL workflow suite: 21 tests passed, including concurrent claims, lease replacement, expiry, invalid success outputs, tenant isolation, quota and revocation. Actual runtime/adapter HTTP integration: five tests passed with only GitHub source responses mocked.
+- `pnpm demo:local` passed with seven requested checks, signed receiver verification, allowed receipt, forbidden target rejection and approval replay protection. Evidence: ignored `.leash/demo/d3e27516-7821-4ec1-aa60-d73cb4980f3d/`. This is a disposable fork, not public transaction evidence; its schema was removed.
+- Live GitHub App diagnostic confirmed selected-repository installation `189051315` on `Samarth208P/Leash`, Contents/Metadata read-only, token narrowed to one repository and real README read. API App credentials and shared web/API state secret were configured privately. Web OAuth client ID/secret and actual participant callback still require user setup/verification.
+- Private pre-migration custom-format backup of `leash` and `portal` succeeded; restore manifest contains the platform tables. SHA-256: `082c820a75f7f4d37354dad98816421debf545e26fad230cc03ae9c7af55dc56`. No database data or secrets are committed.
+- Public Sepolia transaction `0xc27964620d7d65e05b350e217c01290c4d9f7f61b4b0100c7483486765711670` is a successful 3-test-ETH funding transfer to the parent administrator at block 12270052. It is not an agent/account deployment. Stored parent registration evidence matches that recipient.
+- Seven distinct operational keys were prepared under Windows DPAPI outside Git; [public proposed manifest](../deployments/onleash-operations-proposed.json) explicitly records no transactions. They are not funded, granted permissions or configured as live services. This is single-machine pilot custody, not independent multi-party control.
+
+Final full-suite, explicit connect-and-run browser, deployment IDs and hosted smoke evidence will be recorded after completion. Public-chain writes still require the runbook's custody/parent-grant review with djay and current operator approvals. Free-tier uptime remains finite.
+
+Final local validation: `pnpm test` with isolated loopback PostgreSQL passed **332 tests in 40 files**. The explicit connect-and-run browser flow also passed, with actual signed runtime output, source re-read and revocation denial. Both frontend production builds passed. A prior parallel run exposed a test-budget mismatch in hosted startup (the whole test allowed only the same five seconds as one readiness check); its test timeout now includes migration and cleanup time while the production readiness deadline remains unchanged. A cookie mock was updated for the additional retry cookie read. Both failing tests passed afterward.
+
+`pnpm typecheck` and `pnpm lint` passed. Changed-file Prettier and Markdown link checks passed (19 Markdown files, no missing links). Repository-wide `pnpm format:check` still reports 29 pre-existing, untouched files; it is not recorded as a pass. No unrelated formatting was included.

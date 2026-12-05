@@ -40,5 +40,6 @@ describe.skipIf(!url)('hosted HTTP startup with real PostgreSQL', () => {
       await admin`DROP SCHEMA IF EXISTS ${admin(schema)} CASCADE`;
       await admin.end();
     }
-  });
+    // Startup has its own five-second deadline; leave room for migration and cleanup as well.
+  }, 15_000);
 });
