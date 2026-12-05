@@ -41,3 +41,7 @@ Validation and final evidence will be appended as each step completes. Current s
 - `pnpm lint`, web production build and diff checks passed. Browser coverage includes organization cookie sessions, configuration, logout revocation and dashboard connection, in addition to the existing owner flow.
 
 Remaining: installed-wallet user confirmation, public Sepolia qualification and separate operational authorities, GitHub/runtime production configuration, and djay review/merge. No public receipt signature or chain transaction has been sent. Admin access was verified; no new database password rotation was performed.
+
+### WalletConnect deployment follow-up
+
+Production web deployment `dpl_3ie2ra62us1BoWbuTEqeGS6zrHdi` from pushed `53fff46` includes the supplied project ID. Browser verification showed all wallet options, then exposed a QR rendering crash: `cuer@0.0.3` passed `border: 0` to `qr@0.7.2`, which requires a positive border. A reproducible pnpm patch requests one border module and removes that padding ring before Cuer draws its existing symbol. No wallet/session protocol or signing authority changes. Keep the patch until an upstream Cuer version supports this QR API; removing it prematurely breaks mobile-wallet connections. The installed-renderer regression test passes. Organization and dashboard browser tests passed with actual logout invalidation; production QR verification follows the corrective deployment.

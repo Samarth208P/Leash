@@ -7,6 +7,9 @@ settings:
 overrides:
   use-sync-external-store: 1.7.0
 
+patchedDependencies:
+  cuer@0.0.3: 52d9533017729dd373d9bbc287afc8606a6a8d11d8f87214fcc6ec9521604dc3
+
 importers:
 
   .:
@@ -5732,7 +5735,7 @@ snapshots:
       '@vanilla-extract/dynamic': 2.1.5
       '@vanilla-extract/sprinkles': 1.6.5(@vanilla-extract/css@1.20.1)
       clsx: 2.1.1
-      cuer: 0.0.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3)
+      cuer: 0.0.3(patch_hash=52d9533017729dd373d9bbc287afc8606a6a8d11d8f87214fcc6ec9521604dc3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
       react-remove-scroll: 2.7.2(@types/react@19.3.3)(react@19.3.1)
@@ -7768,7 +7771,7 @@ snapshots:
 
   csstype@3.2.4: {}
 
-  cuer@0.0.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3):
+  cuer@0.0.3(patch_hash=52d9533017729dd373d9bbc287afc8606a6a8d11d8f87214fcc6ec9521604dc3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3):
     dependencies:
       qr: 0.7.2
       react: 19.3.1

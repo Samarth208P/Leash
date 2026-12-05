@@ -15,3 +15,5 @@ allowBuilds:
   keccak: true
 minimumReleaseAgeExclude:
   - prettier@3.10.2
+patchedDependencies:
+  cuer@0.0.3: patches/cuer@0.0.3.patch
