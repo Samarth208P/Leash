@@ -18,6 +18,8 @@ import {
   refreshChecks,
 } from '@/lib/organizer';
 import { Info, notify } from '../chrome';
+import { chainEvidence, evidenceLink } from '@/lib/chain-evidence';
+import { Outcomes } from '../evidence/outcomes';
 const names: Record<string, string> = {
   participant_action_required: 'Awaiting participant',
   provisioning: 'Processing',
@@ -594,11 +596,21 @@ export function RequestRecord({ id, report = false }: { id: string; report?: boo
                 <p>Observed {time(c.observed_at)}</p>
                 {c.expires_at && <p>Expires {time(c.expires_at)}</p>}
                 {c.method && <p>Method · {c.method}</p>}
-                {c.evidence?.map((v, n) => (
-                  <p className="ref" key={n}>
-                    {v.kind} · {v.ref}
-                  </p>
-                ))}
+                {c.evidence?.map((v, n) => {
+                  const href = evidenceLink(v.kind, v.ref);
+                  return (
+                    <p className="ref" key={n}>
+                      {v.kind} ·{' '}
+                      {href ? (
+                        <a href={href} target="_blank" rel="noreferrer noopener">
+                          {v.ref} ↗
+                        </a>
+                      ) : (
+                        v.ref
+                      )}
+                    </p>
+                  );
+                })}
               </details>
             );
           })}
@@ -664,6 +676,7 @@ export function RequestRecord({ id, report = false }: { id: string; report?: boo
         </section>
         {!report && <Metrics m={measured} />}
       </div>
+      {id === chainEvidence.requestId && <Outcomes evidence={chainEvidence} />}
     </main>
   );
 }

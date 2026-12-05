@@ -51,6 +51,7 @@ const links = [
   ['/platform/organizations', 'For organizations'],
   ['/dashboard', 'Qualification'],
   ['/setup', 'Agent setup'],
+  ['/evidence', 'Evidence'],
   ['/guide', 'Guide'],
 ] as const;
 export function Logo() {
