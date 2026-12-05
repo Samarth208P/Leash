@@ -5,6 +5,7 @@ import { loadConfig } from './config.js';
 import { assertMigrationReady, connectDatabase } from './database.js';
 import { createAdapters } from './integrations.js';
 import { readinessTimeoutMs } from './readiness.js';
+import { platformWorkflowOptions } from './services/platform-runtime.js';
 
 /** HTTP only. Durable polling belongs to the worker process, never a frozen function. */
 export async function createHostedApp() {
@@ -16,6 +17,7 @@ export async function createHostedApp() {
     setupSecret: config.LEASH_SETUP_SECRET,
     publicUrl: config.PUBLIC_API_URL,
     chainConfig: config,
+    workflows: platformWorkflowOptions(config),
     adapters: createAdapters(config, { sql }),
     logger: true,
   });

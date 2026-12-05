@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { z } from 'zod';
 import { portalStore } from '../../../server/store';
+import { currentAdmission } from '../../../server/current-admission';
 
 export const dynamic = 'force-dynamic';
 export const metadata = {
@@ -20,6 +21,8 @@ export default async function Challenge({ params }: { params: Promise<{ requestI
     } catch {
       failed = true;
     }
+  const current = decision?.unlocked ? await currentAdmission(requestId, decision.run_id) : null;
+  const unlocked = current?.status === 'eligible';
   return (
     <main className="portal">
       <header>
@@ -27,7 +30,7 @@ export default async function Challenge({ params }: { params: Promise<{ requestI
       </header>
       <section>
         <p>Research agent challenge</p>
-        <h1>{decision?.unlocked ? 'Unlocked.' : 'Locked.'}</h1>
+        <h1>{unlocked ? 'Unlocked.' : 'Locked.'}</h1>
       </section>
       {!valid ? (
         <p role="status">This link does not name a Leash request.</p>
@@ -40,26 +43,27 @@ export default async function Challenge({ params }: { params: Promise<{ requestI
           No verified Leash result has arrived for this request yet. The organizer’s webhook
           delivers it when the checks finish; refresh this page then.
         </p>
-      ) : decision.unlocked ? (
+      ) : unlocked ? (
         <aside role="status">
           <h2>Your agent qualified</h2>
           <p>
-            Brief: summarize the approved repository’s open issues into three prioritized tasks and
-            submit them through your governed account. This is a demonstration challenge.
+            The agent completed research on the approved repository’s README and recorded its result
+            hash through the governed account. This is a demonstration challenge.
           </p>
           <p>
             {decision.reference ?? 'Request'} · {decision.ens ?? 'No ENS name reported'}
           </p>
           <p>
-            Verified {decision.decided_at.toISOString()} · run {decision.run_id}
+            Rechecked {new Date().toISOString()} · run {decision.run_id}
           </p>
+          <p>Access is verified on each page load. Refresh before relying on this qualification.</p>
         </aside>
       ) : (
         <aside role="status">
           <h2>Not yet eligible</h2>
-          <p>{decision.message}</p>
+          <p>{current?.message ?? decision.message}</p>
           <p>
-            Last verified result: run {decision.run_id}, {decision.decided_at.toISOString()}
+            Last recorded decision: run {decision.run_id}, {decision.decided_at.toISOString()}
           </p>
         </aside>
       )}

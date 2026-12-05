@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
 import { signStartState, verifyInstallState } from '@leash/github';
 import {
   handleGithubCallback,
   startInstall,
+  startAuthorization,
+  githubInstallConfig,
   type CallbackDeps,
 } from '../src/lib/participant/github';
 
@@ -11,6 +14,7 @@ const config = {
   clientId: 'cid',
   clientSecret: 'csecret',
   stateSecret: 's'.repeat(32),
+  callbackUrl: 'http://127.0.0.1:3000/github/callback',
 };
 const token = 'A'.repeat(43);
 const requestId = '00000000-0000-4000-8000-000000000001';
@@ -29,6 +33,16 @@ function deps(overrides: Partial<CallbackDeps> = {}): CallbackDeps {
   return {
     config,
     confirm: async () => ({ githubUserId: 9, githubLogin: 'octo' }),
+    participant: async () => ({
+      ok: true,
+      data: {
+        request_id: requestId,
+        state: 'participant_action_required',
+        checks: ['operator_consent', 'github_access'],
+        remaining: ['github_access'],
+        resource_scope: { repo: 'onleash/research', permissions: ['contents:read'] },
+      },
+    }),
     submit: async () => ({
       ok: true,
       data: { check: { result: 'verified', observed_at: new Date().toISOString() } },
@@ -48,6 +62,155 @@ describe('GitHub install start', () => {
     expect(start.url).not.toContain(token);
     expect(start.cookie.header).toContain('HttpOnly');
     expect(start.cookie.header).toContain('Secure');
+  });
+
+  it('uses configured canonical origin and refuses unsafe callback configuration', () => {
+    const env = {
+      GITHUB_APP_SLUG: config.slug,
+      GITHUB_APP_CLIENT_ID: config.clientId,
+      GITHUB_APP_CLIENT_SECRET: config.clientSecret,
+      LEASH_GITHUB_STATE_SECRET: config.stateSecret,
+      LEASH_WEB_URL: 'https://web.example',
+    };
+    expect(githubInstallConfig(env)?.callbackUrl).toBe('https://web.example/github/callback');
+    for (const LEASH_WEB_URL of [
+      'http://remote.example',
+      'https://user:secret@web.example',
+      'https://web.example/path',
+      'https://web.example?query=1',
+    ])
+      expect(() => githubInstallConfig({ ...env, LEASH_WEB_URL })).toThrow();
+    expect(githubInstallConfig({ ...env, LEASH_WEB_URL: '' })).toBeNull();
+  });
+});
+
+describe('GitHub existing installation authorization', () => {
+  function authorized() {
+    const start = startAuthorization({ token, requestId }, config, true);
+    return {
+      start,
+      state: new URL(start.url).searchParams.get('state')!,
+      cookie: `${start.cookie.name}=${start.cookie.value}`,
+    };
+  }
+  const confirmRepository = () =>
+    vi.fn(async () => ({ installationId: 42, githubUserId: 9, githubLogin: 'octo' }));
+
+  it('uses S256 PKCE and keeps setup token, verifier and client secret out of the GitHub URL', () => {
+    const { start } = authorized();
+    const url = new URL(start.url);
+    const [storedToken, verifier] = start.cookie.value.split('.');
+    expect(url.origin + url.pathname).toBe('https://github.com/login/oauth/authorize');
+    expect(url.searchParams.get('redirect_uri')).toBe(config.callbackUrl);
+    expect(url.searchParams.get('client_id')).toBe(config.clientId);
+    expect(url.searchParams.get('code_challenge_method')).toBe('S256');
+    expect(url.searchParams.get('code_challenge')).toBe(
+      createHash('sha256').update(verifier!).digest('base64url'),
+    );
+    expect(storedToken).toBe(token);
+    for (const secret of [token, verifier!, config.clientSecret])
+      expect(start.url).not.toContain(secret);
+    expect(start.cookie.header).toContain('HttpOnly; SameSite=Lax; Max-Age=900; Secure');
+  });
+
+  it('selects the installation from the trusted request repo and preserves the verified-state contract', async () => {
+    const { start, state, cookie } = authorized();
+    const confirm = confirmRepository(),
+      submit = vi.fn(deps().submit);
+    const response = await handleGithubCallback(
+      callback(
+        { state, code: 'real-code', installation_id: '999', repo: 'attacker/other' },
+        cookie,
+      ),
+      deps({ confirmRepository: confirm, submit }),
+    );
+    expect(location(response).searchParams.get('github')).toBe('verified');
+    expect(confirm).toHaveBeenCalledWith({
+      code: 'real-code',
+      codeVerifier: start.cookie.value.split('.')[1],
+      redirectUri: config.callbackUrl,
+      repo: 'onleash/research',
+    });
+    const [sentToken, body] = submit.mock.calls[0]!;
+    expect(sentToken).toBe(token);
+    expect(body.installation_id).toBe(42);
+    const expectedStart = verifyInstallState(state, 'start', config.stateSecret)!;
+    expect(verifyInstallState(body.state, 'verified', config.stateSecret)).toMatchObject({
+      requestId,
+      nonce: expectedStart.nonce,
+      installationId: 42,
+      githubUserId: 9,
+      githubLogin: 'octo',
+    });
+    expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
+  });
+
+  it.each(['wrong_request', 'missing_consent', 'not_requested', 'closed', 'unavailable'])(
+    'refuses %s participant context before exchanging a code',
+    async (reason) => {
+      const { state, cookie } = authorized();
+      const confirm = confirmRepository(),
+        submit = vi.fn(deps().submit);
+      const participant: NonNullable<CallbackDeps['participant']> = async () => {
+        const view = await deps().participant!(token);
+        if (!view.ok) return view;
+        if (reason === 'unavailable')
+          return {
+            ok: false,
+            status: 503,
+            code: 'api_unreachable',
+            message: 'private-provider-text',
+          };
+        if (reason === 'wrong_request')
+          view.data.request_id = '00000000-0000-4000-8000-000000000002';
+        if (reason === 'missing_consent') view.data.remaining.push('operator_consent');
+        if (reason === 'not_requested') view.data.checks = ['operator_consent'];
+        if (reason === 'closed') view.data.state = 'completed';
+        return view;
+      };
+      const response = await handleGithubCallback(
+        callback({ state, code: 'c' }, cookie),
+        deps({ participant, confirmRepository: confirm, submit }),
+      );
+      expect(location(response).searchParams.get('github')).toBe('api_error');
+      expect(confirm).not.toHaveBeenCalled();
+      expect(submit).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rejects malformed verifier cookies without exchanging or posting', async () => {
+    const { start, state } = authorized();
+    const confirm = confirmRepository();
+    for (const value of [token + '.short', start.cookie.value + '.extra']) {
+      const response = await handleGithubCallback(
+        callback({ state, code: 'c' }, `${start.cookie.name}=${value}`),
+        deps({ confirmRepository: confirm }),
+      );
+      expect(response.status).toBe(400);
+    }
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('keeps inaccessible repositories unverified and sanitizes provider failures', async () => {
+    const { state, cookie } = authorized();
+    const submit = vi.fn(deps().submit);
+    const missing = await handleGithubCallback(
+      callback({ state, code: 'c' }, cookie),
+      deps({ confirmRepository: async () => null, submit }),
+    );
+    expect(location(missing).searchParams.get('github')).toBe('not_installed');
+    const failed = await handleGithubCallback(
+      callback({ state, code: 'c' }, cookie),
+      deps({
+        confirmRepository: async () => {
+          throw Error('SECRET token private provider body');
+        },
+        submit,
+      }),
+    );
+    expect(location(failed).searchParams.get('github')).toBe('github_unreachable');
+    expect(JSON.stringify([...failed.headers])).not.toContain('SECRET');
+    expect(submit).not.toHaveBeenCalled();
   });
 });
 

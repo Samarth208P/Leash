@@ -1,4 +1,4 @@
-import { postGithubInstalled } from '@/lib/participant/client';
+import { getParticipant, postGithubInstalled } from '@/lib/participant/client';
 import { githubInstallConfig, handleGithubCallback } from '@/lib/participant/github';
 
 export const dynamic = 'force-dynamic';
@@ -8,6 +8,7 @@ export function GET(request: Request) {
   return handleGithubCallback(request, {
     config: githubInstallConfig(),
     submit: postGithubInstalled,
+    participant: getParticipant,
     secure: process.env.NODE_ENV === 'production',
   });
 }

@@ -8,7 +8,7 @@ import {
   postWalletChallenge,
   postWalletVerify,
 } from '@/lib/participant/client';
-import { githubInstallConfig, startInstall } from '@/lib/participant/github';
+import { githubInstallConfig, startInstall, startAuthorization } from '@/lib/participant/github';
 import type { ApiResult, ChallengeResponse, CheckResponse } from '@/lib/participant/schema';
 
 // Thin proxies so the browser reaches the API only through this server. Each call is scoped by the
@@ -25,11 +25,25 @@ export async function submitConsent(
 
 /** Sends the participant to GitHub. The request ID comes from the API, not the browser. */
 export async function startGithubInstall(token: string): Promise<{ error: string }> {
+  return beginGithub(token, false);
+}
+
+export async function authorizeExistingGithub(token: string): Promise<{ error: string }> {
+  return beginGithub(token, true);
+}
+
+async function beginGithub(token: string, existing: boolean): Promise<{ error: string }> {
   const config = githubInstallConfig();
   if (!config) return { error: "The GitHub App isn't set up on this Leash server yet." };
   const view = await getParticipant(token);
   if (!view.ok) return { error: view.message };
-  const start = startInstall(
+  if (
+    view.data.state !== 'participant_action_required' ||
+    !view.data.checks.includes('github_access') ||
+    view.data.remaining.includes('operator_consent')
+  )
+    return { error: 'Complete operator consent on the current request before connecting GitHub.' };
+  const start = (existing ? startAuthorization : startInstall)(
     { token, requestId: view.data.request_id },
     config,
     process.env.NODE_ENV === 'production',

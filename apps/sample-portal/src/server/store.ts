@@ -40,7 +40,7 @@ export function memoryStore(): PortalStore {
   };
 }
 
-export function postgresStore(url: string, schema = 'portal'): PortalStore {
+export function postgresStore(url: string, schema = 'portal', initialize = true): PortalStore {
   if (!/^[a-z_][a-z0-9_]*$/.test(schema)) throw new Error('Invalid portal schema');
   const hosted = /\.(supabase\.co|pooler\.supabase\.com)$/.test(new URL(url).hostname);
   // One connection per serverless instance; no prepared statements, so transaction pooling works.
@@ -57,6 +57,11 @@ export function postgresStore(url: string, schema = 'portal'): PortalStore {
   const setup = () =>
     (ready ??= sql
       .begin(async (tx) => {
+        if (!initialize) {
+          await tx.unsafe(`SELECT delivery_id FROM ${schema}.deliveries LIMIT 0`);
+          await tx.unsafe(`SELECT request_id FROM ${schema}.unlocks LIMIT 0`);
+          return;
+        }
         await tx.unsafe(`CREATE SCHEMA IF NOT EXISTS ${schema}`);
         await tx.unsafe(`CREATE TABLE IF NOT EXISTS ${schema}.deliveries (
           delivery_id uuid PRIMARY KEY,
@@ -108,7 +113,11 @@ export function portalStore(): PortalStore | null {
   if (shared !== undefined) return shared;
   const url = process.env.PORTAL_DATABASE_URL;
   shared = url
-    ? postgresStore(url, process.env.PORTAL_DATABASE_SCHEMA || 'portal')
+    ? postgresStore(
+        url,
+        process.env.PORTAL_DATABASE_SCHEMA || 'portal',
+        process.env.NODE_ENV !== 'production',
+      )
     : process.env.NODE_ENV === 'production'
       ? null
       : memoryStore();

@@ -4,7 +4,7 @@ import { unavailable } from './adapters.js';
 import { createChainCheck, type ChainAdapterConfig } from './services/chain-check.js';
 import { createRuntimeAdapters, type RuntimeConfig } from './services/runtime.js';
 import { verifyAgentEndpoint } from './endpoint-proof.js';
-import { recheckConsent, recordConsent } from '@leash/operator';
+import { checkRoster, recheckConsent, recordConsent } from '@leash/operator';
 import {
   accessMethod,
   checkGithubAccess,
@@ -70,7 +70,23 @@ export function createAdapters(
         if (!installation) return failed('installation_missing', accessMethod);
         return checkGithubAccess(github, installation, { signal });
       }
-      if (name === 'team_membership') return unavailable('roster_not_configured');
+      if (name === 'team_membership') {
+        if (!store || !context.input.roster) return unavailable('roster_not_configured');
+        const row = await store.getRequest(requestId);
+        const consent = await store.consent.get(requestId);
+        if (
+          !row ||
+          !consent ||
+          row.organization_id !== context.organizationId ||
+          consent.organizationId !== context.organizationId ||
+          (await recheckConsent(consent, consentStatement(row))).result !== 'verified'
+        )
+          return unavailable('current_operator_consent_required');
+        return {
+          ...checkRoster(context.input.roster.members, consent.operator),
+          expires_at: consent.expiresAt.toISOString(),
+        };
+      }
       return unavailable('check_adapter_not_configured');
     },
   };

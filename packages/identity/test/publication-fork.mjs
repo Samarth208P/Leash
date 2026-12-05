@@ -11,6 +11,9 @@ import {
   registerIdentity,
   resolveOnleashIdentity,
   createJournaledExecutor,
+  isolatedResolverDeployment,
+  verifyOnleashRequestResolver,
+  ensOperationalAbi,
 } from '../dist/index.js';
 
 export async function verifyPublicationFork({ rpcUrl, actors }) {
@@ -31,11 +34,16 @@ export async function verifyPublicationFork({ rpcUrl, actors }) {
     const [operator, issuer, writer, broadcaster, recovery] = actors.map((a) => a.account.address);
     const id = randomUUID(),
       expiry = (await client.getBlock()).timestamp + 7200n;
-    const config = onleashIdentityConfig(parent.identityRegistry, expiry, {
-      operator,
-      issuer,
-      recordWriter: writer,
-    });
+    const config = onleashIdentityConfig(
+      parent.identityRegistry,
+      expiry,
+      {
+        operator,
+        issuer,
+        recordWriter: writer,
+      },
+      id,
+    );
     const agent = {
       id,
       mode: 'provisioned',
@@ -101,10 +109,7 @@ export async function verifyPublicationFork({ rpcUrl, actors }) {
     await client.request({ method: 'anvil_setBalance', params: [parent.owner, toHex(10n ** 19n)] });
     const grants = parseAbi(['function grantRootRoles(uint256 roleBitmap,address account)']);
     try {
-      for (const [addr, role, who] of [
-        [parent.parentRegistry, 1n, issuer],
-        [parent.resolver, 1n << 4n, writer],
-      ]) {
+      for (const [addr, role, who] of [[parent.parentRegistry, 1n, issuer]]) {
         const hash = await wallet(parent.owner).writeContract({
           address: addr,
           abi: grants,
@@ -113,6 +118,46 @@ export async function verifyPublicationFork({ rpcUrl, actors }) {
         });
         assert.equal((await client.waitForTransactionReceipt({ hash })).status, 'success');
       }
+      const otherId = randomUUID();
+      for (const [requestId, recordWriter] of [
+        [id, writer],
+        [otherId, broadcaster],
+      ]) {
+        const deployment = isolatedResolverDeployment(requestId, recordWriter);
+        const hash = await wallet(parent.owner).sendTransaction({
+          to: deployment.to,
+          data: deployment.data,
+          value: 0n,
+        });
+        assert.equal((await client.waitForTransactionReceipt({ hash })).status, 'success');
+        assert.equal(
+          (await verifyOnleashRequestResolver(client, requestId, recordWriter)).result,
+          'verified',
+        );
+      }
+      const text = parseAbi(['function setText(bytes name,string key,string value)']);
+      for (const address of [
+        parent.resolver,
+        isolatedResolverDeployment(otherId, broadcaster).resolver,
+      ])
+        await assert.rejects(
+          client.simulateContract({
+            address,
+            abi: text,
+            functionName: 'setText',
+            args: ['0x', 'agent-context', 'must-not-write'],
+            account: writer,
+          }),
+        );
+      assert.equal(
+        await client.readContract({
+          address: parent.resolver,
+          abi: ensOperationalAbi,
+          functionName: 'roles',
+          args: [0n, writer],
+        }),
+        0n,
+      );
     } finally {
       await client.request({ method: 'anvil_stopImpersonatingAccount', params: [parent.owner] });
     }
@@ -132,7 +177,7 @@ export async function verifyPublicationFork({ rpcUrl, actors }) {
     await client.request({ method: 'evm_mine' });
     assert.equal((await resolveOnleashIdentity(client, publication.name)).outcome.result, 'failed');
     globalThis.console.log(
-      'Passed: real TS mint, distinct ENS issuance/writer roles, five journaled transactions, readback from name, retry and expiry on loopback fork.',
+      'Passed: isolated per-request resolvers, cross-resolver/shared-parent write rejection, real TS mint, distinct roles, five journaled transactions, discovery, retry and expiry on loopback fork.',
     );
   } finally {
     assert(await client.request({ method: 'evm_revert', params: [snapshot] }));

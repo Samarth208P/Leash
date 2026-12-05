@@ -11,34 +11,40 @@ From the repository root:
 ```sh
 pnpm install --frozen-lockfile
 pnpm build
-node apps/api/dist/cli.js keygen <private-file-outside-repository>
+pnpm --filter @leash/api keygen <private-file-outside-repository>
 ```
 
-The last command prints a setup secret once. Protect both, retain them across restarts and never commit them. Copy `apps/api/.env.example` to `apps/api/.env` without overwriting an existing file, then fill the private SQL DSN/schema, key path and secret. Independent local APIs require an isolated schema/project; do not mix separate signing/setup identities in the shared schema. The API does not automatically load files. After the administrator has provisioned/migrated/hardened the hosted schema, from root:
+The last command prints a setup secret once. Protect both, retain them across restarts and never commit them. Copy the [root `.env.example`](../.env.example) to root `.env` only if it does not already exist, then fill the private SQL DSN/schema, key path and secret. All local settings belong in this one ignored file; remove old service `.env` / `.env.local` files after preserving their settings. The scoped package commands reject legacy service files so Next.js cannot silently load them again. Independent local APIs require an isolated schema/project; do not mix separate signing/setup identities in the shared schema. After the administrator has provisioned/migrated/hardened the hosted schema, from root:
 
 ```sh
-node --env-file=apps/api/.env apps/api/dist/cli.js organization "Demo organizer"
-node --env-file=apps/api/.env apps/api/dist/index.js
+pnpm --filter @leash/api organization:create "Demo organizer"
+pnpm --filter @leash/api start
 ```
 
-Save the organization API key printed once. Use it as a Bearer token for `/v1` routes. Migrations are explicit, checksummed and repeatable. For watch mode, export the same variables into your shell, then `pnpm dev:api`; `pnpm dev` also starts both web shells. `/health` checks process liveness; `/ready` checks database readiness and reports missing adapters. For governed onboarding, configure the GitHub callback, managed runtime and signer roles in the [operating guide](identity-governance-operations.md). See [API README](../apps/api/README.md), [API contract](api-contract.md) and [chain integration](chain-integration.md).
+Save the organization API key printed once. Use it as a Bearer token for `/v1` routes. Migrations are explicit, checksummed and repeatable. Set `LEASH_MIGRATION_DATABASE_URL` and `LEASH_MIGRATION_DATABASE_SCHEMA` deliberately, then run `pnpm --filter @leash/api db:migrate`; that command never falls back to the service database variables. For watch mode use `pnpm dev:api`; `pnpm dev` also starts both web shells. `/health` checks process liveness; `/ready` checks database readiness and reports missing adapters. For governed onboarding, configure the GitHub callback, managed runtime and signer roles in the [operating guide](identity-governance-operations.md). See [API README](../apps/api/README.md), [API contract](api-contract.md) and [chain integration](chain-integration.md).
+
+The wrapper resolves `.env` from the repository root regardless of package working directory. Explicit shell/hosting values override the same root name, including an empty value that disables it. Root `*_FILE` paths resolve relative to the repository; shell-provided paths keep the caller's working-directory semantics. Values are literal, with no `${VARIABLE}` interpolation. Hosted deployments work without a root file. OS/tooling variables remain inherited; application variables are filtered by service. This prevents accidental environment propagation, not filesystem access: same-user processes can read the root file. The separate receipt-runtime command does not create a sandbox or replace custody review.
+
+Review the selected database and origins before starting a local API: this file can intentionally contain hosted credentials. `LEASH_LOCAL_API_URL` is only a saved reference and is not consumed. To run an independent local API, explicitly set an isolated `DATABASE_URL`/`DATABASE_SCHEMA`, its own signing/setup identity, and `PUBLIC_API_URL=http://127.0.0.1:3002`; point `LEASH_API_URL` at that origin for the web and portal. Local defaults never override existing hosted settings.
 
 | Command | Purpose |
 | --- | --- |
 | `pnpm dev:web` | Next.js shell on 127.0.0.1:3000 |
 | `pnpm dev:portal` | Portal shell on 127.0.0.1:3001 |
 | `pnpm dev:api` | API on 127.0.0.1:3002; requires environment |
+| `pnpm dev:runtime` | Research-only runtime on 127.0.0.1:3003; uses `LEASH_RUNTIME_HOST`/`LEASH_RUNTIME_PORT` |
 | `pnpm chain:check` | Read-only onleash.eth deployment check on Sepolia; no key required |
+| `pnpm chain:preflight` | Read-only check of configured operational roles and deployment prerequisites |
 | `pnpm github:check` | Setup-only live App/installation/repository-token check; private key stays outside Git |
 | `pnpm supabase:link` | Link pinned Supabase CLI to the configured hosted project; no schema reset |
 | `pnpm check` | Build packages, strict TypeScript including tests, ESLint and Prettier |
 | `pnpm build` | JavaScript packages/apps; Foundry remains separate |
-| `pnpm test` | Unit tests and configured PostgreSQL integration tests |
+| `pnpm test` | Scoped environment tests, unit tests and configured PostgreSQL integration tests |
 | `pnpm test:smoke` | Compiled API over HTTP in a temporary database; build first |
 | `pnpm --filter @leash/contracts test` | Foundry receipt and Bloxchain tests |
 | `pnpm db:down` | Stop database without deleting its volume |
 
-For integration/smoke tests, start the optional local test database with `pnpm db:up` and set `TEST_DATABASE_URL`. PowerShell: `$env:TEST_DATABASE_URL='postgres://leash:leash_local_only@127.0.0.1:5432/leash'`. POSIX shells: `export TEST_DATABASE_URL=...`. Integration tests create/drop unique `test_*` schemas. Smoke creates/drops its own `smoke_*` database and needs `CREATEDB`. Never point these suites at hosted Supabase or production. Database tests explicitly skip without the variable; smoke refuses to run. CI always supplies an isolated database. Playwright has no product scenarios yet; no browser acceptance is claimed.
+For integration/smoke tests, start the optional local test database with `pnpm db:up` and set `TEST_DATABASE_URL`. PowerShell: `$env:TEST_DATABASE_URL='postgres://leash:leash_local_only@127.0.0.1:5432/leash'`. POSIX shells: `export TEST_DATABASE_URL=...`. Tests use explicit injected configuration rather than loading the private root file. Integration tests create/drop unique `test_*` schemas. Smoke creates/drops its own `smoke_*` database and needs `CREATEDB`. Never point these suites at hosted Supabase or production. Database tests explicitly skip without the variable; smoke refuses to run. CI always supplies an isolated database. The [web README](../apps/web/README.md) lists browser regression commands and their evidence limits.
 
 ## Dependencies and CI
 

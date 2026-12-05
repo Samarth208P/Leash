@@ -13,13 +13,15 @@ assert.equal(
 );
 const webOrigin = 'https://onleash-pearl.vercel.app';
 const portalOrigin = 'https://onleash-portal.vercel.app';
+const research = process.env.LEASH_HOSTED_RESEARCH_SMOKE === '1';
+const agentName = research ? 'Hosted managed research smoke' : 'Hosted smoke agent';
 const expect = baseExpect.configure({ timeout: 30000 });
 let browser, page;
 try {
   browser = await chromium.launch(
     process.env.BROWSER_CHANNEL ? { channel: process.env.BROWSER_CHANNEL } : {},
   );
-  const context = await browser.newContext(),
+  const context = await browser.newContext({ reducedMotion: 'reduce' }),
     p = await context.newPage(),
     operator = privateKeyToAccount(generatePrivateKey());
   context.setDefaultTimeout(30000);
@@ -51,60 +53,113 @@ try {
   await p.getByRole('button', { name: 'Sign in with wallet', exact: true }).click();
   await expect(p.getByRole('heading', { name: 'Your agents', exact: true })).toBeVisible();
   globalThis.console.log('Signed in through hosted API');
-  await p.getByText('Register an agent', { exact: true }).click();
-  const keys = generateKeyPairSync('ed25519');
-  await p.getByLabel('Agent name', { exact: true }).fill('Hosted smoke agent');
-  await p
-    .getByLabel('What does it do?')
-    .fill('Researches public repositories for event participants.');
-  await p.getByLabel('Agent endpoint').fill('https://agent.example.com');
-  await p
-    .getByLabel('Ed25519 public key')
-    .fill(keys.publicKey.export({ format: 'pem', type: 'spki' }).toString());
-  await p.getByRole('button', { name: 'Create ownership challenge' }).click();
-  const challenge = await p.locator('pre.platform-code').innerText();
-  await p
-    .getByLabel('Agent signature')
-    .fill(sign(null, Buffer.from(challenge), keys.privateKey).toString('base64url'));
-  await p.getByRole('button', { name: 'Verify and register' }).click();
-  await expect(p.getByRole('heading', { name: 'Hosted smoke agent', exact: true })).toBeVisible();
+  if (research) {
+    await p.getByLabel('Research agent name').fill(agentName);
+    await p.getByRole('button', { name: 'Create managed agent' }).click();
+  } else {
+    await p.getByText('Register an existing agent', { exact: true }).click();
+    const keys = generateKeyPairSync('ed25519');
+    await p.getByLabel('Agent name', { exact: true }).fill(agentName);
+    await p
+      .getByLabel('What does it do?')
+      .fill('Researches public repositories for event participants.');
+    await p.getByLabel('Agent endpoint').fill('https://agent.example.com');
+    await p
+      .getByLabel('Ed25519 public key')
+      .fill(keys.publicKey.export({ format: 'pem', type: 'spki' }).toString());
+    await p.getByRole('button', { name: 'Create ownership challenge' }).click();
+    const challenge = await p.locator('pre.platform-code').innerText();
+    await p
+      .getByLabel('Agent signature')
+      .fill(sign(null, Buffer.from(challenge), keys.privateKey).toString('base64url'));
+    await p.getByRole('button', { name: 'Verify and register' }).click();
+  }
+  await expect(p.getByRole('heading', { name: agentName, exact: true })).toBeVisible();
   globalThis.console.log('Registered signed test agent');
   const receiver = await context.newPage();
   await receiver.goto(portalOrigin + '/connect');
   const popupPromise = context.waitForEvent('page');
-  await receiver.getByRole('button', { name: 'Connect with Leash' }).click();
+  await receiver
+    .getByRole('button', {
+      name: research ? 'Connect and run research' : 'Connect with Leash',
+      exact: true,
+    })
+    .click();
   const popup = await popupPromise;
   await expect(popup.getByRole('heading', { name: 'Review access' })).toBeVisible();
   globalThis.console.log('Opened hosted consent popup');
   await expect(popup.getByText('Leash hosted demo', { exact: true }).last()).toBeVisible();
-  await expect(popup.getByText('tasks:read', { exact: true })).toBeVisible();
+  await expect(
+    popup.getByText(research ? 'research:run' : 'tasks:read', { exact: true }),
+  ).toBeVisible();
   await popup.getByRole('button', { name: 'Approve and connect agent' }).click();
   await expect(popup.getByRole('heading', { name: 'Your agent is connected.' })).toBeVisible();
   globalThis.console.log('Approved scoped connection');
   await popup.getByRole('button', { name: 'Return to the event' }).click();
-  await expect(
-    receiver.getByRole('button', { name: 'Read protected event resource' }),
-  ).toBeVisible();
-  await receiver.getByRole('button', { name: 'Read protected event resource' }).click();
-  await expect(receiver.getByRole('status')).toContainText('your agent is authorized');
+  if (research) {
+    await expect(receiver.getByRole('heading', { name: 'Research complete' })).toBeVisible({
+      timeout: 120000,
+    });
+    await expect(receiver.getByRole('link', { name: 'Inspect the source commit' })).toBeVisible();
+    await mkdir('artifacts/platform', { recursive: true });
+    await receiver.screenshot({
+      path: 'artifacts/platform/hosted-research-result.png',
+      fullPage: true,
+    });
+    await receiver.setViewportSize({ width: 390, height: 844 });
+    assert.ok(await receiver.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await receiver.screenshot({
+      path: 'artifacts/platform/hosted-research-mobile.png',
+      fullPage: true,
+    });
+    await receiver.reload();
+    await expect(receiver.getByRole('heading', { name: 'Research complete' })).toBeVisible();
+    globalThis.console.log('Completed and source-verified hosted public repository research');
+  } else {
+    await expect(
+      receiver.getByRole('button', { name: 'Read protected event resource' }),
+    ).toBeVisible();
+    await receiver.getByRole('button', { name: 'Read protected event resource' }).click();
+    await expect(receiver.getByRole('status')).toContainText('your agent is authorized');
+  }
   await p.getByRole('button', { name: 'Refresh', exact: true }).click();
   await expect(p.getByText('1 of 20 authorized calls', { exact: false })).toBeVisible();
   await p.getByRole('button', { name: 'Revoke connection', exact: true }).click();
   await expect(p.getByText('Researcher · Inactive', { exact: false })).toBeVisible();
-  await receiver.getByRole('button', { name: 'Read protected event resource' }).click();
-  await expect(receiver.getByRole('status')).toContainText('Access denied: inactive');
+  if (research) {
+    await receiver.reload();
+    await expect(receiver.locator('main').getByRole('alert')).toContainText(
+      'Research access was denied',
+    );
+    await expect(receiver.getByRole('heading', { name: 'Research complete' })).toHaveCount(0);
+    await receiver.getByRole('button', { name: 'Run repository research', exact: true }).click();
+    await expect(receiver.locator('main').getByRole('alert')).toContainText(
+      'Research access was denied',
+    );
+  } else {
+    await receiver.getByRole('button', { name: 'Read protected event resource' }).click();
+    await expect(receiver.getByRole('status')).toContainText('Access denied: inactive');
+  }
   await p.getByRole('button', { name: 'Refresh', exact: true }).click();
-  await expect(p.getByText('Denied: tasks:read', { exact: true })).toBeVisible();
+  if (!research) await expect(p.getByText('Denied: tasks:read', { exact: true })).toBeVisible();
 
   await p.getByRole('button', { name: 'Disable agent and its connections' }).click();
-  await expect(p.getByText('Agent key proven · Endpoint self-reported · Disabled')).toBeVisible();
+  await expect(
+    p.getByText(
+      research
+        ? 'Managed runtime · Signing key held by Leash · Disabled'
+        : 'Agent key proven · Endpoint self-reported · Disabled',
+    ),
+  ).toBeVisible();
   await p.setViewportSize({ width: 390, height: 844 });
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await mkdir('artifacts/platform', { recursive: true });
   await p.screenshot({ path: 'artifacts/platform/hosted-owner-mobile.png', fullPage: true });
   await p.getByRole('button', { name: 'Sign out', exact: true }).click();
   globalThis.console.log(
-    'Passed hosted wallet signatures, registration, cross-site consent popup, PKCE exchange, authorization, usage, revocation, disabled-agent cleanup and mobile layout.',
+    research
+      ? 'Passed hosted managed registration, explicit connect-and-run, actual GitHub research worker, protected result, revoked result/read denial, disabled-agent cleanup and mobile layout.'
+      : 'Passed hosted wallet signatures, registration, cross-site consent popup, PKCE exchange, authorization, usage, revocation, disabled-agent cleanup and mobile layout.',
   );
 } catch (error) {
   await mkdir('artifacts/platform', { recursive: true });

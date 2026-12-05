@@ -1,6 +1,6 @@
 # Proposal: the runtime receipt tool
 
-Status: proposal from djay for sam to review. Nothing here is built yet.
+Status: implemented on `sam` for review in PR #25 under the user-requested organization launch. Runtime signing tests and disposable-fork execution passed; public Sepolia acceptance remains outstanding. See [launch evidence](../handoffs/2026-12-05-sam-organization-launch.md).
 Date: 2026-12-05 (Asia/Calcutta)
 
 ## Goal
@@ -57,6 +57,8 @@ Row 3 of the [identity and governed-account plan](README.md) says the agent exec
 - **Shared contract:** one new agent-card field, `leash_executor_address`, and one new A2A operation. No change to signed results or the database.
 
 ## Open questions for sam
+
+Implementation decisions: retain the global executor fallback for legacy cards/accounts; prefer the request-derived executor on new cards. Accept domain-separated HMAC derivation with an independent runtime-only master seed. A leaked master seed affects every derived executor, unlike a leaked single derived key. Keep the journaled broadcaster entry point and require separate dedicated operational authorities for public deployment; do not use the ENS parent-admin wallet as an operational signer. The questions below describe the original proposal context.
 
 1. **Ordering (checked).** `loadChainPlan` reads the executor from the stored agent record (`governed_account.executor`), so the policy preview already comes after provisioning. It would show the per-agent address with no change. Only `apps/api/src/config.ts` and provisioning in `services/runtime.ts` read `LEASH_EXECUTOR_ADDRESS` today.
 2. Are there existing governed accounts on a fork or on Sepolia that name the global executor and need to keep working? If not, `LEASH_EXECUTOR_ADDRESS` can be removed.

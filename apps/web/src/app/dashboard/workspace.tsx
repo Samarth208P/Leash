@@ -262,6 +262,7 @@ const options: CheckName[] = [
   'team_membership',
 ];
 export function NewRequest() {
+  const [teamMembership, setTeamMembership] = useState(false);
   const [mode, modeSet] = useState('provision');
   const [busy, wait] = useState(false),
     [created, set] = useState<{ id: string; path: string; expires: string } | null>(null);
@@ -295,6 +296,15 @@ export function NewRequest() {
         ...f.getAll('check'),
       ],
       ...(f.get('webhook') ? { webhook_url: f.get('webhook') } : {}),
+      ...(teamMembership
+        ? {
+            roster: {
+              members: String(f.get('roster') ?? '')
+                .split(/[\s,]+/)
+                .filter(Boolean),
+            },
+          }
+        : {}),
     };
     const json = JSON.stringify(input);
     if (json !== retry.current.input) retry.current = { input: json, key: crypto.randomUUID() };
@@ -424,12 +434,31 @@ export function NewRequest() {
                     name="check"
                     value={k}
                     defaultChecked={k !== 'team_membership'}
+                    onChange={
+                      k === 'team_membership'
+                        ? (e) => setTeamMembership(e.target.checked)
+                        : undefined
+                    }
                     disabled={k === 'operator_consent'}
                   />
                   {label(k)}
                   {k === 'operator_consent' ? ' (required)' : ''}
                 </label>
               ))}
+              {teamMembership && (
+                <label className="field">
+                  Team roster
+                  <textarea
+                    name="roster"
+                    required
+                    placeholder="One operator wallet address per line"
+                  />
+                  <small>
+                    1–500 unique addresses. The list stays private and cannot change after creation.
+                    Membership uses the wallet that signs consent.
+                  </small>
+                </label>
+              )}
             </section>
           </div>
           <button className="btn black" disabled={busy}>
@@ -476,15 +505,17 @@ export function RequestRecord({ id, report = false }: { id: string; report?: boo
     };
   }, [load]);
   const root = '/dashboard/requests/' + id;
-  async function refresh() {
-    if (!check) {
+  async function refresh(checks = check ? [check] : []) {
+    if (!checks.length) {
       await load();
       return;
     }
     wait(true);
-    if (retry.current.check !== check) retry.current = { check, key: crypto.randomUUID() };
+    const selection = [...checks].sort().join(',');
+    if (retry.current.check !== selection)
+      retry.current = { check: selection, key: crypto.randomUUID() };
     try {
-      const r = await refreshChecks(id, [check], retry.current.key);
+      const r = await refreshChecks(id, checks, retry.current.key);
       if (!r.ok) notify(r.error);
       else {
         retry.current = { check: '', key: '' };
@@ -573,7 +604,7 @@ export function RequestRecord({ id, report = false }: { id: string; report?: boo
           })}
         </section>
         <section className="card lav">
-          <h2>{report ? 'Signed result' : 'Refresh a check'}</h2>
+          <h2>{report ? 'Signed result' : 'Refresh check evidence'}</h2>
           {report ? (
             <>
               <p>Download the original signed envelope for independent verification.</p>
@@ -599,6 +630,17 @@ export function RequestRecord({ id, report = false }: { id: string; report?: boo
             </>
           ) : (
             <>
+              <p>
+                Refresh all requested checks together before admission. The receiving portal
+                verifies fresh evidence and the onchain receipt independently.
+              </p>
+              <button
+                className="btn black"
+                disabled={busy || !record?.requested_checks.length}
+                onClick={() => void refresh(record?.requested_checks ?? [])}
+              >
+                Refresh all requested checks
+              </button>
               <label className="field">
                 Requested check
                 <select value={check} onChange={(e) => choose(e.target.value)}>
@@ -610,11 +652,12 @@ export function RequestRecord({ id, report = false }: { id: string; report?: boo
                   ))}
                 </select>
               </label>
-              <button className="btn black" disabled={busy} onClick={() => void refresh()}>
+              <button className="btn" disabled={busy || !check} onClick={() => void refresh()}>
                 Request refresh ↻
               </button>
               <Info label="About refresh">
-                Asks the API to observe this check again. The report updates when the run finishes.
+                Queues an observation run. It does not sign approvals, send chain transactions or
+                grant admission. The report updates when the run finishes; reload to see it.
               </Info>
             </>
           )}

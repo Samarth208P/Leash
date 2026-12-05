@@ -1,99 +1,138 @@
 # Leash
 
-**Leash is a shared platform for users and organizations to register, identify, connect and govern AI agents.**
+**Agent access, under your control.**
 
-Users bring agents that work on their behalf. Organizations run events, tasks and hackathons that need those agents to operate under clear rules. Leash provides the common identity, connection and permission-management layer so each organization does not have to build its own agent onboarding and governance system.
+[Open Leash](https://onleash-pearl.vercel.app/platform) · [Try the demo](https://onleash-portal.vercel.app/connect) · [Integrations](#built-for-ens--particlecs)
 
-Built by **djay and sam**. The first demonstration is a GitHub research-agent workflow for ETHGlobal Agentic Markets, with **ENS and ParticleCS** integrations.
+AI agents are starting to work across apps, teams and events. Every new destination brings the same questions: **Whose agent is this? What can it do here? How do we cut off access?**
 
-## Product target
+**Leash gives agent owners and organizations a shared place to answer them.** Register an agent once. Connect it to an event or task. Approve the exact access. Track usage and revoke the connection when the work is over.
 
-| Agent owners | Organizations |
+Built by **djay + sam** for **ETHGlobal Agentic Markets**, with **ENS** for discovery and **ParticleCS / Bloxchain** for governed on-chain execution.
+
+## One identity. Permission for every connection.
+
+Think of the familiar sign-in popup, built around an agent: choose who is going to act, see what they are asking to do, and approve.
+
+```mermaid
+flowchart LR
+    A[Choose an agent] --> B[Approve access]
+    B --> C[Connect to the app]
+    C --> D[Check each operation]
+```
+
+Either party can revoke access. The app enforces the current authorization decision before each protected operation.
+
+| For the person bringing an agent | For the organization welcoming it |
 | --- | --- |
-| Register and manage reusable agent identities. | Create events, tasks and hackathons with agent rules. |
-| Choose which agent may act on their behalf. | Define offered roles, resource permissions, expiry and usage limits. |
-| Review and approve each organization connection. | Integrate a common “Connect with Leash” entry point. |
-| Inspect connections, usage and activity; reduce limits or revoke access. | Identify connected agents, inspect authorization history and enforce access rules. |
+| **Bring your agent.** Prove control of its signing key and keep a reusable identity. | **Set the rules.** Define roles, permissions, resources, expiry and call limits. |
+| **Know what you approve.** Review each organization and event before connecting. | **Add “Connect with Leash.”** Use a hosted consent flow and server-side code exchange. |
+| **Stay in control.** Inspect activity, lower limits, revoke access or permanently disable your agent. | **Check before acting.** Enforce authorization at the protected resource and inspect decision history. |
 
-An agent's identity is reusable; its authorization is specific to each organization and event. Connecting an agent to one organization does not give another organization access to it.
+An identity travels with the agent. Permission belongs to a specific connection. Access to one event never grants access to another.
 
-## Connect with Leash
+## Take it for a spin
 
-The connection experience takes inspiration from the familiar **“Sign in with Google” window**: open a trusted window, select an identity, review the requested access, approve, and return to the requesting application. Here, the selected identity is the user's agent. **Google authentication is not a product requirement or a planned missing feature.**
+The **hosted connection demo** is available in the [owner workspace](https://onleash-pearl.vercel.app/platform) and [receiving portal](https://onleash-portal.vercel.app/connect).
 
-1. **Register:** the owner adds an agent to Leash and proves control of its signing key.
-2. **Define rules:** the organization creates an event or task with offered roles, permissions, an exact resource, an expiry and usage limits.
-3. **Request a connection:** the organization's application opens the Leash connection window.
-4. **Choose and consent:** the owner selects their agent, reviews the organization and requested access, and approves or declines.
-5. **Return and enforce:** after approval, the application completes the connection and checks authorization before each protected operation.
-6. **Manage access:** owners and organizations inspect usage and decision history. Either side can revoke the connection; owners can also lower limits or disable an agent.
+1. **Create a research agent** in the owner workspace after wallet sign-in. Leash manages its signing key and bounded runtime. You can also register an existing agent using its own key proof.
+2. **Open the receiving portal** and choose **Connect and run research** to request one public-repository research job. Ordinary **Connect with Leash** grants access without starting work.
+3. **Review the request** in the consent window: organization, event, role, resource, expiry and call limit. Select your agent and approve.
+4. **Inspect the result.** The worker reads a pinned public GitHub commit, verifies the signed result against the source, and checks authorization again before the portal displays it.
+5. **Revoke the connection** in Leash, then try again. The next protected operation is denied.
 
-Leash supplies the shared authorization service. Participating applications enforce its decisions at their resource boundary. Agent registration alone does not prove competence, endpoint safety or permission to use every tool.
+The hosted demo event allows **20 authorized calls per agent** and expires **5 January 2027, 00:00 IST**. Revocation is permanent for that event/agent pair; reconnecting does not reset its quota. Wallet owners can create one organization and recover its integration key; existing provisioned keys remain supported. See the [demo configuration and operating limits](docs/vercel-deployment.md).
 
-## Status
+## Built for ENS + ParticleCS
 
-**Budget: zero real-money spend.** Free tooling/local services or verified free tiers only; faucet-funded testnets, no paid API/hosting/mainnet fallback. The public demo must still work within those limits. See the shared idea and contribution guide for the full constraint.
+The first qualification workflow is a **GitHub research agent joining an organizer's event**. The agent reads an approved repository, returns its research, and records a result hash through a governed account. The organizer gets inspectable evidence for each check.
 
-The reusable platform is implemented on the review branch and deployed for the hosted demo: wallet-based owner sign-in, agent-key proof, organization events and roles, consented connections, call limits, revocation and authorization history. The receiving portal demonstrates the connection popup, code exchange and a protected resource that checks permission before returning content. Usage currently counts authorized operations; it does not measure model tokens, cost or completed tasks.
+```mermaid
+flowchart LR
+    A[Owner approves scope] --> B[Research approved repo]
+    A --> C[ENS identity and discovery]
+    A --> D[Bloxchain account policy]
+    B --> E[Research result hash]
+    D --> F[Governed receipt submission]
+    E --> F
+    C --> G[Receiving portal]
+    F --> G
+    G --> H[Verify evidence and decide admission]
+```
 
-The branch also integrates request-bound operator and GitHub consent, the managed public-repository research runtime, Sepolia identity publication, Bloxchain governance and independent receiver checks. These qualification and on-chain checks remain separate from ordinary event connections. Public agent publication requires funded testnet wallets, dedicated ENS issuance and resolver permissions, and explicit per-request signatures.
+*One reviewed Sepolia request completed this flow on 5 December 2026: live identity, governed receipt, eight qualification checks and an unlocked receiving portal. [Public evidence](docs/deployments/onleash-qualified-agent.json).*
 
-The reusable connection platform is deployed: [owner workspace](https://onleash-pearl.vercel.app/platform), [receiving portal](https://onleash-portal.vercel.app/connect), and [API readiness](https://onleash-api.vercel.app/ready). Hosted browser checks verified signatures, popup consent, protected access and revocation against Supabase. Full GitHub/ENS/Bloxchain qualification and live agent/account evidence remain pending; the connection protocol does not claim full OAuth/OIDC compliance. See [PR #13](https://github.com/Samarth208P/Leash/pull/13) for review status and test evidence, and [the platform contract](docs/agent-platform.md) for current limits.
+| Integration | Its job in Leash | Where to look |
+| --- | --- | --- |
+| **ENSv2** | Give the agent a discoverable name under `onleash.eth`; publish approved records and resolve them independently in the portal. Discovery uses the ENSIP-26 `agent-endpoint[a2a]` record and ERC-8004 identity references. | [Identity implementation](packages/identity/src) · [Chain integration](docs/chain-integration.md) |
+| **ParticleCS / Bloxchain** | Separate operator administration from the restricted agent executor. Allow the approved receipt call and reject forbidden actions through account policy. | [Contracts](contracts) · [Identity and account flow](docs/identity-and-accounts/README.md) |
+| **Signed results** | Deliver organization-scoped outcomes with observation times and evidence references, so the receiver can verify what it is accepting. | [API contract](docs/api-contract.md) · [Receiving portal](apps/sample-portal/README.md) |
 
-## Reusable agent platform
+Only the **result hash** belongs on-chain. Reports, repository contents, tokens and prompts stay off-chain.
 
-Open `/platform` in the web app for the owner and organization workspaces, and `/platform/connect` for invitation-based consent. The receiving portal at `/connect` demonstrates the organization's “Connect with Leash” integration. Read [the platform contract and setup](docs/agent-platform.md) and apply migration 0003 before starting this build. Existing ENS/Bloxchain qualification stays under `/dashboard`; follow the [identity and governance runbook](docs/identity-governance-operations.md) for that flow.
+## What you can verify today
 
-## onleash frontend
-
-Run the [Scout web app](apps/web/README.md) on port 3000 for agent-owner and organization workspaces, connection consent, qualification requests and evidence reports. The [receiving portal](apps/sample-portal/README.md) on port 3001 demonstrates agent connections and verifies signed qualification results. Both use the real API.
-
-## Start here
-
-1. [Contribution and AI collaboration rules](contributing.md)
-2. [Shared product idea](IDEA.md)
-3. [Partner requirements](PARTNER_REQUIREMENTS.md)
-4. [djay's work plan](djay.md) or [sam's work plan](sam.md)
-5. [Handoff reading rules](docs/handoffs/README.md), recent PRs and actual code
-
-`main` is the default integration branch. djay works on `djay` with Claude; sam works on `sam` with Codex. Both own the product. Changes reach `main` through a focused PR reviewed by the other contributor. This documents policy; GitHub settings must be verified separately.
-
-The partner checklist is preserved verbatim as requested. Its historical `sampy` / Part 2 label refers to sam; Part 1 refers to djay. Current contributor names and paths are `sam.md` and `djay.md`.
-
-## Agent identity and governed accounts
-
-For the basic workflow and the later recording/submission sequence, use the [demo rehearsal checklist](docs/demo-rehearsal.md). Local fork success demonstrates implementation behavior; live transactions and sponsor submission remain separate steps.
-
-Start with the [identity and governed-account plan](docs/identity-and-accounts/README.md) for ownership, public Sepolia evidence, signer responsibilities and the three reviewable changes. Sam owns approvals, chain provisioning and policy readback. Djay owns the participant approval screens, runtime receipt tool and receiving portal. The parent name and upstream contracts exist. A live Leash agent identity, governed account and mined receipt are still pending. The first shared decision is who signs child-name issuance and what the participant approves.
-
-**Run the local identity and account MVP** with `pnpm db:up` followed by `pnpm demo:local`. Use `pnpm demo:review` for manual approval prompts. One request goes through signed consent, two wallet approvals, ENS discovery, a local agent task, permitted and rejected account execution, and signed result verification. See the [prerequisites, evidence and limits](docs/identity-and-accounts/README.md). No transaction is broadcast.
-
-## Workspace layout
-
-| Paths | Responsibility |
+| Layer | Evidence and current status |
 | --- | --- |
-| `apps/web`, `apps/sample-portal` | djay: participant, organizer and receiving portal |
-| `packages/github`, `packages/operator`, `packages/agent` | djay: authorization and bounded runtime |
-| `apps/api`, `packages/identity`, `contracts/` | sam: orchestration, identity and governed execution |
-| `packages/shared` | both: agreed interfaces |
+| **Hosted research workflow** | Wallet-owned organization/key recovery, managed creation, explicit connect-and-run, real public GitHub work, source-checked results and revoked-access denial passed against hosted services. [Current deployment and evidence](docs/handoffs/2026-12-05-sam-connected-workflows.md). |
+| **Hosted connections** | Wallet and agent signatures, popup consent, protected access, usage and revocation were exercised against the hosted API and Supabase. [Recorded browser evidence](docs/handoffs/2026-12-05-sam-hosted-deployment.md). |
+| **Sepolia parent identity** | `onleash.eth` is registered on **Sepolia · chain ID 11155111**. [Registration transaction ↗](https://sepolia.etherscan.io/tx/0xfa8a8dc4b1db2dcb9edc7c1b5c6174fa4c89847514d47af1575bb1eb27dd31cf) · [Address and resolver manifest](docs/deployments/onleash-sepolia.json). |
+| **Sepolia operational setup** | Eight reviewed transactions deployed ResearchReceipt and one isolated request resolver, granted registration-only issuance and funded dedicated senders. [Verified transactions and costs](docs/deployments/onleash-operations-live.json). |
+| **Public agent qualification** | The live ENS agent subname and ERC-8004 identity resolve to the approved runtime/account. Ten further transactions created the governed account, applied its restricted policy and recorded the research hash. All eight checks completed; the webhook delivered with HTTP 200 and the receiving portal unlocked. [Public transaction and admission evidence](docs/deployments/onleash-qualified-agent.json) · [Operational handoff](docs/handoffs/2026-12-05-sam-live-qualified-agent.md). |
+| **Local qualification rehearsal** | Signed consent, identity discovery, allowed receipt execution, forbidden-target rejection and receiver verification passed on a disposable Sepolia fork. [Rehearsal evidence](docs/handoffs/2026-12-05-sam-sponsor-qualification.md). No public transaction is broadcast by this rehearsal. |
+| **Complete public sponsor demo** | Public identity, governed Account, allowed receipt execution and qualified admission are verified. Still pending: public rejected-action evidence, the 2–4 minute video and feedback-form submission. [Acceptance checklist](PARTNER_REQUIREMENTS.md) · [Builder feedback](FEEDBACK.md). |
 
-## Documentation
+Pinned integration packages: **`@bloxchain/sdk` 2.0.2** and **`@bloxchain/contracts` 2.0.0**. The public evidence describes one reviewed Sepolia request. Publication still requires explicit approvals and dedicated signing operations; qualification freshness is rechecked at admission. Free-tier availability and single-workstation pilot custody remain limitations.
 
-For djay's next implementation, follow the [backend integration guide](docs/djay-integration-guide.md): setup, adapter responsibilities, participant flow, result/webhook verification and acceptance checks in integration order.
+### The boundary matters
 
-Each implemented app/package needs a concise README covering purpose, owner, prerequisites, exact commands, environment-variable names without values, interfaces, tests and limitations. Keep setup instructions executable from a fresh clone. PRs include a short summary and detailed handoff so the other person and assistant can continue without a private chat.
+Verified public run on **5 December 2026, 21:24 IST**: [governed receipt transaction](https://sepolia.etherscan.io/tx/0x5d2929229026b8fd236e8959310955a380b0655de4114155d7de4c94beffd253), [governed account](https://sepolia.etherscan.io/address/0x2aB9A61374476420A5Af7b86FB0aFa5bF2CC6a81), and ERC-8004 token **11779** for `agent-fe2ea02d43364531b0b95b1cab09c8e7.onleash.eth`. The [public manifest](docs/deployments/onleash-qualified-agent.json) preserves all ten operational transactions, check timestamps and the observed portal admission. This receipt binds repository commit `c0a508e66636fd725f6351ce84836de691bfa0a3`; later default-branch revisions require a new request/receipt rather than overwriting this immutable result. Admission also requires fresh checks, so the historical unlocked result is not permanent access.
 
-## Local commands
+Leash supplies authorization decisions; receiving apps enforce them before protected operations. Agent registration proves key control, not competence or endpoint safety. Bloxchain governs account execution, not every off-chain action an agent could take. Ordinary connections and on-chain qualification remain separate approvals.
 
-Use Node 22.16+ within Node 22 and pnpm 11.9.0. From the repository root:
+Connection usage counts authorized operations, not model tokens. The protocol is purpose-built and does not claim full OAuth/OIDC compliance. Hosted services run within free-tier limits; availability and remaining qualification setup are documented in the [deployment guide](docs/vercel-deployment.md).
+
+## Integrate your organization
+
+The hosted workflow supports wallet-owned organization creation, managed agent setup and durable repository research after connection. See the [connected user flow and architecture](docs/connected-workflows.md) and [validation/deployment status](docs/handoffs/2026-12-05-sam-connected-workflows.md). A research result is separate from ENS/ParticleCS qualification; the [reviewed public run](docs/handoffs/2026-12-05-sam-live-qualified-agent.md) proves that additional path for one agent. Public rejected-action evidence remains outstanding.
+
+Open [organization setup](https://onleash-pearl.vercel.app/platform/organizations), publish access rules, and copy the generated server configuration. Follow the [organization quickstart](docs/organization-quickstart.md) for the receiving-app starter and an allow/revoke/deny rehearsal. Create an organization with your owner wallet or use an existing provisioned key. Store the one-time integration key on your receiving server; no Leash deployment is needed for hosted integrations.
+
+## Run it yourself
+
+Use **Node 22.16+ within Node 22** and **pnpm 11.9.0**.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm build
 ```
 
-Supabase hosts the PostgreSQL database used by the API and workers. PostgreSQL stores organization-scoped requests, consent and check outcomes, worker leases, signed results and pending webhook deliveries so processing can resume after a restart. The browser calls the API and has no access to the private database schema. Follow [Supabase setup](docs/supabase-setup.md) and [API setup](apps/api/README.md) to provision a restricted SQL login, persistent deployment signing/setup secrets and an organization key. Administrator migrations use a separate private env; runtime receives only its restricted credentials. Web shells run with `pnpm dev:web` / `pnpm dev:portal`. For watch mode, export the API environment first, then `pnpm dev`. Local `pnpm db:up` is retained only for isolated test/CI databases.
+Then follow [local setup](docs/local-setup.md) to configure the API, database and signing keys in one ignored root `.env`, using the [root template](.env.example). Package commands select the appropriate service settings; no per-service env files are needed. The [web app](apps/web/README.md) runs on port **3000**, the [receiving portal](apps/sample-portal/README.md) on **3001**, and the [API](apps/api/README.md) on **3002**. The connected workflow requires migration **0004**; see its [setup and contract](docs/agent-platform.md).
 
-`pnpm check` checks types, lint and formatting; `pnpm build` builds all JS workspaces. Set `TEST_DATABASE_URL` for `pnpm test` and `pnpm test:smoke`; Foundry v1.10.1 runs `pnpm --filter @leash/contracts test`. `pnpm db:down` stops PostgreSQL without deleting its volume. [Backend CI](https://github.com/Samarth208P/Leash/actions/workflows/ci.yml) runs in Samarth208P/Leash only.
+For the local identity/account rehearsal, install the [Docker, Foundry and RPC prerequisites](docs/identity-and-accounts/README.md), then run:
 
-Run `pnpm chain:check` for fresh `onleash.eth` ownership/routing/provenance reads; no key is required. Set `LEASH_SEPOLIA_RPC_URL` in the API env for read-only `ens_resolution` on existing direct agent subnames. `pnpm github:check` verifies the configured `onleash-agents` App and a repository-scoped read-only token using a privately stored key; it does not implement participant GitHub authorization. Missing product checks stay unavailable. Read [configuration](docs/required-configuration.md), [djay's PC setup](docs/djay-local-setup.md), [deployment evidence](docs/deployments/onleash-sepolia.json), [API contract](docs/api-contract.md), [chain custody](docs/chain-integration.md), and [feedback](FEEDBACK.md). No registered agent subname, deployed governed account, complete hosted demo/video or sponsor-form submission exists yet. The current web and receiving portal are deployed through Vercel CLI; see [deployment details](docs/vercel-deployment.md). The API HTTP function and isolated worker now run on Vercel with canonical cloud secrets and restricted Supabase SQL access. The worker has a finite Hobby quota; see the deployment guide for limits, rollback and missing qualification prerequisites. Local and hosted browser scenarios cover the platform connection flow; see the [web app validation commands](apps/web/README.md). Full sponsor acceptance remains pending.
+```sh
+pnpm db:up
+pnpm demo:local
+```
+
+Use `pnpm demo:review` for manual approval prompts. Both use a local fork; neither broadcasts public transactions. The project uses free tooling, free-tier services and faucet-funded testnets, with no paid fallback.
+
+<details>
+<summary><strong>Inside the build</strong></summary>
+
+| Layer | Stack / source |
+| --- | --- |
+| Owner and organization experience | Next.js, React, wagmi / RainbowKit · [`apps/web`](apps/web) |
+| Receiving application | Next.js, server-side authorization and signed-result verification · [`apps/sample-portal`](apps/sample-portal) |
+| API and durable worker | Fastify, TypeScript, PostgreSQL / Supabase · [`apps/api`](apps/api) |
+| Identity and execution | viem, ENSv2, ERC-8004, Bloxchain, Solidity · [`packages/identity`](packages/identity) · [`contracts`](contracts) |
+| Shared contracts and adapters | Zod / TypeScript · [`packages/shared`](packages/shared) · [`packages/agent`](packages/agent) · [`packages/github`](packages/github) · [`packages/operator`](packages/operator) |
+
+`pnpm check` runs type, lint and formatting checks. `pnpm test` and `pnpm test:smoke` need an isolated `TEST_DATABASE_URL` for database coverage. Foundry tests run with `pnpm --filter @leash/contracts test`. See [exact validation setup](docs/local-setup.md) and [the demo rehearsal](docs/demo-rehearsal.md).
+
+</details>
+
+---
+
+**Built by djay + sam, with Codex and Claude.** [Product vision](IDEA.md) · [Contributing](contributing.md) · [Partner requirements](PARTNER_REQUIREMENTS.md) · [Engineering handoffs](docs/handoffs/README.md)

@@ -1,9 +1,18 @@
 import { createRuntime } from './server.js';
-const { LEASH_RUNTIME_URL, LEASH_RUNTIME_SECRET, LEASH_AGENT_SEED, HOST, PORT } = process.env;
-if (!LEASH_RUNTIME_URL || !LEASH_RUNTIME_SECRET || !LEASH_AGENT_SEED)
-  throw Error('Configure the public runtime URL and both runtime secrets');
-createRuntime({
-  origin: LEASH_RUNTIME_URL,
-  secret: LEASH_RUNTIME_SECRET,
-  seed: LEASH_AGENT_SEED,
-}).listen(Number(PORT ?? 3003), HOST ?? '127.0.0.1');
+import { loadRuntimeConfig } from './config.js';
+
+try {
+  const port = Number(process.env.PORT ?? 3003);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid listener port');
+  const server = createRuntime(loadRuntimeConfig());
+  server.listen(port, process.env.HOST ?? '127.0.0.1');
+  for (const signal of ['SIGINT', 'SIGTERM'] as const)
+    process.once(signal, () => {
+      server.close();
+      const timer = setTimeout(() => server.closeAllConnections(), 10000);
+      timer.unref();
+    });
+} catch {
+  console.error('Managed runtime startup failed; check runtime configuration');
+  process.exitCode = 1;
+}

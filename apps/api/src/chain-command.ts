@@ -14,6 +14,7 @@ import {
   submitGovernedReceipt,
   revokeResearchReceipt,
   verifyOnleashParent,
+  verifyOnleashRequestResolver,
   type MetaTransaction,
   type TransactionExecutor,
 } from '@leash/identity';
@@ -27,6 +28,7 @@ import { assertMigrationReady, jsonValue, type Database, type RequestRow } from 
 import { postgresTransactionJournal } from './transaction-journal.js';
 import { requireApproval } from './services/approvals.js';
 import { loadChainPlan } from './services/chain-plan.js';
+import { createReceiptSigner, receiptSignerConfig } from './services/receipt-signer.js';
 
 export function signerRpc(raw: string) {
   const u = new URL(raw);
@@ -54,6 +56,7 @@ const operation = z.enum([
 export async function runChainCommand(sql: Database, argv: string[], env = process.env) {
   const action = operation.parse(argv[0]);
   const requestId = z.string().uuid().parse(argv[1]);
+  const receiptSigning = action === 'receipt' ? receiptSignerConfig(env) : undefined;
   const config = z
     .object({
       PUBLIC_API_URL: z.string().url(),
@@ -78,6 +81,8 @@ export async function runChainCommand(sql: Database, argv: string[], env = proce
   if (argv.at(-1) !== '--broadcast')
     throw Error('Review the participant preview and pass --broadcast to sign on Sepolia');
   const transport = http(signerRpc(z.string().parse(env.LEASH_WALLET_RPC)), {
+    // A local reviewed signer may wait for exact capability approval; public RPC timeouts stay short.
+    timeout: 100000,
     retryCount: 0,
     fetchOptions: { redirect: 'error' },
   });
@@ -169,6 +174,11 @@ export async function runChainCommand(sql: Database, argv: string[], env = proce
     }
     if ((await verifyOnleashParent(client)).result !== 'verified')
       throw Error('Parent readback failed');
+    if (
+      (await verifyOnleashRequestResolver(client, requestId, plan.identityConfig.recordWriter))
+        .result !== 'verified'
+    )
+      throw Error('Deploy and verify the request-specific resolver before publication');
     const published = await registerIdentity({
       client,
       execute,
@@ -226,7 +236,25 @@ export async function runChainCommand(sql: Database, argv: string[], env = proce
         ...input,
         maxGasPrice,
         resultHash: resultHash!,
-        signReceipt: sign(plan.policy.executor),
+        signReceipt: createReceiptSigner({
+          config: receiptSigning!,
+          requestId,
+          endpoint: plan.agent.endpoint,
+          account: predicted,
+          resultHash: resultHash!,
+          check,
+          currentProof: async () => {
+            const [found] = await sql<
+              { outcome: CheckOutcome }[]
+            >`SELECT o.outcome FROM check_outcomes o JOIN check_runs r ON r.id=o.run_id
+            WHERE r.request_id=${requestId} AND o.name='sample_task' AND r.state='completed' ORDER BY r.created_at DESC LIMIT 1`;
+            return found?.outcome;
+          },
+          signWallet: (meta, version) =>
+            wallet(plan.policy.executor).signTypedData(
+              buildMetaTxTypedData(meta, predicted, sepolia.id, version),
+            ),
+        }),
       });
     default:
       throw Error('Unexpected chain operation');

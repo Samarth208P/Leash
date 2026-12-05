@@ -1,7 +1,11 @@
 'use server';
 import { createPublicKey } from 'node:crypto';
-import { cookies } from 'next/headers';
 import { z } from 'zod';
+import {
+  organizationCredential,
+  saveOrganizationSession,
+  endOrganizationSession,
+} from './organization-session';
 import {
   resultPayloadSchema,
   createRequestSchema,
@@ -25,7 +29,6 @@ const envelope = z.object({
 const uuid = z.string().uuid(),
   idem = z.string().regex(/^[a-zA-Z0-9_.:-]{8,128}$/);
 const base = () => process.env.LEASH_API_URL || 'http://127.0.0.1:3002';
-const name = 'onleash-org';
 type Reply<T> = { ok: true; data: T } | { ok: false; error: string };
 const fail = (error: string) => ({ ok: false as const, error });
 async function api<T>(
@@ -35,7 +38,7 @@ async function api<T>(
   id?: string,
 ): Promise<Reply<T>> {
   try {
-    const credential = (await cookies()).get(name)?.value;
+    const credential = await organizationCredential();
     const res = await fetch(base() + '/v1/agent-requests' + path, {
       cache: 'no-store',
       redirect: 'error',
@@ -70,12 +73,6 @@ async function api<T>(
     return fail('Could not reach the onleash API. Please try again.');
   }
 }
-const cookieOptions = {
-  httpOnly: true,
-  sameSite: 'strict' as const,
-  secure: process.env.NODE_ENV === 'production',
-  path: '/dashboard',
-};
 async function organizationSession(path: 'session' | 'logout', credential: string) {
   return fetch(base() + '/v1/platform/organization/' + path, {
     method: 'POST',
@@ -99,18 +96,14 @@ export async function connectOrg(key: string) {
       .object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })
       .safeParse(await res.json());
     if (!parsed.success) return fail('The API returned an unexpected response.');
-    (await cookies()).set(name, parsed.data.token, { ...cookieOptions, maxAge: 3600 });
+    await saveOrganizationSession(parsed.data.token);
     return { ok: true as const, data: true };
   } catch {
     return fail('Could not reach the onleash API. Please try again.');
   }
 }
 export async function disconnectOrg() {
-  const jar = await cookies(),
-    session = jar.get(name)?.value;
-  // End the session in Leash too; clear the cookie even if the API is unreachable.
-  if (session) await organizationSession('logout', session).catch(() => undefined);
-  jar.set(name, '', { ...cookieOptions, maxAge: 0 });
+  await endOrganizationSession();
   return { ok: true as const, data: true };
 }
 export async function listRequests(cursor?: string) {

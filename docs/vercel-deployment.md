@@ -8,9 +8,9 @@ Owner: sam. Verified on 2026-12-05 (Asia/Calcutta). Vercel CLI 68.6.0; Node 22; 
 
 | Component | Public URL | Deployment |
 | --- | --- | --- |
-| Web / owner and organization workspace | https://onleash-pearl.vercel.app/platform | `dpl_3RnRxzLWQEByEcxDLH2okLt5U9NH` |
-| Receiving organization demo | https://onleash-portal.vercel.app/connect | `dpl_DasvztR4CMLcCJv1GyCWDXB34o6v` |
-| API | https://onleash-api.vercel.app | `dpl_Daqd8BF1fUKGjyFgiHn2K5fkDtLe` |
+| Web / owner and organization workspace | https://onleash-pearl.vercel.app/platform | `dpl_D33EwUdY72RW3Y32au8wSt7xu2zh` |
+| Receiving organization demo | https://onleash-portal.vercel.app/connect | `dpl_BQVNHREBe7VY4WimVAtB1gPG1jsP` |
+| API | https://onleash-api.vercel.app | `dpl_ENH8oPF2HKxhrt1c1MkBRGVBX5Fj` |
 | API readiness | https://onleash-api.vercel.app/ready | Checks migration compatibility and SQL reachability, not complete sponsor qualification |
 
 The frontends call the trusted API from server components/actions. SQL credentials and report-signing keys are present only on the API project. The portal holds its own organization credential server-side. Production aliases are accessible without a Vercel login; preview/deployment-URL protection remains enabled. The `onleash` website and `onleash-portal` receiving demo are connected to `Samarth208P/Leash` through Vercel Git integration. Changes to `main` automatically create production deployments; branch previews are disabled. Their existing monorepo root/build settings and production-only environment variables are preserved. API/worker deployments still use the explicit staged CLI process below; they are not connected to Git auto-deployment.
@@ -22,6 +22,8 @@ The frontends call the trusted API from server components/actions. SQL credentia
 `vercel.api.json` contains the API/worker configuration. CLI 68.6.0 accepted HTTP overrides from `--local-config` but omitted the daemon when that was the only config filename. `scripts/deploy-api.ps1` therefore stages only the inspected CLI upload allowlist in a temporary directory and places the API config at `vercel.json`. It rejects private paths and cleans up its staging directory. This avoids putting an API config at the monorepo root where it could accidentally override frontend deployments.
 
 ## Deploy and roll back
+
+The connected-workflow build requires migration **0004**, followed by `supabase/harden.sql`, and compatible API/worker deployments. It adds the research-only `/agents/*` and `/runtime/health` function routes. Configure `LEASH_RUNTIME_URL`, `LEASH_RUNTIME_SECRET` and `LEASH_AGENT_SEED`; never add a receipt-executor seed to this shared API project. See [connected workflows](connected-workflows.md) for custody, queue limits and rollback. Earlier deployment evidence below remains historical.
 
 First run the normal local checks and review the upload/config changes. Apply application migrations using the separate administrator env, then execute `supabase/harden.sql`; do not deploy with an unprotected new table. Use only the restricted runtime DSN in Vercel. See [Supabase operations](supabase-setup.md).
 
@@ -39,11 +41,13 @@ For rollback, promote a previous **migration-0003-compatible** deployment. API r
 
 ## Production configuration
 
+The connected workflow additionally uses API/worker `LEASH_RUNTIME_URL`, `LEASH_RUNTIME_SECRET`, `LEASH_AGENT_SEED`, `GITHUB_APP_ID`, inline `GITHUB_APP_PRIVATE_KEY` and `LEASH_GITHUB_STATE_SECRET`. The App access diagnostic and hosted research flow passed. Web `GITHUB_APP_CLIENT_ID`/`GITHUB_APP_CLIENT_SECRET` remain pending; its slug and matching state secret are configured. Never add the receipt executor seed to this API project. The portal now uses `research:run` and `github:Samarth208P/Leash` with the new consent event recorded in the [workflow handoff](handoffs/2026-12-05-sam-connected-workflows.md).
+
 - API: `DATABASE_URL` (restricted session-pooler login), `DATABASE_SCHEMA=leash`, `LEASH_SIGNING_KEY`, `LEASH_SETUP_SECRET`, `PUBLIC_API_URL=https://onleash-api.vercel.app`, read-only `LEASH_SEPOLIA_RPC_URL`.
 - Web: `LEASH_API_URL=https://onleash-api.vercel.app`, `NEXT_PUBLIC_RECEIVER_URL=https://onleash-portal.vercel.app`. Extension wallets work without a Reown project ID.
 - Portal: API/web/portal origins, dedicated `LEASH_ORGANIZATION_KEY`, `LEASH_EVENT_ID`, role `Researcher`, resource `demo:research`, action `tasks:read`, and public Sepolia RPC. The webhook receiver also needs `LEASH_ORGANIZATION_ID` and `PORTAL_DATABASE_URL` (its own `portal` schema); until both are set, `/api/leash/webhook` answers 503 and Leash keeps retrying.
 
-The configured event is explicitly a demonstration resource, with 20 authorized calls per agent and expiry **2027-01-05 00:00 IST**. Create a new event and update portal configuration when it expires; do not silently extend existing consent. The demo organization credential is stored privately on Sam's machine at `%USERPROFILE%\.leash\services\leash\hosted-demo-organization.json`; use it in the organization workspace or qualification dashboard. It is not a public example key. There is no public organization signup.
+The configured event runs public repository research on `Samarth208P/Leash`, with 20 authorized calls per agent and expiry **2027-01-05 00:00 IST**. Create a new event and update portal configuration when it expires; do not silently extend existing consent. The demo organization credential is stored privately on Sam's machine at `%USERPROFILE%\.leash\services\leash\hosted-demo-organization.json`; use it in the organization workspace or qualification dashboard. It is not a public example key. Wallet-authenticated organization creation is now enabled; one organization per wallet, with a one-time integration key and explicit recovery rotation.
 
 ## Verification
 
@@ -57,4 +61,4 @@ Vercel Hobby was read back as `hobby`. [Daemon quotas](https://vercel.com/docs/d
 
 [Supabase Free](https://supabase.com/pricing) limits and inactivity pausing still apply. Do not manufacture keep-alive traffic; at quota/pause, report unavailable and resume within the free plan.
 
-The hosted **agent connection platform** is operational. Full GitHub/ENS/Bloxchain qualification is separate and is not claimed complete: GitHub OAuth client secret/callback setup, a managed research runtime, funded/dedicated Sepolia operational signers, per-request publication/policy approvals, real agent identity/account and mined execution evidence remain prerequisites. Missing integrations remain unavailable. No wallet private keys, chain writes, model API or invented research result was added by deployment.
+The hosted **agent connection platform** is operational. Full GitHub/ENS/Bloxchain qualification is separate and is not claimed complete: GitHub OAuth client secret/callback setup, reviewed/funded dedicated Sepolia operational signers, per-request publication/policy approvals, real agent identity/account and mined execution evidence remain prerequisites. Missing integrations remain unavailable. No wallet private keys, chain writes, model API or invented research result was added by deployment.

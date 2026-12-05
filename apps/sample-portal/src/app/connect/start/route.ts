@@ -3,12 +3,16 @@ import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { connectionConfig, cookieOptions, pendingCookie, platformFetch } from '../config';
-export async function GET() {
+export async function GET(request: Request) {
   const config = connectionConfig();
   if (!config)
     return new Response('Configure the Leash event connection before starting.', { status: 503 });
   const verifier = randomBytes(32).toString('base64url'),
     state = randomBytes(32).toString('base64url');
+  const auto_run =
+    new URL(request.url).searchParams.get('run') === '1' &&
+    config.action === 'research:run' &&
+    /^github:[\w.-]+\/[\w.-]+$/.test(config.resource);
   try {
     const redirect_uri = new URL('/connect/callback', config.portal).href;
     const result = await platformFetch(config, '/connect-sessions', {
@@ -21,7 +25,7 @@ export async function GET() {
     });
     if (!result.ok) throw Error();
     const { id } = z.object({ id: z.string().uuid() }).parse(await result.json());
-    (await cookies()).set(pendingCookie, JSON.stringify({ verifier, state }), {
+    (await cookies()).set(pendingCookie, JSON.stringify({ verifier, state, auto_run }), {
       ...cookieOptions,
       maxAge: 600,
     });

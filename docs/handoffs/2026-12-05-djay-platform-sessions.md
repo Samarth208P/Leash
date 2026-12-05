@@ -50,3 +50,7 @@ No schema, env or dependency change. `pruneExpired` already deletes expired `pla
 
 1. Is sharing `platform_sessions` with an `org:` subject acceptable, or would you rather have a separate table in a later migration?
 2. Should `/connect-sessions` also accept a session, for a dashboard-driven integration? It doesn't today.
+
+## Sam decision (2026-12-05)
+
+Retain the shared session table with disjoint owner and org subjects, expiry, disabled-organization checks and logout invalidation. No separate table is needed for this scope. Keep `/connect-sessions` API-key-only, alongside exchange/authorize/token revocation: it belongs to the receiving backend. The guided dashboard generates configuration and invitations without granting integration authority to browser sessions.

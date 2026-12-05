@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { CheckOutcome } from './index.js';
 
 const label = z.string().trim().min(1).max(120);
 export const platformUrl = z
@@ -17,6 +18,15 @@ export const platformUrl = z
     );
   }, 'Use HTTPS without credentials, query or fragment (loopback HTTP is allowed locally)');
 export const permissionSchema = z.string().regex(/^[a-z][a-z0-9_.-]{0,63}:[a-z][a-z0-9_.-]{0,63}$/);
+export function isResearchResource(value: string) {
+  return (
+    /^github:[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(value) &&
+    value
+      .slice(7)
+      .split('/')
+      .every((part) => part !== '.' && part !== '..')
+  );
+}
 export const platformAgentInput = z
   .object({
     name: label,
@@ -51,13 +61,46 @@ export const eventInput = z
       .max(12)
       .refine((a) => new Set(a.map((r) => r.name)).size === a.length),
   })
-  .strict();
+  .strict()
+  .refine(
+    (value) =>
+      !value.roles.some((role) => role.permissions.includes('research:run')) ||
+      isResearchResource(value.resource),
+    'Research execution requires a github:owner/repository resource',
+  );
 export type PlatformAgentInput = z.infer<typeof platformAgentInput>;
 export type PlatformEventInput = z.infer<typeof eventInput>;
 export interface PlatformAgent extends PlatformAgentInput {
   id: string;
   created_at: string;
   disabled_at: string | null;
+  managed?: boolean;
+}
+
+export const managedAgentInput = z
+  .object({
+    name: label,
+    description: z.string().trim().max(1000).default(''),
+  })
+  .strict();
+export const organizationInput = z.object({ name: label }).strict();
+export interface PlatformCapabilities {
+  organization_signup: boolean;
+  managed_agents: boolean;
+  research_jobs: boolean;
+  /** Configuration presence only; never live qualification evidence. */
+  qualification: { github: boolean; runtime: boolean; chain_reads: boolean };
+}
+export interface PlatformJob {
+  id: string;
+  connection_id: string;
+  agent_id: string;
+  repo: string;
+  state: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+  created_at: string;
+  updated_at: string;
+  result: CheckOutcome | null;
+  error: string | null;
 }
 export interface PlatformEvent extends PlatformEventInput {
   id: string;

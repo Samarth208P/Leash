@@ -8,10 +8,13 @@ import { runOnce } from './worker.js';
 import { deliverOnce } from './outbox.js';
 import { createAdapters } from './integrations.js';
 import { startBackgroundWorkers } from './background.js';
+import { platformWorkflowOptions } from './services/platform-runtime.js';
+import { runPlatformJobOnce } from './platform-worker.js';
 
 const config = await loadConfig();
 const sql = connectDatabase(config.DATABASE_URL, config.DATABASE_SCHEMA);
 const adapters = createAdapters(config, { sql });
+const workflows = platformWorkflowOptions(config);
 const app = buildApp({
   sql,
   signingKey: config.signingKey,
@@ -20,6 +23,7 @@ const app = buildApp({
   logger: true,
   chainConfig: config,
   adapters,
+  workflows,
 });
 const signer = createResultSigner(config.signingKey);
 let closing = false;
@@ -47,6 +51,7 @@ try {
     workers = startBackgroundWorkers(
       {
         checks: () => runOnce(sql, adapters, signer),
+        research: () => runPlatformJobOnce(sql, workflows.runtime),
         webhooks: () => deliverOnce(sql),
         maintenance: throttled(60_000, () => pruneExpired(sql)),
       },

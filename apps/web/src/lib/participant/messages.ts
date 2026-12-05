@@ -1,10 +1,13 @@
 import type { CheckOutcome, RequestState } from '@leash/shared';
 
 /**
- * What the participant sees once the setup link no longer accepts changes.
- * Only `provisioning` is still in progress; a failed run needs the organizer.
+ * Initial setup and later chain approvals are separate stages. A completed run
+ * does not prove that a receiving portal admitted the agent.
  */
-export function closedMessage(state: Exclude<RequestState, 'participant_action_required'>): {
+export function closedMessage(
+  state: Exclude<RequestState, 'participant_action_required'>,
+  hasChainApprovals = false,
+): {
   tone: 'info' | 'attention';
   text: string;
 } {
@@ -12,17 +15,23 @@ export function closedMessage(state: Exclude<RequestState, 'participant_action_r
     case 'provisioning':
       return {
         tone: 'info',
-        text: 'Nothing left for you to do. Leash is setting up the agent, and the organizer will see the results. You can close this page.',
+        text: hasChainApprovals
+          ? 'Leash is setting up the agent. Once it is ready, review the separate identity and account approvals requested below with the wallet that signed consent. Reload this page to check progress.'
+          : 'Nothing left for you to do. Leash is setting up the agent, and the organizer will see the results. You can close this page.',
       };
     case 'completed':
       return {
         tone: 'info',
-        text: 'Leash has finished setting up and checking the agent. The organizer has the results. You can close this page.',
+        text: hasChainApprovals
+          ? 'Leash has finished the latest check run. Review any identity and account approvals requested below with the wallet that signed consent. The organizer applies approved changes and refreshes the checks; the receiving portal makes the admission decision.'
+          : 'Leash has finished setting up and checking the agent. The organizer has the results. You can close this page.',
       };
     case 'action_required':
       return {
         tone: 'attention',
-        text: "Leash couldn't finish setting up or checking the agent, so this request needs attention. Contact the organizer: they can see what failed and send you a new setup link if needed.",
+        text: hasChainApprovals
+          ? 'This request needs attention. Contact the organizer to review the failed checks. If an identity or account approval is needed, reconnect the wallet that signed consent and review the separate approvals below. Signing alone does not apply the changes.'
+          : "Leash couldn't finish setting up or checking the agent, so this request needs attention. Contact the organizer: they can see what failed and send you a new setup link if needed.",
       };
   }
 }
@@ -68,10 +77,15 @@ export function githubReturnMessage(
         tone: 'error',
         text: "The GitHub account you signed in with can't see that installation. Sign in as the account that installed the App and try again.",
       };
+    case 'not_installed':
+      return {
+        tone: 'error',
+        text: `Your GitHub account cannot access an active Leash App installation for ${repo}. Install the App for that repository or sign in with an account that has access, then authorize the existing installation.`,
+      };
     case 'incomplete':
       return {
         tone: 'error',
-        text: "GitHub didn't finish the installation. Install the Leash GitHub App again.",
+        text: "GitHub didn't finish authorization. If the App is already installed, use Authorize existing installation. Otherwise, install the App and return here.",
       };
     case 'github_unreachable':
     case 'unavailable':

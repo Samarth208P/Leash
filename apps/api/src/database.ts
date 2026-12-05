@@ -66,6 +66,7 @@ const migrationFiles = [
   '0001_onboarding.sql',
   '0002_participant_services.sql',
   '0003_agent_platform.sql',
+  '0004_connected_workflows.sql',
 ] as const;
 interface BundledMigration {
   version: number;

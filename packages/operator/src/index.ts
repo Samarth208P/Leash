@@ -114,7 +114,7 @@ export async function recheckConsent(
 
 /**
  * Pure team-membership check against an organization-supplied roster of operator addresses.
- * Not wired into the API: no roster upload contract exists yet.
+ * The API supplies an immutable request roster and a freshly verified consenting operator.
  */
 export function checkRoster(
   roster: readonly string[],
@@ -123,12 +123,23 @@ export function checkRoster(
 ): CheckOutcome {
   if (!isAddress(operator)) return failed('operator_invalid', now, rosterMethod);
   const member = getAddress(operator);
-  if (!roster.some((entry) => isAddress(entry) && getAddress(entry) === member))
-    return failed('not_on_roster', now, rosterMethod);
+  const members = roster
+    .filter((entry) => isAddress(entry))
+    .map((entry) => getAddress(entry).toLowerCase())
+    .sort();
+  const evidence = [
+    { kind: 'operator', ref: member },
+    {
+      kind: 'roster_sha256',
+      ref: createHash('sha256').update(JSON.stringify(members)).digest('hex'),
+    },
+  ];
+  if (!members.includes(member.toLowerCase()))
+    return { ...failed('not_on_roster', now, rosterMethod), evidence };
   return {
     result: 'verified',
     method: rosterMethod,
     observed_at: now.toISOString(),
-    evidence: [{ kind: 'operator', ref: member }],
+    evidence,
   };
 }

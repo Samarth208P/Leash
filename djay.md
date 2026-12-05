@@ -45,7 +45,13 @@ Still open (2026-12-05). Code is left only in the first two items; the rest are 
 | M2: full GitHub hackathon flow on Sepolia | Live run, together | The receipt tool, funds and approval |
 | M4: demo run | Live run, together | M2 |
 
+## Organization launch task (2026-12-05)
+
+Owner: sam. Status: in_progress. User requested completion of the remaining integration blockers and easier hosted organization setup. Work order, decisions and validation: [launch handoff](docs/handoffs/2026-12-05-sam-organization-launch.md). Shared addition: optional immutable `roster.members` (1–500 unique Ethereum addresses), required exactly for `team_membership`; canonical lowercase sorted storage, digest-only evidence, no list in response views. Existing requests without a roster remain readable; new membership requests require one. No migration. Djay reviews the final shared changes.
+
 ## Shared contract
+
+Connected-workflow extension (2026-12-05, sam, ready_for_review): migration 0004 adds wallet-owned organization creation/key recovery, managed agent registration and durable public-repository jobs. `research:run` requires an immutable `github:owner/repository` scope. Submission, dispatch and protected result access enforce current authority; job retries share one quota reservation. Shared schemas, endpoints, custody and rollback are specified in [connected workflows](docs/connected-workflows.md). Ordinary research success does not satisfy ENS/account qualification. Djay reviews the final API, custody and UI changes in PR #25 before merge.
 
 This section is identical in both docs. The v1 baseline landed in PR #4. Update both files together when changing the contract. Runtime schemas in packages/shared and docs/api-contract.md specify exact v1 fields. The tables below describe responsibilities; adapters.ts defines executable function signatures.
 

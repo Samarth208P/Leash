@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./receipt": {
+      "types": "./dist/receipt.d.ts",
+      "default": "./dist/receipt.js"
+    },
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
@@ -12,9 +16,13 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "start": "node dist/start.js"
+    "start": "node ../../scripts/with-env.mjs research node dist/start.js",
+    "start:receipt": "node ../../scripts/with-env.mjs receipt-runtime node dist/start.js"
   },
   "dependencies": {
+    "@bloxchain/sdk": "2.0.2",
+    "@leash/identity": "workspace:*",
+    "viem": "2.58.8",
     "zod": "3.25.76"
   }
 }

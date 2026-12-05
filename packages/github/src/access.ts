@@ -76,6 +76,8 @@ const outcome = (
 });
 
 function classify(error: unknown): CheckOutcome {
+  if (error instanceof GithubError && error.rateLimited)
+    return outcome('unavailable', 'github_rate_limited');
   if (error instanceof GithubError && error.status && error.status < 500 && error.status !== 429)
     // 401 here means Leash's own App credentials are wrong, not the participant's installation.
     return error.status === 401

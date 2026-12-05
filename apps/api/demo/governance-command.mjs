@@ -24,6 +24,7 @@ export async function verifyGovernanceCommand({ client, operator, policy, organi
     LEASH_WALLET_RPC: rpcUrl,
     LEASH_RECEIPT_ADDRESS: policy.receipt,
     LEASH_RECEIPT_ORGANIZER: organizer,
+    LEASH_RECEIPT_SIGNER: 'wallet',
     LEASH_MAX_FEE_WEI: '1000000000000',
   };
   const app = buildApp({

@@ -1,9 +1,13 @@
 'use server';
 import { cookies } from 'next/headers';
 import { z } from 'zod';
+import {
+  organizationCredential,
+  saveOrganizationSession,
+  endOrganizationSession,
+} from '../../lib/organization-session';
 
-const ownerCookie = 'leash-platform-owner',
-  orgCookie = 'leash-platform-org';
+const ownerCookie = 'leash-platform-owner';
 const cookieOptions = {
   httpOnly: true,
   secure: process.env.NODE_ENV === 'production',
@@ -17,6 +21,7 @@ async function call(
   method: 'GET' | 'POST',
   body?: unknown,
   token?: string,
+  idempotencyKey?: string,
 ): Promise<Reply> {
   try {
     const response = await fetch(
@@ -28,6 +33,7 @@ async function call(
         signal: AbortSignal.timeout(12000),
         headers: {
           ...(token ? { authorization: `Bearer ${token}` } : {}),
+          ...(idempotencyKey ? { 'idempotency-key': idempotencyKey } : {}),
           ...(body === undefined ? {} : { 'content-type': 'application/json' }),
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -73,17 +79,16 @@ export async function organizationSignIn(key: string): Promise<Reply> {
     .object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })
     .safeParse(session.data);
   if (!parsed.success) return { ok: false, error: 'Unexpected sign-in response.' };
-  (await cookies()).set(orgCookie, parsed.data.token, cookieOptions);
+  await saveOrganizationSession(parsed.data.token);
   return call('/events', 'GET', undefined, parsed.data.token);
 }
 export async function platformSignOut(audience: 'owner' | 'organization') {
   if (audience !== 'owner' && audience !== 'organization') return;
-  const jar = await cookies(),
-    name = audience === 'owner' ? ownerCookie : orgCookie;
-  const token = jar.get(name)?.value;
-  if (token)
-    await call(audience === 'owner' ? '/auth/logout' : '/organization/logout', 'POST', {}, token);
-  jar.set(name, '', { ...cookieOptions, maxAge: 0 });
+  if (audience === 'organization') return endOrganizationSession();
+  const jar = await cookies();
+  const token = jar.get(ownerCookie)?.value;
+  if (token) await call('/auth/logout', 'POST', {}, token);
+  jar.set(ownerCookie, '', { ...cookieOptions, maxAge: 0 });
 }
 export async function platformRead(
   path: string,
@@ -91,10 +96,10 @@ export async function platformRead(
 ): Promise<Reply> {
   const permitted =
     audience === 'owner'
-      ? /^\/(me|agents|owner\/(connections|activity))$/
+      ? /^\/(me|agents|organizations|owner\/(connections|activity|jobs))$/
       : audience === 'organization'
         ? /^\/(events|organization\/(connections|activity))$/
-        : /^\/(events|connect-sessions)\/[0-9a-f-]{36}$/;
+        : /^(\/capabilities|\/(events|connect-sessions)\/[0-9a-f-]{36})$/;
   if (!permitted.test(path)) return { ok: false, error: 'Invalid platform request.' };
   return call(
     path,
@@ -102,23 +107,49 @@ export async function platformRead(
     undefined,
     audience === 'public'
       ? undefined
-      : (await cookies()).get(audience === 'owner' ? ownerCookie : orgCookie)?.value,
+      : audience === 'owner'
+        ? (await cookies()).get(ownerCookie)?.value
+        : await organizationCredential(),
   );
 }
 export async function platformWrite(
   path: string,
   audience: 'owner' | 'organization',
   body: unknown = {},
+  idempotencyKey?: string,
 ): Promise<Reply> {
   const permitted =
     audience === 'owner'
-      ? /^\/(agents(\/challenge|\/[0-9a-f-]{36}\/disable)?|connections|owner\/connections\/[0-9a-f-]{36}\/(revoke|limit|token))$/
+      ? /^\/(organizations(\/[0-9a-f-]{36}\/key)?|agents(\/managed|\/challenge|\/[0-9a-f-]{36}\/disable)?|connections|owner\/jobs\/[0-9a-f-]{36}\/cancel|owner\/connections\/[0-9a-f-]{36}\/(revoke|limit|token))$/
       : /^\/(events(\/[0-9a-f-]{36}\/close)?|organization\/connections\/[0-9a-f-]{36}\/revoke)$/;
   if (!permitted.test(path)) return { ok: false, error: 'Invalid platform action.' };
+  if (idempotencyKey && !/^[A-Za-z0-9_.:-]{8,128}$/.test(idempotencyKey))
+    return { ok: false, error: 'Invalid operation identifier.' };
   return call(
     path,
     'POST',
     body,
-    (await cookies()).get(audience === 'owner' ? ownerCookie : orgCookie)?.value,
+    audience === 'owner'
+      ? (await cookies()).get(ownerCookie)?.value
+      : await organizationCredential(),
+    idempotencyKey,
   );
+}
+
+export async function openOwnedOrganization(id: string): Promise<Reply> {
+  if (!z.string().uuid().safeParse(id).success)
+    return { ok: false, error: 'Invalid organization.' };
+  const result = await call(
+    `/organizations/${id}/session`,
+    'POST',
+    {},
+    (await cookies()).get(ownerCookie)?.value,
+  );
+  if (!result.ok) return result;
+  const parsed = z
+    .object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })
+    .safeParse(result.data);
+  if (!parsed.success) return { ok: false, error: 'Unexpected organization response.' };
+  await saveOrganizationSession(parsed.data.token);
+  return { ok: true, data: { organization_id: id } };
 }
