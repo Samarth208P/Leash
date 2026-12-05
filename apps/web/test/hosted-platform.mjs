@@ -54,6 +54,7 @@ try {
   await expect(p.getByRole('heading', { name: 'Your agents', exact: true })).toBeVisible();
   globalThis.console.log('Signed in through hosted API');
   if (research) {
+    await p.getByRole('button', { name: 'Create a research agent' }).click();
     await p.getByLabel('Research agent name').fill(agentName);
     await p.getByRole('button', { name: 'Create managed agent' }).click();
   } else {
@@ -124,6 +125,8 @@ try {
   }
   await p.getByRole('button', { name: 'Refresh', exact: true }).click();
   await expect(p.getByText('1 of 20 authorized calls', { exact: false })).toBeVisible();
+  // Revoking asks for confirmation first.
+  p.once('dialog', (dialog) => dialog.accept());
   await p.getByRole('button', { name: 'Revoke connection', exact: true }).click();
   await expect(p.getByText('Researcher · Inactive', { exact: false })).toBeVisible();
   if (research) {
@@ -143,6 +146,8 @@ try {
   await p.getByRole('button', { name: 'Refresh', exact: true }).click();
   if (!research) await expect(p.getByText('Denied: tasks:read', { exact: true })).toBeVisible();
 
+  // Disabling asks for confirmation first.
+  p.once('dialog', (dialog) => dialog.accept());
   await p.getByRole('button', { name: 'Disable agent and its connections' }).click();
   await expect(
     p.getByText(

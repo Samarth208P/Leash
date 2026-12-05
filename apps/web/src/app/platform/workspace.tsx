@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { getAddress, isAddress } from 'viem';
 import { useAccount, useSignMessage } from 'wagmi';
 import { useConnectModal } from '@rainbow-me/rainbowkit';
 import type {
@@ -36,6 +37,90 @@ function Button({ children, ...props }: React.ButtonHTMLAttributes<HTMLButtonEle
     </button>
   );
 }
+/** Checksummed and shortened, so a session address and a wallet address read the same. */
+const short = (a: string) => {
+  const s = isAddress(a, { strict: false }) ? getAddress(a) : a;
+  return `${s.slice(0, 6)}…${s.slice(-4)}`;
+};
+/** The browser wallet's live state, separate from the signed-in session. */
+function WalletStatus({ owner }: { owner?: string }) {
+  const { address, connector } = useAccount(),
+    { openConnectModal } = useConnectModal();
+  const differs = Boolean(owner && address && owner.toLowerCase() !== address.toLowerCase());
+  return (
+    <div className="wallet-status" role="status">
+      <span className={'wallet-dot' + (address ? ' on' : '')} aria-hidden="true" />
+      {address ? (
+        <span>
+          Wallet connected
+          {connector?.name ? ` · ${connector.name}` : ''} ·{' '}
+          <code title={address}>{short(address)}</code>
+        </span>
+      ) : (
+        <span>No wallet connected</span>
+      )}
+      {!address && owner && openConnectModal && (
+        <button type="button" className="link-button" onClick={() => openConnectModal()}>
+          Connect
+        </button>
+      )}
+      {differs && <span className="wallet-warning">This wallet is not the signed-in owner.</span>}
+    </div>
+  );
+}
+/** A modal panel over the page; Escape, the close button or the backdrop dismiss it. */
+function Dialog({
+  title,
+  open,
+  onClose,
+  children,
+}: {
+  title: string;
+  open: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null),
+    wanted = useRef(open);
+  useEffect(() => {
+    wanted.current = open;
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) d.showModal();
+    if (!open && d.open) d.close();
+  }, [open]);
+  return (
+    <dialog
+      ref={ref}
+      className="platform-dialog"
+      aria-labelledby={title.replaceAll(' ', '-')}
+      // Escape: close through state, so the prop and the element never disagree.
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      // Any other close the visitor made; closes made from the prop are not reported back.
+      onClose={() => {
+        if (wanted.current) onClose();
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      {open && (
+        <div className="platform-dialog-body">
+          <div className="platform-dialog-head">
+            <h2 id={title.replaceAll(' ', '-')}>{title}</h2>
+            <button type="button" className="dialog-close" aria-label="Close" onClick={onClose}>
+              ×
+            </button>
+          </div>
+          {children}
+        </div>
+      )}
+    </dialog>
+  );
+}
 function Notice({ text, error = false }: { text: string; error?: boolean }) {
   return text ? (
     <p
@@ -59,10 +144,16 @@ function WalletLogin({ done }: { done: () => void }) {
         Sign in with your wallet to register agents, approve connections and manage access. Signing
         in does not send a transaction.
       </p>
+      <WalletStatus />
       <div className="platform-actions">
-        <Button disabled={!openConnectModal || busy} onClick={() => openConnectModal?.()}>
+        <button
+          type="button"
+          className={'btn' + (address ? '' : ' black')}
+          disabled={!openConnectModal || busy}
+          onClick={() => openConnectModal?.()}
+        >
           {address ? 'Change wallet' : 'Connect wallet'}
-        </Button>
+        </button>
         {address && (
           <Button
             disabled={busy}
@@ -175,7 +266,8 @@ function OwnerWorkspace({ owner, signOut }: { owner: string; signOut: () => Prom
     [connections, setConnections] = useState<PlatformConnection[]>([]),
     [activity, setActivity] = useState<PlatformDecision[]>([]),
     [error, setError] = useState(''),
-    [loading, setLoading] = useState(true);
+    [loading, setLoading] = useState(true),
+    [dialog, setDialog] = useState<'managed' | 'register' | null>(null);
   const load = useCallback(async () => {
     setError('');
     setLoading(true);
@@ -199,69 +291,120 @@ function OwnerWorkspace({ owner, signOut }: { owner: string; signOut: () => Prom
   }, [load]);
   return (
     <>
-      <div className="platform-actions">
-        <span className="platform-muted">
-          Owner {owner.slice(0, 8)}…{owner.slice(-6)}
-        </span>
-        <Button onClick={() => void signOut()}>Sign out</Button>
-        <Button disabled={loading} onClick={() => void load()}>
-          Refresh
-        </Button>
+      <div className="platform-account">
+        <div className="platform-account-who">
+          <span className="platform-account-label">Signed in as</span>
+          <code title={owner}>{short(owner)}</code>
+          <WalletStatus owner={owner} />
+        </div>
+        <div className="platform-account-actions">
+          <button
+            type="button"
+            className="btn small"
+            disabled={loading}
+            onClick={() => void load()}
+          >
+            {loading ? 'Refreshing…' : 'Refresh'}
+          </button>
+          <button type="button" className="btn small black" onClick={() => void signOut()}>
+            Sign out
+          </button>
+        </div>
       </div>
       <Notice text={error} error />
       <section className="platform-section">
-        <h2>Your agents</h2>
-        <div className="platform-grid">
-          <div>
-            {loading ? (
-              <p>Loading agents…</p>
-            ) : !agents.length ? (
-              <p>
-                No agents registered yet. Add an agent using its public key and a signature from its
-                runtime.
-              </p>
-            ) : (
-              agents.map((a) => (
-                <article className="platform-row" key={a.id}>
-                  <h3>{a.name}</h3>
-                  <p>{a.description}</p>
-                  <p className="platform-muted">{a.endpoint}</p>
-                  <p>
-                    {a.managed
-                      ? 'Managed runtime · Signing key held by Leash'
-                      : 'Agent key proven · Endpoint self-reported'}
-                    {a.disabled_at ? ' · Disabled' : ''}
-                  </p>
-                  <code>{a.id}</code>
-                  {!a.disabled_at && (
-                    <div className="platform-actions">
-                      <Button
-                        onClick={async () => {
-                          try {
-                            value(await platformWrite(`/agents/${a.id}/disable`, 'owner'));
-                            await load();
-                          } catch (e) {
-                            setError(errorText(e));
-                          }
-                        }}
-                      >
-                        Disable agent and its connections
-                      </Button>
-                      <p className="platform-muted">
-                        Permanent: a disabled agent can&apos;t be re-enabled, and its key can&apos;t
-                        be registered again.
-                      </p>
-                    </div>
-                  )}
-                </article>
-              ))
-            )}
-          </div>
-          <div className="platform-stack">
-            <ManagedAgent done={load} />
-            <RegisterAgent done={load} />
+        <div className="platform-section-head">
+          <h2>Your agents</h2>
+          <div className="platform-account-actions">
+            <button type="button" className="btn small black" onClick={() => setDialog('managed')}>
+              ＋ Create a research agent
+            </button>
+            <button type="button" className="btn small" onClick={() => setDialog('register')}>
+              Register an existing agent
+            </button>
           </div>
         </div>
+        {loading && !agents.length ? (
+          <p role="status">Loading agents…</p>
+        ) : !agents.length ? (
+          <div className="platform-empty">
+            <h3>No agents yet</h3>
+            <p>
+              Create a research agent that Leash runs for you, or register an agent you already run
+              using its public key and a signature from its runtime.
+            </p>
+          </div>
+        ) : (
+          <div className="agent-cards">
+            {agents.map((a) => (
+              <article className="platform-row agent-card" key={a.id}>
+                <h3>{a.name}</h3>
+                <p>{a.description}</p>
+                <p className="platform-muted">{a.endpoint}</p>
+                <p>
+                  {a.managed
+                    ? 'Managed runtime · Signing key held by Leash'
+                    : 'Agent key proven · Endpoint self-reported'}
+                  {a.disabled_at ? ' · Disabled' : ''}
+                </p>
+                <code>{a.id}</code>
+                {!a.disabled_at && (
+                  <div className="platform-actions">
+                    <button
+                      type="button"
+                      className="btn small danger"
+                      onClick={async () => {
+                        if (
+                          !window.confirm(
+                            `Disable ${a.name} permanently? Its connections stop working, and it can't be re-enabled or registered again.`,
+                          )
+                        )
+                          return;
+                        try {
+                          value(await platformWrite(`/agents/${a.id}/disable`, 'owner'));
+                          await load();
+                        } catch (e) {
+                          setError(errorText(e));
+                        }
+                      }}
+                    >
+                      Disable agent and its connections
+                    </button>
+                    <p className="platform-muted">
+                      Permanent: a disabled agent can&apos;t be re-enabled, and its key can&apos;t
+                      be registered again.
+                    </p>
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
+        )}
+        <Dialog
+          title="New research agent"
+          open={dialog === 'managed'}
+          onClose={() => setDialog(null)}
+        >
+          <ManagedAgent
+            onRegister={() => setDialog('register')}
+            done={async () => {
+              setDialog(null);
+              await load();
+            }}
+          />
+        </Dialog>
+        <Dialog
+          title="Register an agent you run"
+          open={dialog === 'register'}
+          onClose={() => setDialog(null)}
+        >
+          <RegisterAgent
+            done={async () => {
+              setDialog(null);
+              await load();
+            }}
+          />
+        </Dialog>
       </section>
       <Connections items={connections} audience="owner" refresh={load} />
       <OwnerJobs key={activity.length} />
@@ -278,8 +421,7 @@ function RegisterAgent({ done }: { done: () => Promise<void> }) {
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
   return (
-    <details className="platform-panel">
-      <summary>Register an existing agent</summary>
+    <div>
       <p>Use the agent’s Ed25519 public key. Keep its private key in the agent runtime.</p>
       {!challenge ? (
         <form
@@ -363,13 +505,13 @@ function RegisterAgent({ done }: { done: () => Promise<void> }) {
           <Button type="submit" disabled={busy}>
             Verify and register
           </Button>
-          <button type="button" onClick={() => setChallenge(null)}>
+          <button type="button" className="btn" onClick={() => setChallenge(null)}>
             Start a new challenge
           </button>
         </form>
       )}
       <Notice text={error} error />
-    </details>
+    </div>
   );
 }
 export function OrganizationWorkspace({ apiOrigin }: { apiOrigin: string }) {
@@ -379,7 +521,9 @@ export function OrganizationWorkspace({ apiOrigin }: { apiOrigin: string }) {
     [connected, setConnected] = useState(false),
     [loading, setLoading] = useState(true),
     [error, setError] = useState(''),
-    [key, setKey] = useState('');
+    [key, setKey] = useState(''),
+    [creating, setCreating] = useState(false),
+    [copied, setCopied] = useState('');
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -474,18 +618,35 @@ export function OrganizationWorkspace({ apiOrigin }: { apiOrigin: string }) {
     );
   return (
     <>
-      <div className="platform-actions">
-        <Button onClick={() => void load()}>Refresh</Button>
-        <Button
-          onClick={async () => {
-            await platformSignOut('organization');
-            setConnected(false);
-            setError('');
-          }}
-        >
-          Disconnect organization
-        </Button>
-        <Link href="/dashboard">Qualification requests</Link>
+      <div className="platform-account">
+        <div className="platform-account-who platform-account-state">
+          <span className="wallet-dot on" aria-hidden="true" />
+          <span className="platform-account-label">Organization workspace connected</span>
+        </div>
+        <div className="platform-account-actions">
+          <Link className="btn small" href="/dashboard">
+            Qualification requests
+          </Link>
+          <button
+            type="button"
+            className="btn small"
+            disabled={loading}
+            onClick={() => void load()}
+          >
+            {loading ? 'Refreshing…' : 'Refresh'}
+          </button>
+          <button
+            type="button"
+            className="btn small black"
+            onClick={async () => {
+              await platformSignOut('organization');
+              setConnected(false);
+              setError('');
+            }}
+          >
+            Disconnect organization
+          </button>
+        </div>
       </div>
       <Notice text={error} error />
       <ol className="workspace-journey" aria-label="Organization workflow">
@@ -503,66 +664,94 @@ export function OrganizationWorkspace({ apiOrigin }: { apiOrigin: string }) {
         </li>
       </ol>
       <section className="platform-section">
-        <h2>Your events and tasks</h2>
-        <div className="platform-grid">
-          <div>
-            {!events.length ? (
-              <p>No events yet. Publish the rules your agents will work under.</p>
-            ) : (
-              events.map((e) => (
-                <article className="platform-row" key={e.id}>
-                  <h3>{e.name}</h3>
-                  <p>{e.description}</p>
-                  <p className="platform-muted">
-                    {e.kind} · Ends {date(e.expires_at)}
-                  </p>
-                  <p>Resource: {e.resource}</p>
-                  {e.roles.map((r) => (
-                    <p key={r.name}>
-                      <strong>{r.name}</strong>: {r.permissions.join(', ')} · {r.max_calls} calls
-                    </p>
-                  ))}
-                  <div className="platform-actions">
-                    {!e.closed_at && new Date(e.expires_at) > new Date() ? (
-                      <>
-                        <Link className="btn black" href={`/platform/connect?event=${e.id}`}>
-                          Open connection invitation
-                        </Link>
-                        <Button
-                          onClick={async () => {
-                            await navigator.clipboard
-                              .writeText(`${window.location.origin}/platform/connect?event=${e.id}`)
-                              .catch(() =>
-                                setError('Copy the invitation URL from the link instead.'),
-                              );
-                          }}
-                        >
-                          Copy invitation
-                        </Button>
-                        <Button
-                          onClick={async () => {
-                            try {
-                              value(await platformWrite(`/events/${e.id}/close`, 'organization'));
-                              await load();
-                            } catch (err) {
-                              setError(errorText(err));
-                            }
-                          }}
-                        >
-                          Close event and stop access
-                        </Button>
-                      </>
-                    ) : (
-                      <span>Closed or expired</span>
-                    )}
-                  </div>
-                  <IntegrationKit event={e} api={apiOrigin} />
-                </article>
-              ))
-            )}
-          </div>
-          <CreateEvent done={load} />
+        <div className="platform-section-head">
+          <h2>Your events and tasks</h2>
+          <button type="button" className="btn small black" onClick={() => setCreating(true)}>
+            ＋ Create an event or task
+          </button>
         </div>
+        {!events.length ? (
+          <div className="platform-empty">
+            <h3>No events yet</h3>
+            <p>
+              Publish the rules your agents will work under: the exact resource, the permitted work
+              and how many calls each role may make.
+            </p>
+          </div>
+        ) : (
+          <div className="platform-list">
+            {events.map((e) => (
+              <article className="platform-row agent-card" key={e.id}>
+                <h3>{e.name}</h3>
+                <p>{e.description}</p>
+                <p className="platform-muted">
+                  {e.kind} · Ends {date(e.expires_at)}
+                </p>
+                <p>Resource: {e.resource}</p>
+                {e.roles.map((r) => (
+                  <p key={r.name}>
+                    <strong>{r.name}</strong>: {r.permissions.join(', ')} · {r.max_calls} calls
+                  </p>
+                ))}
+                <div className="platform-actions">
+                  {!e.closed_at && new Date(e.expires_at) > new Date() ? (
+                    <>
+                      <Link className="btn black" href={`/platform/connect?event=${e.id}`}>
+                        Open connection invitation
+                      </Link>
+                      <Button
+                        className="btn"
+                        onClick={async () => {
+                          await navigator.clipboard
+                            .writeText(`${window.location.origin}/platform/connect?event=${e.id}`)
+                            .then(() => {
+                              setCopied(e.id);
+                              setError('');
+                            })
+                            .catch(() =>
+                              setError('Copy the invitation URL from the link instead.'),
+                            );
+                        }}
+                      >
+                        {copied === e.id ? 'Invitation copied' : 'Copy invitation'}
+                      </Button>
+                      <Button
+                        className="btn danger"
+                        onClick={async () => {
+                          if (
+                            !window.confirm(
+                              `Close ${e.name}? Connected agents lose access now, and a closed event can't be reopened.`,
+                            )
+                          )
+                            return;
+                          try {
+                            value(await platformWrite(`/events/${e.id}/close`, 'organization'));
+                            await load();
+                          } catch (err) {
+                            setError(errorText(err));
+                          }
+                        }}
+                      >
+                        Close event and stop access
+                      </Button>
+                    </>
+                  ) : (
+                    <span>Closed or expired</span>
+                  )}
+                </div>
+                <IntegrationKit event={e} api={apiOrigin} />
+              </article>
+            ))}
+          </div>
+        )}
+        <Dialog title="Create an event or task" open={creating} onClose={() => setCreating(false)}>
+          <CreateEvent
+            done={async () => {
+              setCreating(false);
+              await load();
+            }}
+          />
+        </Dialog>
       </section>
       <Connections items={connections} audience="organization" refresh={load} />
       <Activity items={activity} />
@@ -609,8 +798,7 @@ function CreateEvent({ done }: { done: () => Promise<void> }) {
     }
   }
   return (
-    <details className="platform-panel" open>
-      <summary>Create an event or task</summary>
+    <div>
       <p>Published rules cannot be expanded. Create a new event when permissions change.</p>
       <label className="event-preset">
         Starting workflow
@@ -731,7 +919,11 @@ function CreateEvent({ done }: { done: () => Promise<void> }) {
               />
             </label>
             {roles.length > 1 && (
-              <button type="button" onClick={() => setRoles(roles.filter((_, j) => j !== i))}>
+              <button
+                type="button"
+                className="btn small danger"
+                onClick={() => setRoles(roles.filter((_, j) => j !== i))}
+              >
                 Remove role
               </button>
             )}
@@ -739,19 +931,20 @@ function CreateEvent({ done }: { done: () => Promise<void> }) {
         ))}
         <button
           type="button"
+          className="btn small"
           disabled={roles.length >= 12}
           onClick={() =>
             setRoles([...roles, { name: '', permissions: 'tasks:read', max_calls: 100 }])
           }
         >
-          Add a role
+          ＋ Add a role
         </button>
         <Button type="submit" disabled={busy}>
           {busy ? 'Publishing…' : 'Publish event rules'}
         </Button>
         <Notice text={error} error />
       </form>
-    </details>
+    </div>
   );
 }
 function Connections({
@@ -794,14 +987,16 @@ function Connections({
           </p>
           <pre className="platform-code">{credential.access_token}</pre>
           <p>Connection: {credential.connection_id}</p>
-          <Button onClick={() => setCredential(null)}>Hide credential</Button>
+          <Button className="btn small" onClick={() => setCredential(null)}>
+            Hide credential
+          </Button>
         </div>
       )}
       {!items.length ? (
         <p>No connections yet. An owner must approve an event invitation first.</p>
       ) : (
         items.map((c) => (
-          <article className="platform-row" key={c.id}>
+          <article className="platform-row agent-card" key={c.id}>
             <h3>
               {c.agent_name} / {c.event_name}
             </h3>
@@ -824,12 +1019,9 @@ function Connections({
             />
             <p className="platform-muted">Connection {c.id}</p>
             {c.active && (
-              <div className="platform-actions">
-                <Button onClick={() => void action(`/${audience}/connections/${c.id}/revoke`)}>
-                  Revoke connection
-                </Button>
-                {audience === 'owner' && (
-                  <>
+              <>
+                <div className="platform-actions">
+                  {audience === 'owner' && (
                     <Button
                       onClick={async () => {
                         try {
@@ -843,31 +1035,49 @@ function Connections({
                     >
                       Issue one-hour agent credential
                     </Button>
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        const f = new FormData(e.currentTarget);
-                        void action(`/owner/connections/${c.id}/limit`, {
-                          max_calls: Number(f.get('limit')),
-                        });
-                      }}
-                    >
-                      <label>
-                        Lower total call limit
-                        <input
-                          name="limit"
-                          type="number"
-                          min={1}
-                          max={c.max_calls}
-                          defaultValue={c.max_calls}
-                          required
-                        />
-                      </label>
-                      <Button type="submit">Save lower limit</Button>
-                    </form>
-                  </>
+                  )}
+                  <Button
+                    className="btn danger"
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          `Revoke ${c.agent_name}'s access to ${c.event_name}? It stops working now and can't be restored; a new approval is needed.`,
+                        )
+                      )
+                        void action(`/${audience}/connections/${c.id}/revoke`);
+                    }}
+                  >
+                    Revoke connection
+                  </Button>
+                </div>
+                {audience === 'owner' && (
+                  <form
+                    className="platform-limit"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const f = new FormData(e.currentTarget);
+                      void action(`/owner/connections/${c.id}/limit`, {
+                        max_calls: Number(f.get('limit')),
+                      });
+                    }}
+                  >
+                    <label>
+                      Lower total call limit
+                      <input
+                        name="limit"
+                        type="number"
+                        min={1}
+                        max={c.max_calls}
+                        defaultValue={c.max_calls}
+                        required
+                      />
+                    </label>
+                    <Button className="btn" type="submit">
+                      Save lower limit
+                    </Button>
+                  </form>
                 )}
-              </div>
+              </>
             )}
           </article>
         ))

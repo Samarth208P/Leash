@@ -34,6 +34,8 @@ Set the real PR link before merge when available. The PR's final merger comment 
 
 Current notes:
 
+- [2026-12-06 — djay — agent platform UI: wallet status, dialogs, buttons, selects](2026-12-06-djay-platform-ui.md)
+
 - [2026-12-06 — djay — final end-to-end check and frontend polish](2026-12-06-djay-frontend-polish.md)
 
 - [2026-12-05 — djay — public policy rejection published](2026-12-05-djay-rejection-published.md)

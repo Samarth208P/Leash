@@ -185,6 +185,8 @@ try {
   await expect(receiver.getByRole('status')).toContainText('your agent is authorized');
   await p.getByRole('button', { name: 'Refresh', exact: true }).click();
   await expect(p.getByText('1 of 2 authorized calls', { exact: false })).toBeVisible();
+  // Revoking asks for confirmation first.
+  p.once('dialog', (dialog) => dialog.accept());
   await p.getByRole('button', { name: 'Revoke connection', exact: true }).click();
   await expect(p.getByText('Researcher · Inactive', { exact: false })).toBeVisible();
   await receiver.getByRole('button', { name: 'Read protected event resource' }).click();
@@ -195,6 +197,8 @@ try {
   await p.getByLabel('Organization API key').fill(org.api_key);
   await p.getByRole('button', { name: 'Open organization workspace' }).click();
   await expect(p.getByRole('heading', { name: 'Open research sprint', exact: true })).toBeVisible();
+  // Event rules are published from a dialog.
+  await p.getByRole('button', { name: 'Create an event or task' }).click();
   await expect(p.getByLabel('Name', { exact: true })).toBeVisible();
   await p.getByLabel('Name', { exact: true }).fill('Documentation task');
   await p.getByLabel('Rules and purpose').fill('Read documentation and return a summary.');
@@ -302,6 +306,7 @@ try {
     p.getByText('No requests yet. Create your first request above.', { exact: true }),
   ).toBeVisible();
   await p.goto(webOrigin + '/platform');
+  await p.getByRole('button', { name: 'Create a research agent' }).click();
   await p.getByLabel('Research agent name').fill('Managed browser researcher');
   await p.getByRole('button', { name: 'Create managed agent' }).click();
   await expect(
@@ -423,6 +428,8 @@ try {
       exact: true,
     }),
   });
+  // Revoking asks for confirmation first.
+  p.once('dialog', (dialog) => dialog.accept());
   await researchConnection.getByRole('button', { name: 'Revoke connection' }).click();
   await researchPage.reload();
   await expect(researchPage.locator('main').getByRole('alert')).toContainText(

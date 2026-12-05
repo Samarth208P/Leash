@@ -66,6 +66,11 @@
   gap: 16px;
   max-width: 720px;
 }
+/* Submit and secondary buttons size to their label instead of stretching across the form. */
+.platform-form > button,
+.platform-form > .btn {
+  justify-self: start;
+}
 .platform-form label {
   display: grid;
   gap: 7px;
@@ -83,6 +88,10 @@
   background: white;
   color: black;
   font: inherit;
+}
+/* Keep room for the global select arrow, which the shared padding above would cover. */
+.platform select {
+  padding-right: 44px;
 }
 .platform textarea {
   min-height: 96px;
@@ -102,6 +111,24 @@
 .platform select:focus-visible {
   outline: 3px solid black;
   outline-offset: 3px;
+}
+/* The owner's call-limit form sits on its own line under a connection's actions. */
+.platform-limit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: 16px;
+}
+.platform-limit label {
+  flex: 0 1 240px;
+}
+/* Links inside running text read as links. */
+.platform p a:not(.btn),
+.platform li a:not(.btn) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-weight: 600;
 }
 .platform-note {
   background: var(--mist);
@@ -310,4 +337,213 @@
     grid-template-columns: 1fr;
     gap: 16px;
   }
+}
+
+/* Signed-in bar: who is signed in, the live wallet, and session actions. */
+.platform-account {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 20px;
+  margin: 24px 0;
+  padding: 12px 14px 12px 24px;
+  border: 1px solid #000;
+  border-radius: 30px;
+  background: #fff;
+}
+.platform-account-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  min-width: 0;
+}
+/* A status dot stays on the same line as its label, even on narrow screens. */
+.platform-account-state {
+  flex-wrap: nowrap;
+}
+.wallet-dot {
+  flex: none;
+}
+.platform-account-label {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.platform-account code,
+.wallet-status code {
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: var(--mist);
+  font:
+    600 14px/1.4 ui-monospace,
+    'Cascadia Mono',
+    Consolas,
+    monospace;
+}
+.platform-account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.wallet-status {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 4px;
+  padding: 5px 14px;
+  border: 1px solid #000;
+  border-radius: 30px;
+  background: #fff;
+  font-size: 14px;
+  font-weight: 600;
+}
+.platform-account .wallet-status {
+  margin: 0;
+}
+.wallet-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #9a9a9a;
+}
+.wallet-dot.on {
+  background: #12a150;
+}
+.wallet-warning {
+  color: #a31624;
+}
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.btn.danger {
+  color: #a31624;
+  border-color: #a31624;
+}
+.btn.danger:hover {
+  background: #fff0f1;
+}
+
+/* Agents: a full-width list; creating and registering open in a dialog. */
+.platform-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.platform-section-head h2 {
+  margin: 0;
+}
+.platform-empty {
+  padding: 32px;
+  border: 1px dashed #000;
+  border-radius: 30px;
+  background: #fff;
+}
+.platform-empty h3 {
+  margin: 0 0 6px;
+}
+.platform-empty p {
+  margin: 0;
+}
+.agent-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 20px;
+}
+.platform-row.agent-card {
+  padding: 22px 24px;
+  border: 1px solid #000;
+  border-radius: 24px;
+  background: #fff;
+}
+.platform-dialog {
+  /* The global reset zeroes margins; auto centers the modal in the viewport. */
+  margin: auto;
+  width: min(640px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  padding: 0;
+  overflow: auto;
+  border: 1px solid #000;
+  border-radius: 30px;
+  background: #fff;
+  color: #000;
+}
+.platform-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.35);
+}
+.platform-dialog-body {
+  padding: 28px;
+}
+.platform-dialog-body p {
+  margin: 12px 0 0;
+}
+.platform-dialog-body .platform-form {
+  margin-top: 20px;
+}
+.platform-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.platform-dialog-head h2 {
+  margin: 0;
+}
+.dialog-close {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 1px solid #000;
+  border-radius: 50%;
+  background: #fff;
+  font-size: 22px;
+  line-height: 1;
+}
+.dialog-close:hover {
+  background: var(--mist);
+}
+.platform-dialog .platform-form {
+  max-width: none;
+}
+@media (max-width: 700px) {
+  .platform-account {
+    padding: 14px 16px;
+    border-radius: 24px;
+  }
+  .platform-dialog-body {
+    padding: 20px;
+  }
+}
+.platform-list {
+  display: grid;
+  gap: 20px;
+}
+/* Each role in the event form is its own bordered group. */
+.platform-form fieldset {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  margin: 0;
+  padding: 16px 18px 18px;
+  border: 1px solid #000;
+  border-radius: 20px;
+}
+.platform-form legend {
+  padding: 0 6px;
+  font-weight: 700;
+}
+.platform-form fieldset > button {
+  justify-self: start;
 }
