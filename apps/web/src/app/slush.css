@@ -1,0 +1,468 @@
+/* SLUSH reference: oversized condensed display, pastel paper and outlined pills. */
+.shell {
+  width: min(1440px, calc(100% - 32px));
+  margin: 16px auto 0;
+}
+.brand-strip {
+  display: flex;
+  justify-content: space-around;
+  gap: 36px;
+  overflow: hidden;
+  padding: 7px 12px;
+  background: var(--sticker-lavender);
+  border-radius: 20px 20px 0 0;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.top {
+  padding: 22px 28px;
+  background: var(--sky);
+  position: relative;
+  z-index: 2;
+}
+.brand {
+  font-size: 24px;
+}
+.brand svg {
+  width: 33px;
+  height: 33px;
+}
+.pills {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  gap: 6px;
+}
+.pills a {
+  background: white;
+  border: 1px solid black;
+  padding: 11px 20px;
+  font-size: 11px;
+  text-transform: uppercase;
+  line-height: 1.2;
+}
+.btn {
+  font-size: 12px;
+  text-transform: uppercase;
+  min-height: 48px;
+}
+.slush-hero {
+  position: relative;
+  isolation: isolate;
+  min-height: 760px;
+  overflow: hidden;
+  background: var(--sky);
+  border-radius: 0 0 30px 30px;
+  padding: 85px 24px 60px;
+  text-align: center;
+}
+.leash-ribbon {
+  position: absolute;
+  inset: -120px 0 auto;
+  width: 100%;
+  height: calc(100% + 180px);
+  object-fit: cover;
+  z-index: -1;
+  pointer-events: none;
+}
+.hero-word {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: clamp(160px, 24vw, 345px);
+}
+.hero-word h1 {
+  flex-shrink: 0;
+  font-size: clamp(160px, 27.2vw, 392px);
+  line-height: 0.78;
+  letter-spacing: -0.055em;
+  transform: scaleX(0.55);
+  white-space: nowrap;
+  width: max-content;
+  margin: 0;
+}
+.slush-hero-copy {
+  position: relative;
+  z-index: 1;
+  margin: 28px auto 0;
+}
+.hero-tagline {
+  font-size: clamp(27px, 3.5vw, 50px);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.055em;
+}
+.hero-description {
+  font-size: 16px;
+  margin: 18px auto 0;
+  max-width: 40ch;
+}
+.slush-hero .actions {
+  justify-content: center;
+  margin-top: 28px;
+}
+.hero-caption {
+  display: block;
+  margin-top: 65px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.slush-sticker {
+  width: 140px;
+  height: 140px;
+  flex-shrink: 0;
+}
+.slush-hero > .slush-sticker {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+}
+.sticker-rocket {
+  left: 11%;
+  top: 60px;
+  transform: rotate(-23deg);
+}
+.sticker-smile {
+  left: 54%;
+  top: 120px;
+  transform: rotate(16deg);
+  width: 120px;
+}
+.sticker-lock {
+  right: 9%;
+  top: 285px;
+  transform: rotate(17deg);
+}
+.sticker-link {
+  left: 16%;
+  top: 320px;
+  transform: rotate(-18deg);
+  width: 130px;
+}
+.slush-intro {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 70px;
+  padding: 120px 64px;
+  align-items: center;
+}
+.intro-heading {
+  position: relative;
+}
+.slush-intro h2,
+.slush-workflow h2 {
+  font-size: clamp(35px, 5.6vw, 80px);
+  line-height: 0.85;
+  letter-spacing: -0.04em;
+}
+.intro-sticker {
+  position: absolute;
+  right: -15px;
+  bottom: -65px;
+  width: 95px;
+  transform: rotate(17deg);
+}
+.intro-copy > p:first-child {
+  font-size: 30px;
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+}
+.intro-copy > p + p {
+  margin-top: 24px;
+  max-width: 43ch;
+}
+.intro-copy .btn {
+  margin-top: 28px;
+}
+.slush-workflow {
+  background: var(--concrete);
+  border-radius: 30px;
+  padding: 64px 40px;
+}
+.slush-workflow .secHead {
+  align-items: end;
+  margin-bottom: 40px;
+}
+.slush-workflow h2 {
+  font-size: clamp(32px, 4.6vw, 65px);
+}
+.slush-workflow .steps {
+  gap: 18px;
+}
+.slush-step {
+  border: 1px solid black;
+  border-radius: 28px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+}
+.slush-step:nth-child(1) {
+  background: var(--sticker-lavender);
+}
+.slush-step:nth-child(2) {
+  background: var(--sticker-mint);
+}
+.slush-step:nth-child(3) {
+  background: var(--sky);
+}
+.step-top {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  font-size: 14px;
+}
+.step-top span:last-child {
+  font-size: 24px;
+  line-height: 1;
+}
+.slush-step > .slush-sticker {
+  align-self: center;
+  margin: 30px 0;
+  width: 155px;
+  height: 155px;
+  transform: rotate(-12deg);
+  transition: transform 0.2s;
+}
+.slush-step:hover > .slush-sticker {
+  transform: rotate(0);
+}
+.slush-step h3 {
+  font: 700 27px/1.1 var(--ui);
+  text-transform: none;
+  letter-spacing: -0.03em;
+}
+.slush-step p {
+  margin-top: 14px;
+  max-width: 29ch;
+}
+.workflow-cta {
+  display: flex;
+  width: fit-content;
+  margin: 32px auto 0;
+}
+.slush-close {
+  position: relative;
+  text-align: center;
+  padding: 100px 24px;
+  overflow: hidden;
+}
+.slush-close h2 {
+  font-size: clamp(80px, 15vw, 210px);
+  line-height: 0.8;
+  letter-spacing: -0.06em;
+}
+.slush-close > .slush-sticker {
+  position: absolute;
+  left: 13%;
+  top: 23%;
+  transform: rotate(-20deg);
+}
+.slush-close .btn {
+  margin-top: 40px;
+}
+.foot {
+  padding: 30px 28px;
+  margin: 0;
+  border-top: 1px solid black;
+}
+.band:before {
+  right: 14px;
+}
+.band {
+  background: var(--sky);
+  border-radius: 30px;
+}
+.card,
+.stat {
+  border-radius: 24px;
+}
+@media (min-width: 761px) {
+  .landing-shell .top {
+    margin-bottom: -1px;
+  }
+}
+@media (max-width: 1000px) {
+  .top {
+    flex-wrap: wrap;
+    gap: 20px;
+  }
+  .pills a {
+    padding: 11px 12px;
+  }
+  .slush-hero {
+    min-height: 650px;
+    padding-top: 95px;
+  }
+  .sticker-rocket {
+    left: 5%;
+    top: 25px;
+    width: 110px;
+  }
+  .sticker-smile {
+    top: 120px;
+    width: 90px;
+  }
+  .sticker-lock {
+    top: 250px;
+    right: 3%;
+    width: 105px;
+  }
+  .sticker-link {
+    left: 4%;
+    top: 300px;
+    width: 100px;
+  }
+  .slush-intro {
+    padding: 80px 30px;
+    gap: 40px;
+  }
+  .intro-copy > p:first-child {
+    font-size: 26px;
+  }
+}
+@media (max-width: 760px) {
+  .shell {
+    width: calc(100% - 16px);
+    margin-top: 8px;
+  }
+  .brand-strip {
+    justify-content: flex-start;
+    font-size: 8px;
+  }
+  .top {
+    padding: 18px 14px;
+    gap: 18px;
+  }
+  .brand {
+    font-size: 22px;
+  }
+  .pills {
+    justify-content: flex-start;
+    gap: 5px;
+  }
+  .pills a {
+    flex: 1 0 auto;
+    text-align: center;
+    font-size: 9px;
+    padding: 10px;
+  }
+  .slush-hero {
+    min-height: 580px;
+    padding: 90px 16px 30px;
+  }
+  .hero-word {
+    height: 145px;
+  }
+  .hero-word h1 {
+    flex-shrink: 0;
+    font-size: 39vw;
+    transform: scaleX(0.39);
+  }
+  .leash-ribbon {
+    width: 190%;
+    max-width: none;
+    left: -45%;
+    top: -80px;
+    height: 700px;
+  }
+  .slush-hero-copy {
+    margin-top: 20px;
+  }
+  .hero-tagline {
+    font-size: 30px;
+  }
+  .hero-description {
+    max-width: 28ch;
+    font-size: 14px;
+  }
+  .slush-hero .actions {
+    gap: 8px;
+  }
+  .slush-hero .btn {
+    font-size: 10px;
+    padding: 12px 16px;
+  }
+  .hero-caption {
+    margin-top: 44px;
+    font-size: 9px;
+  }
+  .sticker-rocket {
+    width: 76px;
+    height: 90px;
+    top: 24px;
+    left: 8%;
+  }
+  .sticker-smile {
+    width: 70px;
+    height: 70px;
+    top: 102px;
+    left: 57%;
+  }
+  .sticker-lock {
+    width: 70px;
+    height: 80px;
+    top: 180px;
+    right: 1%;
+  }
+  .sticker-link {
+    width: 65px;
+    height: 65px;
+    top: 190px;
+    left: 1%;
+  }
+  .slush-intro {
+    grid-template-columns: 1fr;
+    padding: 70px 20px;
+    gap: 52px;
+  }
+  .slush-intro h2 {
+    font-size: clamp(36px, 8vw, 60px);
+  }
+  .intro-sticker {
+    right: 0;
+    bottom: -40px;
+    width: 75px;
+    height: 75px;
+  }
+  .intro-copy > p:first-child {
+    font-size: 28px;
+  }
+  .slush-workflow {
+    padding: 40px 18px;
+  }
+  .slush-workflow h2 {
+    font-size: clamp(28px, 7vw, 48px);
+  }
+  .slush-workflow .secHead {
+    gap: 24px;
+  }
+  .slush-step {
+    padding: 24px;
+  }
+  .slush-step > .slush-sticker {
+    margin: 15px 0 24px;
+  }
+  .slush-close {
+    padding: 80px 12px;
+  }
+  .slush-close > .slush-sticker {
+    width: 75px;
+    height: 75px;
+    left: 0;
+    top: 14%;
+  }
+  .foot {
+    padding: 26px 12px;
+    gap: 20px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .slush-step > .slush-sticker {
+    transition: none;
+  }
+}

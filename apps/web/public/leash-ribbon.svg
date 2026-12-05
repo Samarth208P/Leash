@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" fill="none">
+<defs>
+ <linearGradient id="tube" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#96d2ff"/><stop offset=".32" stop-color="#4da2ff"/><stop offset=".7" stop-color="#265bd6"/><stop offset="1" stop-color="#79c4ff"/></linearGradient>
+ <filter id="grain" x="-10%" y="-15%" width="120%" height="130%"><feTurbulence type="fractalNoise" baseFrequency=".72" numOctaves="3" stitchTiles="stitch" result="noise"/><feColorMatrix in="noise" type="saturate" values="0"/><feComposite in2="SourceGraphic" operator="in"/><feBlend in2="SourceGraphic" mode="soft-light"/></filter>
+ <filter id="soft"><feGaussianBlur stdDeviation="12"/></filter>
+ <path id="ribbon" d="M900-170C690-40 210 80 110 290S130 530 390 440L1080 180C1360 80 1450 280 1290 470L1000 770C830 950 510 1040 330 890"/>
+</defs>
+<g filter="url(#grain)"><use href="#ribbon" stroke="#285dcc" stroke-width="122" stroke-linecap="round"/><use href="#ribbon" stroke="url(#tube)" stroke-width="112" stroke-linecap="round"/><use href="#ribbon" transform="translate(-12 -18)" stroke="#9ed9ff" stroke-opacity=".55" stroke-width="43" filter="url(#soft)"/></g>
+</svg>

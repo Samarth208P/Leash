@@ -6,6 +6,7 @@ import '@fontsource/inter/latin-600.css';
 import '@fontsource/inter/latin-700.css';
 import './globals.css';
 import './scout.css';
+import './slush.css';
 export const metadata = {
   title: 'onleash · Agent identity and governance',
   description:

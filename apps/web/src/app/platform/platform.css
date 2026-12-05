@@ -1,12 +1,14 @@
 .platform {
-  max-width: 1160px;
+  max-width: 1440px;
   margin: 0 auto;
-  padding: 32px 24px 80px;
+  padding: 56px 40px 80px;
+  background: var(--sky);
+  border-radius: 0 0 30px 30px;
 }
 .platform h1 {
-  font-size: clamp(32px, 5vw, 64px);
-  max-width: 16ch;
-  line-height: 1.08;
+  font-size: clamp(40px, 6.8vw, 96px);
+  max-width: 15ch;
+  line-height: 0.85;
   margin: 20px 0;
 }
 .platform h2 {
@@ -31,7 +33,7 @@
   margin: 20px 0;
 }
 .platform-tabs button {
-  border: 2px solid black;
+  border: 1px solid black;
   border-radius: 30px;
   padding: 12px 24px;
   background: white;
@@ -42,7 +44,7 @@
   color: white;
 }
 .platform-section {
-  border-top: 2px solid black;
+  border-top: 1px solid black;
   margin-top: 32px;
   padding-top: 24px;
 }
@@ -53,8 +55,9 @@
   gap: 24px;
 }
 .platform-panel {
-  border: 2px solid black;
-  border-radius: 18px;
+  border: 1px solid black;
+  border-radius: 30px;
+  background: white;
   padding: 24px;
   min-width: 0;
 }
@@ -74,8 +77,8 @@
 .platform select {
   width: 100%;
   min-width: 0;
-  border: 1.5px solid black;
-  border-radius: 8px;
+  border: 1px solid black;
+  border-radius: 16px;
   padding: 11px;
   background: white;
   color: black;
@@ -97,14 +100,14 @@
 .platform textarea:focus-visible,
 .platform a:focus-visible,
 .platform select:focus-visible {
-  outline: 3px solid #315ad5;
+  outline: 3px solid black;
   outline-offset: 3px;
 }
 .platform-note {
-  background: #f0f2f6;
+  background: var(--mist);
   border-left: 4px solid black;
   padding: 16px 20px;
-  border-radius: 0 8px 8px 0;
+  border-radius: 16px;
   overflow-wrap: anywhere;
 }
 .platform-error {
@@ -126,9 +129,9 @@
 .platform-code {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  background: #f0f2f6;
+  background: var(--mist);
   padding: 16px;
-  border-radius: 8px;
+  border-radius: 16px;
   font: 13px/1.6 monospace;
 }
 .platform-permissions {
@@ -140,7 +143,7 @@
 }
 .platform-permissions li {
   border: 1px solid black;
-  border-radius: 6px;
+  border-radius: 999px;
   padding: 6px 10px;
   font-size: 13px;
 }

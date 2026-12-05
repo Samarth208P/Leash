@@ -89,8 +89,6 @@ try {
   );
   const p = await browser.newPage();
   await p.goto(origin);
-  await p.getByRole('button', { name: 'Stickers' }).click();
-  await p.getByRole('button', { name: 'Spark', exact: true }).click();
   await p.getByRole('link', { name: 'Create a request', exact: false }).first().click();
   await p.getByText('Workspace connection', { exact: true }).click();
   await p.getByLabel('Organization key').fill(org.api_key);
