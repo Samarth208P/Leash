@@ -4,6 +4,7 @@
  * run happened, and every transaction links to a public explorer so it can be checked.
  */
 import live from '../../../../docs/deployments/onleash-qualified-agent.json';
+import rejection from '../../../../docs/deployments/onleash-policy-rejection.json';
 
 export const EXPLORER = 'https://sepolia.etherscan.io';
 export const txUrl = (hash: string) => `${EXPLORER}/tx/${hash}`;
@@ -36,8 +37,9 @@ export type AllowedOutcome = {
 };
 
 /**
- * Shape written by `packages/identity/scripts/prove-rejection.mjs` after a mined Bloxchain
- * policy rejection. It stays null until that public run happens.
+ * The public policy rejection, from `docs/deployments/onleash-policy-rejection.json`. That file
+ * says `not_run` until `packages/identity/scripts/publish-rejection.mjs` writes the mined
+ * transaction, after rechecking it on Sepolia.
  */
 export type RejectedOutcome = {
   transaction_hash: string;
@@ -85,6 +87,41 @@ const ROLES: [keyof typeof live.roles, string][] = [
   ['recovery', 'Recovery'],
 ];
 
+const DIGITS = /^(0|[1-9][0-9]*)$/;
+const field = (record: Record<string, unknown>, key: string, pattern: RegExp): string => {
+  const value = record[key];
+  if (typeof value !== 'string' || !pattern.test(value))
+    throw new Error(`The rejection record has an invalid ${key}`);
+  return value;
+};
+
+/**
+ * Reads the published rejection record. `not_run` gives null; a mined rejection must be for the
+ * same request and account and carry well-formed values, or the build fails.
+ */
+export function parseRejection(
+  input: unknown,
+  requestId: string,
+  account: string,
+): RejectedOutcome | null {
+  const record = (input ?? {}) as Record<string, unknown>;
+  if (record.status === 'not_run') return null;
+  if (record.status !== 'mined_rejection') throw new Error('Unknown rejection record status');
+  if (record.chain_id !== 11155111 || record.request_id !== requestId)
+    throw new Error('The rejection record is for a different request');
+  if (field(record, 'account', ADDRESS).toLowerCase() !== account.toLowerCase())
+    throw new Error('The rejection record is for a different account');
+  if (record.decoded_error !== 'TargetNotWhitelisted')
+    throw new Error('The rejection record is not a whitelist rejection');
+  return {
+    transaction_hash: field(record, 'transaction_hash', HASH),
+    block_number: field(record, 'block_number', DIGITS),
+    decoded_error: 'TargetNotWhitelisted',
+    forbidden_target: field(record, 'forbidden_target', ADDRESS),
+    fee_paid_wei: field(record, 'fee_paid_wei', DIGITS),
+  };
+}
+
 function build(): ChainEvidence {
   const submit = live.transactions.find((t) => t.operation_id.endsWith(':receipt:submit'));
   if (!submit || submit.receipt.status !== 'success')
@@ -108,8 +145,7 @@ function build(): ChainEvidence {
       innerExecution: live.receipt.inner_execution,
       resultHash: live.receipt.result_hash,
     },
-    // Set from the published rejection record once the public negative test has run.
-    rejected: null,
+    rejected: parseRejection(rejection, live.request_id, live.governed_account),
     setup: live.transactions
       .filter((t) => t !== submit && t.receipt.status === 'success')
       .map((t) => ({ step: step(t.operation_id), hash: t.transaction_hash })),
