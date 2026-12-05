@@ -29,8 +29,14 @@ const envelope = z.object({
 const uuid = z.string().uuid(),
   idem = z.string().regex(/^[a-zA-Z0-9_.:-]{8,128}$/);
 const base = () => process.env.LEASH_API_URL || 'http://127.0.0.1:3002';
-type Reply<T> = { ok: true; data: T } | { ok: false; error: string };
-const fail = (error: string) => ({ ok: false as const, error });
+/** `locked`: no workspace is connected, or its session was not accepted. */
+type Reply<T> = { ok: true; data: T } | { ok: false; error: string; locked?: true };
+const locked = {
+  ok: false as const,
+  error: 'Connect your workspace to continue.',
+  locked: true as const,
+};
+const fail = (error: string): { ok: false; error: string; locked?: true } => ({ ok: false, error });
 async function api<T>(
   path: string,
   schema: z.ZodType<T, z.ZodTypeDef, unknown>,
@@ -39,6 +45,7 @@ async function api<T>(
 ): Promise<Reply<T>> {
   try {
     const credential = await organizationCredential();
+    if (!credential) return locked;
     const res = await fetch(base() + '/v1/agent-requests' + path, {
       cache: 'no-store',
       redirect: 'error',
@@ -51,11 +58,11 @@ async function api<T>(
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
+    if (res.status === 401) return locked;
     if (!res.ok)
       return fail(
         (
           {
-            401: 'Connect with a valid organization key to continue.',
             403: 'This organization does not have access.',
             404: 'This request could not be found.',
             409: 'The request changed or a run is active. Reload its details.',

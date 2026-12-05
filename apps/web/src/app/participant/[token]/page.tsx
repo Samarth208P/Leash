@@ -8,7 +8,7 @@ import { ParticipantFlow } from './flow';
 import { ErrorBubble, Info } from '../../chrome';
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
-  title: 'Agent setup · onleash',
+  title: 'Agent setup',
   referrer: 'no-referrer',
   robots: { index: false, follow: false },
 };

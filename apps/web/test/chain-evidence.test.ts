@@ -41,8 +41,11 @@ describe('chain evidence', () => {
     expect(evidenceLink('github_repository', 'Samarth208P/Leash')).toBeUndefined();
   });
 
-  it('formats fees as test ETH without scientific notation', () => {
-    expect(testEth('465878100529')).toBe('0.000000466 test ETH');
+  it('formats small fees in gwei and larger ones as test ETH, without scientific notation', () => {
+    expect(testEth('465878100529')).toBe('466 gwei of test ETH');
+    expect(testEth('1714475194')).toBe('1.71 gwei of test ETH');
+    expect(testEth('99999999999999')).toBe('100,000 gwei of test ETH');
+    expect(testEth('100000000000000')).toBe('0.0001 test ETH');
     expect(testEth('1000000000000000000')).toBe('1 test ETH');
   });
 

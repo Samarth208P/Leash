@@ -246,7 +246,12 @@ try {
     401,
   );
   await p.goto(webOrigin + '/dashboard');
-  await p.getByText('Workspace connection', { exact: true }).click();
+  // With no session the dashboard opens the connection panel itself once its first load ends.
+  await expect(
+    p.getByText('Connect your workspace with its organization key to see your requests.', {
+      exact: true,
+    }),
+  ).toBeVisible();
   await p.getByLabel('Organization key', { exact: false }).fill(org.api_key);
   await p.getByRole('button', { name: 'Connect workspace', exact: true }).click();
   await expect(

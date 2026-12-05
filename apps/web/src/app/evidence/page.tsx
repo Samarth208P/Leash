@@ -4,7 +4,7 @@ import { addressUrl, chainEvidence as e, short, txUrl } from '../../lib/chain-ev
 import { Outcomes } from './outcomes';
 
 export const metadata: Metadata = {
-  title: 'Onchain evidence · onleash',
+  title: 'Onchain evidence',
   description: 'Public Sepolia evidence for an agent qualified through onleash.',
 };
 

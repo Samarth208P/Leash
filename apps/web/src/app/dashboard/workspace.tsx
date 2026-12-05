@@ -57,11 +57,11 @@ function Badge({ s }: { s: string }) {
     </span>
   );
 }
-function Connect({ done }: { done: () => void }) {
+function Connect({ done, open = false }: { done: () => void; open?: boolean }) {
   const [key, set] = useState(''),
     [busy, wait] = useState(false);
   return (
-    <details className="connection">
+    <details className="connection" open={open || undefined}>
       <summary>Workspace connection</summary>
       <form
         onSubmit={async (e) => {
@@ -127,7 +127,8 @@ export function Dashboard() {
     [cursor, page] = useState<string | null>(null),
     [filter, select] = useState('all'),
     [q, search] = useState(''),
-    [busy, wait] = useState(false);
+    [busy, wait] = useState(false),
+    [locked, lock] = useState(false);
   const seq = useRef(0);
   const load = useCallback(async (before?: string) => {
     const n = ++seq.current;
@@ -135,12 +136,13 @@ export function Dashboard() {
     try {
       const r = await listRequests(before);
       if (n !== seq.current) return;
+      lock(!r.ok && Boolean(r.locked));
       if (!r.ok) {
         if (!before) {
           set(null);
           page(null);
         }
-        notify(r.error);
+        if (!r.locked) notify(r.error);
         return;
       }
       const data = r.data;
@@ -175,7 +177,7 @@ export function Dashboard() {
           ＋ New request
         </Link>
       </div>
-      <Connect done={() => void load()} />
+      <Connect open={locked} done={() => void load()} />
       <div className="stats">
         {[
           ['Loaded requests', rows?.length],
@@ -236,11 +238,13 @@ export function Dashboard() {
           <div className="empty">
             {busy
               ? 'Loading requests…'
-              : rows === null
-                ? 'Your requests appear here.'
-                : rows.length
-                  ? 'No requests match your filters.'
-                  : 'No requests yet. Create your first request above.'}
+              : locked
+                ? 'Connect your workspace with its organization key to see your requests.'
+                : rows === null
+                  ? 'Your requests appear here.'
+                  : rows.length
+                    ? 'No requests match your filters.'
+                    : 'No requests yet. Create your first request above.'}
           </div>
         )}
         {cursor && (
@@ -476,6 +480,7 @@ export function RequestRecord({ id, report = false }: { id: string; report?: boo
   const [record, set] = useState<RecordView | null>(null),
     [measured, measure] = useState<RuntimeMetrics | null>(null),
     [busy, wait] = useState(false),
+    [locked, lock] = useState(false),
     [check, choose] = useState('');
   const seq = useRef(0),
     retry = useRef({ check: '', key: '' });
@@ -485,6 +490,7 @@ export function RequestRecord({ id, report = false }: { id: string; report?: boo
       const [r, m] = await Promise.all([detail(id), report ? null : metrics(id)]);
       if (n !== seq.current) return;
       measure(m?.ok ? m.data : null);
+      lock(!r.ok && Boolean(r.locked));
       if (r.ok) {
         set(r.data);
         choose((old) =>
@@ -494,7 +500,7 @@ export function RequestRecord({ id, report = false }: { id: string; report?: boo
         );
       } else {
         set(null);
-        notify(r.error);
+        if (!r.locked) notify(r.error);
       }
     } catch {
       err();
@@ -569,113 +575,125 @@ export function RequestRecord({ id, report = false }: { id: string; report?: boo
           </button>
         </div>
       </section>
-      <Connect done={() => void load()} />
-      <div className="grid">
+      <Connect open={locked} done={() => void load()} />
+      {locked ? (
         <section className="card">
-          <h2>{report ? 'Check evidence' : 'Request overview'}</h2>
-          {!report &&
-            [
-              ['Request ID', id],
-              ['Organization ID', record?.organization_id ?? '—'],
-              ['Created', record ? time(record.created_at) : '—'],
-              ['Deadline', record ? time(record.deadline) : '—'],
-              ['Agent', record?.agent?.ens ?? record?.agent?.id ?? '—'],
-            ].map(([k, v]) => (
-              <div className="kv" key={k}>
-                <span>{k}</span>
-                <span>{v}</span>
-              </div>
-            ))}
-          {record?.requested_checks.map((k) => {
-            const c = record.checks[k];
-            return (
-              <details key={k}>
-                <summary>
-                  {label(k)} · {label(c.result)}
-                </summary>
-                <p>Observed {time(c.observed_at)}</p>
-                {c.expires_at && <p>Expires {time(c.expires_at)}</p>}
-                {c.method && <p>Method · {c.method}</p>}
-                {c.evidence?.map((v, n) => {
-                  const href = evidenceLink(v.kind, v.ref);
-                  return (
-                    <p className="ref" key={n}>
-                      {v.kind} ·{' '}
-                      {href ? (
-                        <a href={href} target="_blank" rel="noreferrer noopener">
-                          {v.ref} ↗
-                        </a>
-                      ) : (
-                        v.ref
-                      )}
-                    </p>
-                  );
-                })}
-              </details>
-            );
-          })}
+          <h2>Connect your workspace</h2>
+          <p>
+            This request belongs to an organization. Enter its organization key above to see the
+            {report
+              ? ' check evidence and signed result.'
+              : ' checks, refresh evidence and runtime metrics.'}
+          </p>
         </section>
-        <section className="card lav">
-          <h2>{report ? 'Signed result' : 'Refresh check evidence'}</h2>
-          {report ? (
-            <>
-              <p>Download the original signed envelope for independent verification.</p>
-              <div className="actions">
-                <button className="btn black" onClick={() => void download()}>
-                  Download result ↓
-                </button>
+      ) : (
+        <div className="grid">
+          <section className="card">
+            <h2>{report ? 'Check evidence' : 'Request overview'}</h2>
+            {!report &&
+              [
+                ['Request ID', id],
+                ['Organization ID', record?.organization_id ?? '—'],
+                ['Created', record ? time(record.created_at) : '—'],
+                ['Deadline', record ? time(record.deadline) : '—'],
+                ['Agent', record?.agent?.ens ?? record?.agent?.id ?? '—'],
+              ].map(([k, v]) => (
+                <div className="kv" key={k}>
+                  <span>{k}</span>
+                  <span>{v}</span>
+                </div>
+              ))}
+            {record?.requested_checks.map((k) => {
+              const c = record.checks[k];
+              return (
+                <details key={k}>
+                  <summary>
+                    {label(k)} · {label(c.result)}
+                  </summary>
+                  <p>Observed {time(c.observed_at)}</p>
+                  {c.expires_at && <p>Expires {time(c.expires_at)}</p>}
+                  {c.method && <p>Method · {c.method}</p>}
+                  {c.evidence?.map((v, n) => {
+                    const href = evidenceLink(v.kind, v.ref);
+                    return (
+                      <p className="ref" key={n}>
+                        {v.kind} ·{' '}
+                        {href ? (
+                          <a href={href} target="_blank" rel="noreferrer noopener">
+                            {v.ref} ↗
+                          </a>
+                        ) : (
+                          v.ref
+                        )}
+                      </p>
+                    );
+                  })}
+                </details>
+              );
+            })}
+          </section>
+          <section className="card lav">
+            <h2>{report ? 'Signed result' : 'Refresh check evidence'}</h2>
+            {report ? (
+              <>
+                <p>Download the original signed envelope for independent verification.</p>
+                <div className="actions">
+                  <button className="btn black" onClick={() => void download()}>
+                    Download result ↓
+                  </button>
+                  <button
+                    className="btn"
+                    onClick={() => {
+                      const url =
+                        process.env.NEXT_PUBLIC_RECEIVER_URL ||
+                        (location.hostname === '127.0.0.1' || location.hostname === 'localhost'
+                          ? 'http://127.0.0.1:3001'
+                          : '');
+                      if (url) location.assign(url);
+                      else notify('The receiving portal URL is not configured.');
+                    }}
+                  >
+                    Open verifier ↗
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p>
+                  Refresh all requested checks together before admission. The receiving portal
+                  verifies fresh evidence and the onchain receipt independently.
+                </p>
                 <button
-                  className="btn"
-                  onClick={() => {
-                    const url =
-                      process.env.NEXT_PUBLIC_RECEIVER_URL ||
-                      (location.hostname === '127.0.0.1' || location.hostname === 'localhost'
-                        ? 'http://127.0.0.1:3001'
-                        : '');
-                    if (url) location.assign(url);
-                    else notify('The receiving portal URL is not configured.');
-                  }}
+                  className="btn black"
+                  disabled={busy || !record?.requested_checks.length}
+                  onClick={() => void refresh(record?.requested_checks ?? [])}
                 >
-                  Open verifier ↗
+                  Refresh all requested checks
                 </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <p>
-                Refresh all requested checks together before admission. The receiving portal
-                verifies fresh evidence and the onchain receipt independently.
-              </p>
-              <button
-                className="btn black"
-                disabled={busy || !record?.requested_checks.length}
-                onClick={() => void refresh(record?.requested_checks ?? [])}
-              >
-                Refresh all requested checks
-              </button>
-              <label className="field">
-                Requested check
-                <select value={check} onChange={(e) => choose(e.target.value)}>
-                  {!record && <option value="">Select check</option>}
-                  {record?.requested_checks.map((k) => (
-                    <option key={k} value={k}>
-                      {label(k)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button className="btn" disabled={busy || !check} onClick={() => void refresh()}>
-                Request refresh ↻
-              </button>
-              <Info label="About refresh">
-                Queues an observation run. It does not sign approvals, send chain transactions or
-                grant admission. The report updates when the run finishes; reload to see it.
-              </Info>
-            </>
-          )}
-        </section>
-        {!report && <Metrics m={measured} />}
-      </div>
+                <label className="field">
+                  Requested check
+                  <select value={check} onChange={(e) => choose(e.target.value)}>
+                    {!record && <option value="">Select check</option>}
+                    {record?.requested_checks.map((k) => (
+                      <option key={k} value={k}>
+                        {label(k)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button className="btn" disabled={busy || !check} onClick={() => void refresh()}>
+                  Request refresh ↻
+                </button>
+                <Info label="About refresh">
+                  Queues an observation run. It does not sign approvals, send chain transactions or
+                  grant admission. The report updates when the run finishes; reload to see it.
+                </Info>
+              </>
+            )}
+          </section>
+          {!report && <Metrics m={measured} />}
+        </div>
+      )}
       {id === chainEvidence.requestId && <Outcomes evidence={chainEvidence} />}
     </main>
   );
