@@ -120,6 +120,7 @@ describe.skipIf(!databaseUrl)('PostgreSQL onboarding integration', () => {
         signature: operator
           ? await operator.signMessage({ message: details.json().consent_statement })
           : 'test-only-consent',
+        operator: operator?.address ?? '0x000000000000000000000000000000000000dEaD',
       },
     });
   }
@@ -645,7 +646,11 @@ describe.skipIf(!databaseUrl)('PostgreSQL onboarding integration', () => {
         await app.inject({
           method: 'POST',
           url: `${new URL(created.setup_url).pathname}/consent`,
-          payload: { statement: 'generic consent', signature: 'x' },
+          payload: {
+            statement: 'generic consent',
+            signature: 'x',
+            operator: '0x000000000000000000000000000000000000dEaD',
+          },
         })
       ).statusCode,
     ).toBe(400);

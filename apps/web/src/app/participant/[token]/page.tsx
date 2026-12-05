@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
-import { callbackStatuses, githubInstallConfig } from '@/lib/participant/github';
-import { githubReturnMessage } from '@/lib/participant/messages';
 import Link from 'next/link';
 import { getParticipant } from '@/lib/participant/client';
+import { callbackStatuses, githubInstallConfig } from '@/lib/participant/github';
 import { ExpiredLinkWithdrawal } from './withdrawal';
 import { RequestControls } from './offline';
 import { ParticipantFlow } from './flow';
@@ -21,14 +20,9 @@ export default async function ParticipantPage({
   searchParams: Promise<{ github?: string }>;
 }) {
   const { token } = await params;
+  const { github } = await searchParams;
+  const githubReturn = callbackStatuses.find((status) => status === github);
   const r = await getParticipant(token);
-  const status = (await searchParams).github;
-  const callback =
-    r.ok &&
-    githubReturnMessage(
-      callbackStatuses.find((s) => s === status),
-      r.data.resource_scope.repo,
-    );
   return (
     <main className="work participant">
       <section className="band">
@@ -52,14 +46,12 @@ export default async function ParticipantPage({
         </div>
       </section>
       {r.ok ? (
-        <>
-          {callback && <p role="status">{callback.text}</p>}
-          <ParticipantFlow
-            token={token}
-            view={r.data}
-            githubReady={Boolean(githubInstallConfig())}
-          />
-        </>
+        <ParticipantFlow
+          token={token}
+          view={r.data}
+          githubReady={githubInstallConfig() !== null}
+          githubReturn={githubReturn}
+        />
       ) : (
         <>
           <ErrorBubble

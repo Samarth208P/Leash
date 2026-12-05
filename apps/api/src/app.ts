@@ -54,7 +54,11 @@ const idempotencySchema = z
   .max(128)
   .regex(/^[A-Za-z0-9_.:-]+$/);
 const consentSchema = z
-  .object({ statement: z.string().min(1).max(10000), signature: z.string().min(1).max(4096) })
+  .object({
+    statement: z.string().min(1).max(10000),
+    signature: z.string().min(1).max(4096),
+    operator: addressSchema,
+  })
   .strict();
 const verifySchema = z
   .object({ challenge_id: idSchema, signature: z.string().min(1).max(4096) })
@@ -484,7 +488,7 @@ export function buildApp(options: AppOptions) {
     '/participant/:setupToken/revoke',
     async (request) => {
       const row = await participant(request.params.setupToken, 'withdraw');
-      const { statement, signature } = consentSchema.parse(request.body);
+      const { statement, signature } = consentSchema.omit({ operator: true }).parse(request.body);
       if (statement !== revocationStatement(row, publicUrl.origin))
         throw new ApiError(400, 'statement_mismatch', 'Sign the exact withdrawal statement');
       const signer = await verifyConsentSignature({ statement, signature });

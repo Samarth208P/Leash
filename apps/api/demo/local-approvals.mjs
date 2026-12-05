@@ -86,7 +86,11 @@ try {
   const consent = await app.inject({
     method: 'POST',
     url: path + '/consent',
-    payload: { statement, signature: await operator.signMessage({ message: statement }) },
+    payload: {
+      statement,
+      signature: await operator.signMessage({ message: statement }),
+      operator: operator.address,
+    },
   });
   assert.equal(consent.json().check?.result, 'verified');
   const source = await readFile(new URL('../../../README.md', import.meta.url), 'utf8');

@@ -10,6 +10,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@fontsource/bowlby-one": "5.3.0",
+    "@fontsource/inter": "5.3.0",
+    "@leash/github": "workspace:*",
     "@leash/shared": "workspace:*",
     "@tanstack/react-query": "5.108.4",
     "gsap": "3.13.0",
@@ -19,7 +22,7 @@
     "viem": "2.58.8",
     "wagmi": "2.19.5",
     "zod": "3.25.76",
-    "@leash/github": "workspace:*"
+    "@rainbow-me/rainbowkit": "2.2.11"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.5",

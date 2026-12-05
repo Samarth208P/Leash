@@ -64,20 +64,26 @@ export function consentOutcome(record: ConsentRecord | null, now = new Date()): 
   };
 }
 
-/** Verifies a signed statement and stores the consent until the request deadline. */
+/**
+ * Verifies that the declared operator signed the statement and stores the consent until the
+ * request deadline. Without the declared operator any signature would recover *some* address.
+ */
 export async function recordConsent(input: {
   requestId: string;
   organizationId: string;
   statement: string;
   signature: string;
+  operator: string;
   deadline: Date;
   store: ConsentStore;
   now?: Date;
 }): Promise<CheckOutcome> {
   const now = input.now ?? new Date();
   if (input.deadline <= now) return failed('request_deadline_passed', now);
+  if (!isAddress(input.operator)) return failed('operator_invalid', now);
   const operator = await verifyConsentSignature(input);
   if (!operator) return failed('signature_unreadable', now);
+  if (operator !== getAddress(input.operator)) return failed('signer_mismatch', now);
   const record: ConsentRecord = {
     requestId: input.requestId,
     organizationId: input.organizationId,

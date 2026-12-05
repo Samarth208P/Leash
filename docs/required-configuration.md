@@ -33,6 +33,10 @@ The App now exists: **OnLeash Agents**, slug `onleash-agents`, App ID `6059958`,
 - A webhook implementation would additionally need a generated `GITHUB_WEBHOOK_SECRET` and a real public webhook route. No webhook route exists now: leave webhooks off and do not enter a fictional webhook URL. The only callback route is the web app's `/github/callback`; installation state is bound to the request and verified server-side before an installation ID is accepted.
 - User OAuth/client secrets are unnecessary unless a real user-authorization flow is selected. Do not request them speculatively.
 
+### WalletConnect project ID (web, optional)
+
+The participant page connects wallets through RainbowKit. Browser-extension wallets work with no configuration. To also offer MetaMask, Rainbow and WalletConnect QR (phone wallets), create a free project at [Reown Cloud](https://cloud.reown.com), add the web app's origins (for example `http://127.0.0.1:3000` and the Vercel URL) to its allowed domains, and set `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` in `apps/web/.env.local` and the Vercel project before building. The ID is public by design; it is not a secret. Stay on the free plan. With an ID set, the participant page contacts Reown's servers when it loads (that is how WalletConnect works); without one, no wallet traffic leaves the browser until the participant uses their extension.
+
 ### Managed research runtime
 
 The [runtime package](../packages/agent/README.md) serves request-specific agent cards and signed research responses. It uses a deterministic public-repository task. No model API key is needed. Set the runtime origin and shared job secret on the API and runtime. Keep the separate agent seed only on the runtime. Set executor, broadcaster and recovery addresses on the API when provisioning governed accounts. The receiver needs the trusted API, RPC and receipt deployment only.

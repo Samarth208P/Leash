@@ -75,12 +75,20 @@ export function createAdapters(
     },
   };
   if (store)
-    adapters.verifyConsent = async ({ requestId, organizationId, input, statement, signature }) =>
+    adapters.verifyConsent = async ({
+      requestId,
+      organizationId,
+      input,
+      statement,
+      signature,
+      operator,
+    }) =>
       recordConsent({
         requestId,
         organizationId,
         statement,
         signature,
+        operator,
         deadline: new Date(input.deadline),
         store: store.consent,
       });

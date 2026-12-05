@@ -35,7 +35,13 @@ Set the real PR link before merge when available. The PR's final merger comment 
 Current notes:
 
 - [Identity and governed receipts](2026-12-04-sam-identity-governance.md)
-- [Consent and GitHub verification](2026-12-04-djay-consent-github.md)
+- [2026-12-04 — djay — RainbowKit wallet connection](2026-12-04-djay-rainbowkit.md)
+
+- [2026-12-04 — djay — sample portal restyle](2026-12-04-djay-portal-restyle.md)
+
+- [2026-12-04 — djay — Scout frontend restyle](2026-12-04-djay-slush-restyle.md)
+
+- [2026-12-04 — djay — consent and GitHub verification](2026-12-04-djay-consent-github.md)
 
 - [Local identity and governed-account MVP](2026-12-04-sam-local-identity-mvp.md)
 

@@ -1,17 +1,27 @@
 @import 'tailwindcss';
+/* Same flat sticker style and tokens as apps/web (see apps/web/src/app/scout.css). */
+:root {
+  --ink: #000;
+  --paper: #fff;
+  --sky: #dceeff;
+  --mist: #e9e9e9;
+  /* Sticker colors: decoration only, never for text, links or actions. */
+  --sticker-blue: #4da2ff;
+  --sticker-mint: #55db9c;
+  --sticker-sun: #ffd731;
+  --display: 'Bowlby One', 'Arial Black', Impact, sans-serif;
+  --ui: Inter, 'Segoe UI', Arial, sans-serif;
+}
 * {
   box-sizing: border-box;
 }
 html {
-  scrollbar-color: #997bc9 #eee5fe;
+  scrollbar-color: #000 var(--mist);
 }
 body {
-  background: #f8faf6;
-  color: #171a19;
-  font:
-    16px/1.5 'Segoe UI',
-    Arial,
-    sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  font: 500 16px/1.5 var(--ui);
 }
 .portal {
   max-width: 880px;
@@ -27,58 +37,139 @@ body {
 .portal header {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 15px;
-  font-size: 32px;
-  letter-spacing: -0.06em;
+  font-family: var(--display);
+  font-size: 30px;
+  line-height: 1;
+  letter-spacing: -0.02em;
 }
 .portal header span {
-  font-size: 15px;
-  letter-spacing: 0;
-  border: 1px solid #bbb;
-  padding: 6px 15px;
+  font-family: var(--ui);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  border: 1px solid #000;
+  padding: 6px 14px;
   border-radius: 40px;
 }
 .portal section,
 .portal form,
 .portal aside {
-  background: #dcf5e7;
-  border: 1px solid #414943;
-  border-radius: 26px;
+  position: relative;
+  isolation: isolate;
+  background: var(--paper);
+  border: 1px solid #000;
+  border-radius: 36px;
   padding: clamp(20px, 4vw, 40px);
 }
-.portal h1 {
-  font-size: clamp(38px, 6vw, 66px);
-  letter-spacing: -0.055em;
-  line-height: 1.1;
-  margin: 12px 0;
-  font-weight: 450;
+.portal section {
+  background: var(--sky);
 }
-.portal form {
-  background: white;
+.portal aside {
+  background: var(--mist);
+}
+/* Flat sticker dots: decoration only. */
+.portal section:after,
+.portal aside:after {
+  content: '';
+  position: absolute;
+  top: 22px;
+  right: 22px;
+  width: 44px;
+  height: 44px;
+  border: 1px solid #000;
+  border-radius: 50%;
+  background: var(--sticker-sun);
+  pointer-events: none;
+  z-index: -1;
+}
+.portal section:after {
+  top: auto;
+  bottom: -14px;
+  right: 34px;
+}
+.portal aside:after {
+  width: 30px;
+  height: 30px;
+  background: var(--sticker-mint);
+}
+.portal section > p:first-child {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  background: var(--paper);
+  border: 1px solid #000;
+  border-radius: 40px;
+  padding: 6px 14px;
+}
+.portal h1,
+.portal h2 {
+  font-family: var(--display);
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: -0.01em;
+  line-height: 0.92;
+}
+.portal h1 {
+  font-size: clamp(36px, 6vw, 64px);
+  margin: 18px 0 12px;
+}
+.portal h2 {
+  font-size: 24px;
+  margin-bottom: 10px;
 }
 .portal label {
   display: block;
   margin-bottom: 16px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
 }
 .portal input,
 .portal textarea {
   display: block;
   width: 100%;
   padding: 12px 15px;
-  border: 1px solid #919996;
-  border-radius: 14px;
-  margin-top: 5px;
+  border: 1px solid #000;
+  border-radius: 16px;
+  background: var(--paper);
+  margin-top: 6px;
   min-height: 48px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.portal input[type='file']::file-selector-button {
+  margin-right: 12px;
+  padding: 6px 14px;
+  border: 1px solid #000;
+  border-radius: 40px;
+  background: var(--mist);
+  font: 700 14px var(--ui);
+  cursor: pointer;
 }
 .portal textarea {
   min-height: 110px;
 }
 .portal button {
+  min-height: 50px;
   padding: 14px 24px;
-  background: #171918;
+  border: 1px solid #000;
+  background: #000;
   color: #fff;
   border-radius: 50px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
   cursor: pointer;
+}
+.portal button:hover {
+  background: #2b2b2b;
+}
+.portal button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 .alert {
   position: fixed;
@@ -90,13 +181,21 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
-  background: #292439;
+  background: #000;
   color: #fff;
-  padding: 12px 18px;
-  border-radius: 20px;
+  padding: 10px 12px 10px 20px;
+  border-radius: 999px;
+}
+.portal .alert button {
+  min-width: 38px;
+  min-height: 38px;
+  padding: 0;
+  border: 1px solid #fff;
+  background: transparent;
+  font-size: 22px;
 }
 .portal :focus-visible {
-  outline: 3px solid #7552b3;
+  outline: 3px solid #000;
   outline-offset: 3px;
 }
 .portal aside {

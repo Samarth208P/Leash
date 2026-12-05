@@ -115,7 +115,11 @@ try {
   const consent = await globalThis.fetch(endpoint + '/consent', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ statement: view.consent_statement, signature }),
+    body: JSON.stringify({
+      statement: view.consent_statement,
+      signature,
+      operator: operator.address,
+    }),
   });
   assert.equal(consent.status, 200);
   // Isolate the wallet UI from external provisioning. The API issues and verifies real typed signatures.
@@ -153,8 +157,11 @@ try {
   await p.goto(setup);
   await expect(p.getByRole('heading', { name: 'Review your setup request.' })).toBeVisible();
   await expect(p.getByText('onleash/research', { exact: true }).first()).toBeVisible();
-  const connect = p.getByRole('button', { name: 'Connect browser wallet' });
-  if (await connect.isVisible()) await connect.click();
+  const connect = p.getByRole('button', { name: 'Connect a wallet' });
+  if (await connect.isVisible()) {
+    await connect.click();
+    await p.getByRole('button', { name: 'Browser Wallet', exact: false }).click();
+  }
   for (const title of ['Publish agent identity', 'Approve account permissions']) {
     const card = p.locator('section.card').filter({ has: p.getByRole('heading', { name: title }) });
     await card.getByRole('button', { name: 'Review details' }).click();

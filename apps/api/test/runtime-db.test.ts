@@ -123,6 +123,7 @@ describe.skipIf(!databaseUrl)('request-bound runtime adapter', () => {
         payload: {
           statement: info.consent_statement,
           signature: await operator.signMessage({ message: info.consent_statement }),
+          operator: operator.address,
         },
       });
       expect(consent.statusCode).toBe(200);

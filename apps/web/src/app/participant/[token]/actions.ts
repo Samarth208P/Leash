@@ -18,8 +18,9 @@ export async function submitConsent(
   token: string,
   statement: string,
   signature: string,
+  operator: string,
 ): Promise<ApiResult<CheckResponse>> {
-  return postConsent(token, { statement, signature });
+  return postConsent(token, { statement, signature, operator });
 }
 
 /** Sends the participant to GitHub. The request ID comes from the API, not the browser. */

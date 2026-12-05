@@ -11,7 +11,7 @@ export interface OperationContext {
 export interface Adapters {
   provisionAgent?: (context: OperationContext) => Promise<AgentRecord>;
   verifyConsent?: (
-    context: OperationContext & { statement: string; signature: string },
+    context: OperationContext & { statement: string; signature: string; operator: string },
   ) => Promise<CheckOutcome>;
   githubInstalled?: (
     context: OperationContext & { installationId: number; state: string },
