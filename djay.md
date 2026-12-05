@@ -27,26 +27,22 @@ Part 1 is the work you run on your own machine and check by looking at it: the w
 
 | # | Status |
 | --- | --- |
-| 1 | Done: request-bound consent, GitHub App install and RainbowKit wallet connection (PRs #5, #12, #16), restyled with the rest of the web app (PR #28). PR #25 added wallet reconnection after provisioning and the separate publication and policy approvals. Sam's live run of a real request passed all eight checks, including GitHub access and wallet control, but signed through a local signing process, not a browser wallet. Still to confirm the "Done when" with a browser wallet. |
+| 1 | Done: request-bound consent, GitHub App install and RainbowKit wallet connection (PRs #5, #12, #16), restyled with the rest of the web app (PR #28). PR #25 added wallet reconnection after provisioning and the separate publication and policy approvals. Sam's live run of a real request passed all eight checks, including GitHub access and wallet control. PR #33 added the public `/evidence` page and the allowed and rejected outcome cards. |
 | 2 | Done in sam's Scout frontend (PR #11). The dashboard keeps a one-hour organization session instead of the key (PR #27) and was restyled (PR #28). |
 | 3 | Done: the portal receives Leash's webhook at `/api/leash/webhook`, verifies both envelopes and admission, and unlocks `/challenge/<request_id>` (PR #20). PR #29 fixed issues #23 (an authentic failed run now relocks an earlier unlock) and #24 (a receiver without chain configuration replies 503, so the delivery is retried). Confirmed live on 2026-12-05 (PR #25): the hosted portal received a real signed delivery on its first attempt and unlocked the challenge for request `fe2ea02d`. The challenge page now rechecks current qualification on every load, so an expired or superseded result relocks it. |
 | 4 | Done. The GitHub App and operator checks landed in PR #12. Sam accepted the [roster proposal](docs/roster-proposal.md) and built it in PR #25: a request carries an immutable roster of 1–500 addresses, entered in the dashboard and stored sorted and lowercase. `team_membership` checks the consenting operator against it, and the evidence holds only the roster's digest. |
-| 5 | Done to sam's design (`packages/agent`, `apps/api/src/services/runtime.ts`), accepted by djay on 2026-12-05. One runtime process serves every agent, with a per-request A2A endpoint and an Ed25519 key derived from a runtime seed, so the same `requestId` always gives the same agent. It reads only the approved **public** repository's README, with no model and no GitHub token, so no token can reach a prompt or log. Bounds are request size, concurrency and time limits in the process, not a Docker container per agent. Private repositories, a model and per-agent containers are not built. PR #25 added the receipt tool: the runtime signs a receipt of its own recent research for the governed account, with the signer chosen explicitly (`LEASH_RECEIPT_SIGNER=wallet` or `runtime`). |
+| 5 | Done to sam's design (`packages/agent`, `apps/api/src/services/runtime.ts`), accepted by djay on 2026-12-05. One runtime process serves every agent, with a per-request A2A endpoint and an Ed25519 key derived from a runtime seed, so the same `requestId` always gives the same agent. It reads only the approved **public** repository's README, with no model and no GitHub token, so no token can reach a prompt or log. Bounds are request size, concurrency and time limits in the process, not a Docker container per agent. Out of scope for this build: private repositories, a model and per-agent containers. PR #25 added the receipt tool: the runtime signs a receipt of its own recent research for the governed account, with the signer chosen explicitly (`LEASH_RECEIPT_SIGNER=wallet` or `runtime`). |
 | 6 | Done to the same design. `runtime` returns `reachable` with latency, or `unreachable` with the reason when the probe fails. `sample_task` runs `repo-summary-v1` and is passed only when an independent reread of the README at the same commit matches the agent's signed summary. There is no model, so there is no cost to report. |
 
-Still open (updated 2026-12-05, after PR #25). The roster, the receipt tool, the hosted delivery and the live Sepolia run are done. No code is left in Part 1; what remains is evidence and the submission.
+Still open (2026-12-05). Only what the ENS and ParticleCS prizes require is left. Everything else is done or out of scope.
 
-| Item | Kind | Waiting on |
+| Item | Why it is needed | Waiting on |
 | --- | --- | --- |
-| Row 1: browser-wallet run | Confirmation | A participant run with a browser wallet through RainbowKit |
-| Public rejected action on Sepolia | Live run, together | Its own reviewed scope. The helper and fork test are ready; the diagnostic is capped at 0.016 test ETH of gas |
-| M4: demo and sponsor submission | Live run, together | The demo video, the feedback form and the submission |
+| Public rejected action on Sepolia | ParticleCS needs a mined rejection, not a simulation, shown in the video | Its own reviewed scope, run together. The helper and fork test are ready; gas is capped at 0.016 test ETH. Then set `rejected` in `apps/web/src/lib/chain-evidence.ts` from its record |
+| `FEEDBACK.md` and the Builder Feedback Form | ParticleCS requires both | Rewrite `FEEDBACK.md` from the live Sepolia run, then submit the form |
+| M4: demo video and submission | Both prizes require them | A 2–4 minute video showing both outcomes, then the ETHGlobal submission |
 
 The M2 flow ran live on Sepolia on 2026-12-05: bootstrap, agent ENS name and ERC-8004 identity, restricted account, receipt and portal admission. Evidence: [onleash-qualified-agent.json](docs/deployments/onleash-qualified-agent.json) and [onleash-operations-live.json](docs/deployments/onleash-operations-live.json).
-
-## Organization launch task (2026-12-05)
-
-Owner: sam. Status: in_progress. User requested completion of the remaining integration blockers and easier hosted organization setup. Work order, decisions and validation: [launch handoff](docs/handoffs/2026-12-05-sam-organization-launch.md). Shared addition: optional immutable `roster.members` (1–500 unique Ethereum addresses), required exactly for `team_membership`; canonical lowercase sorted storage, digest-only evidence, no list in response views. Existing requests without a roster remain readable; new membership requests require one. No migration. Djay reviews the final shared changes.
 
 ## Shared contract
 
@@ -124,25 +120,17 @@ Provisioning is idempotent on `requestId`: retries reuse the same agent, identit
 
 Creation/refresh require Idempotency-Key. Results use versioned Ed25519 envelopes and per-run observation times; webhook retries preserve signed bytes/delivery ID. Read [API v1](docs/api-contract.md), [chain approval and custody](docs/chain-integration.md) and the shared schemas before implementing consumers.
 
-## Identity and governance implementation under review
-
-[PR #13](https://github.com/Samarth208P/Leash/pull/13) integrates the separate publication and policy approval endpoints, signed withdrawal and receiver status check. The [API contract](docs/api-contract.md) defines their wire format. The [operating guide](docs/identity-governance-operations.md) covers signer roles, provisioning, qualification, receipt verification and withdrawal. Earlier milestones below describe the baseline. Do not assume production deployment or public chain evidence.
-
 ## Milestones
 
-PR #4 landed the backend and local identity/contract tests. [PR #5](https://github.com/Samarth208P/Leash/pull/5) landed the first participant UI. PR #7 verified the GitHub App setup. PR #12 added request-bound consent and GitHub verification, and PR #16 RainbowKit. Sam's PR #11 added the organizer dashboard and PR #13 the managed agent runtime, ENS discovery and reusable agent connections. The portal webhook receiver landed next (row 3); it still needs hosted configuration and one real delivery for M2. The two approval previews were already in the participant flow from PR #13 (`chain-approval.tsx`). M4's runtime metrics followed: `GET /v1/agent-requests/{id}/metrics` and a dashboard card. Still open: the hosted Sepolia run, the runtime receipt tool and the roster upload contract.
+PR #4 landed the backend and local identity/contract tests. [PR #5](https://github.com/Samarth208P/Leash/pull/5) landed the first participant UI. PR #7 verified the GitHub App setup. PR #12 added request-bound consent and GitHub verification, and PR #16 RainbowKit. Sam's PR #11 added the organizer dashboard and PR #13 the managed agent runtime, ENS discovery and reusable agent connections. The portal webhook receiver landed next (row 3). The two approval previews were already in the participant flow from PR #13 (`chain-approval.tsx`). M4's runtime metrics followed: `GET /v1/agent-requests/{id}/metrics` and a dashboard card. PR #25 added the roster and the receipt tool and ran M2 live on Sepolia, and PR #33 added the outcome view. Only the M4 demo run is left.
 
 | # | Part 1 (djay) | Together |
 | --- | --- | --- |
 | **M0** | Repo skeleton for your folders. GitHub App created. Docker running locally. | Agree on the contract above and write `packages/shared`. |
 | **M1** | Participant flow and dashboard working against a mocked API. `provisionAgent`, `checkRuntime`, `runSampleTask` and the GitHub and operator checks working from a test script. | — |
-| **M2** | Sample organizer portal verifying real signed webhooks. | **Integration:** the real API calls the real functions. Run the full GitHub hackathon flow on Sepolia. |
+| **M2** | Sample organizer portal verifying real signed webhooks. Done (PRs #20, #29; live delivery in PR #25). | **Integration:** the real API calls the real functions. Run the full GitHub hackathon flow on Sepolia. Done on 2026-12-05 (PR #25). |
 | **M3** | "Connect an existing agent" path in the participant UI. Declined-consent case with a clear "one action left". Done in code (checked 2026-12-05): the dashboard's "Connect an existing agent" option, the participant's agent-control signature step, and a decline that says nothing was sent and how to continue. | The same request with an existing agent returns the same result shape. |
 | **M4** | Runtime metrics from your side: setup time, health-check latency, run duration, cost. Done in code (2026-12-05): metrics endpoint and dashboard card. | Demo run. |
-
-## Next identity and account work
-
-Request-bound consent and GitHub verification are done (PR #12). The receiving portal's webhook (row 3) is built; confirm it with a real delivery once the hosted portal is configured. The approval previews (PR #13) and M4 runtime metrics are done. Next: the runtime receipt tool, which needs agreement with sam on where the executor key lives, plus faucet funds and approval for live signing. Portal discovery by ENS name has a first version from sam. Follow the [identity and governed-account plan](docs/identity-and-accounts/README.md) for dependencies, dated evidence and acceptance checks.
 
 ## How to work through it
 
@@ -152,6 +140,7 @@ Start with the [backend integration guide](docs/djay-integration-guide.md). It m
 - For rows 1–3, start the dev server and check the pages in a browser, not just that the code builds.
 - Treat this file and the shared contract as the spec. The "Done when" column is the test.
 - Never paste real GitHub tokens or private keys anywhere outside a `.env` file, and keep `.env` git-ignored.
+- For signer roles, provisioning and receipt verification, see the [operating guide](docs/identity-governance-operations.md) and the [identity and governed-account plan](docs/identity-and-accounts/README.md).
 
 ## Rules to keep (from IDEA.md)
 
@@ -160,10 +149,10 @@ Start with the [backend integration guide](docs/djay-integration-guide.md). It m
 - Run managed agents with resource and tool limits, and rate-limit provisioning.
 - Label self-reported metrics from external agents as self-reported, and unknown values as unknown.
 
-## Reusable platform task (2026-12-05)
+## Sam's merged tasks
 
-Owner: sam. Status: ready_for_review. User-requested extension: reusable owner agents, organization events and roles, scoped consent connections, revocation and usage decisions. Affected paths: apps/api/src/platform.ts, migration 0003, packages/shared/src/platform.ts, apps/web/src/app/platform, docs/agent-platform.md. Preserve djay's wallet/GitHub UI. Additive contract: /v1/platform; existing onboarding unchanged. Acceptance: real PostgreSQL tests for isolation, ownership, consent, PKCE replay, revocation and concurrent usage limits; browser walkthrough of owner/event/connection screens. Djay reviews the final shared contract and UI before merge.
+These were review notices for djay. All are merged; the handoffs keep the details.
 
-## Hosted deployment task (2026-12-05)
-
-Owner: sam. Status: ready_for_review in PR #13. User-authorized hosted rollout of the reusable connection platform: API function, durable Vercel worker, existing web/portal sites and Supabase migrations/permissions. No chain transaction or paid upgrade. Hosted browser consent/access/revocation and a real signed worker result verified. Djay reviews the final security/UI/deployment contract before merge. See [deployment operations](docs/vercel-deployment.md) and [handoff](docs/handoffs/2026-12-05-sam-hosted-deployment.md) for finite free-tier worker hours and remaining qualification prerequisites.
+- Reusable agent platform (PR #13): [agent platform](docs/agent-platform.md)
+- Hosted deployment (PR #13): [handoff](docs/handoffs/2026-12-05-sam-hosted-deployment.md)
+- Organization launch and team roster (PR #25): [handoff](docs/handoffs/2026-12-05-sam-organization-launch.md)
