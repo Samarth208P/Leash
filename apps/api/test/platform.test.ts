@@ -446,6 +446,14 @@ describe.skipIf(!databaseUrl)('Reusable agent platform with real PostgreSQL', ()
     await event();
     expect((await get('/events', token)).json().items).toHaveLength(1);
     expect((await get('/organization/connections', token)).statusCode).toBe(200);
+    const requests = (credential: string) =>
+      app.inject({
+        method: 'GET',
+        url: '/v1/agent-requests?limit=1',
+        headers: headers(credential),
+      });
+    expect((await requests(token)).statusCode).toBe(200);
+    expect((await requests(ownerToken)).statusCode).toBe(401);
     // An organization session is not an owner session, and does not replace the key for integrations.
     expect((await get('/agents', token)).statusCode).toBe(401);
     expect((await post('/tokens/revoke', token, { access_token: 'x'.repeat(43) })).statusCode).toBe(
@@ -457,6 +465,7 @@ describe.skipIf(!databaseUrl)('Reusable agent platform with real PostgreSQL', ()
     await sql`UPDATE organizations SET disabled=false WHERE id=${org.organization_id}`;
     await post('/organization/logout', token, {});
     expect((await get('/events', token)).statusCode).toBe(401);
+    expect((await requests(token)).statusCode).toBe(401);
   });
   it('revokes a single connection token only for its own organization', async () => {
     const c = await connected();

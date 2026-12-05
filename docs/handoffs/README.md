@@ -34,6 +34,8 @@ Set the real PR link before merge when available. The PR's final merger comment 
 
 Current notes:
 
+- [2026-12-05 — djay — dashboard organization session](2026-12-05-djay-dashboard-session.md)
+
 - [2026-12-05 — djay — platform sessions and token revoke](2026-12-05-djay-platform-sessions.md)
 
 - [2026-12-05 — djay — roster proposal](2026-12-05-djay-roster-proposal.md)
