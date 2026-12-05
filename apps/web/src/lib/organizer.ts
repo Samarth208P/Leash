@@ -33,10 +33,9 @@ async function api<T>(
   schema: z.ZodType<T, z.ZodTypeDef, unknown>,
   body?: unknown,
   id?: string,
-  key?: string,
 ): Promise<Reply<T>> {
   try {
-    const credential = key ?? (await cookies()).get(name)?.value;
+    const credential = (await cookies()).get(name)?.value;
     const res = await fetch(base() + '/v1/agent-requests' + path, {
       cache: 'no-store',
       redirect: 'error',
@@ -71,34 +70,47 @@ async function api<T>(
     return fail('Could not reach the onleash API. Please try again.');
   }
 }
+const cookieOptions = {
+  httpOnly: true,
+  sameSite: 'strict' as const,
+  secure: process.env.NODE_ENV === 'production',
+  path: '/dashboard',
+};
+async function organizationSession(path: 'session' | 'logout', credential: string) {
+  return fetch(base() + '/v1/platform/organization/' + path, {
+    method: 'POST',
+    cache: 'no-store',
+    redirect: 'error',
+    signal: AbortSignal.timeout(12000),
+    headers: { Authorization: 'Bearer ' + credential, 'content-type': 'application/json' },
+    body: '{}',
+  });
+}
 export async function connectOrg(key: string) {
   if (typeof key !== 'string' || !key.trim() || key.length > 512)
     return fail('Enter your organization key.');
-  const r = await api(
-    '?limit=1',
-    z.object({ items: z.array(view) }),
-    undefined,
-    undefined,
-    key.trim(),
-  );
-  if (!r.ok) return r;
-  (await cookies()).set(name, key.trim(), {
-    httpOnly: true,
-    sameSite: 'strict',
-    secure: process.env.NODE_ENV === 'production',
-    path: '/dashboard',
-    maxAge: 3600,
-  });
-  return { ok: true as const, data: true };
+  // Exchange the long-lived key once for a one-hour session; only the session reaches the cookie.
+  try {
+    const res = await organizationSession('session', key.trim());
+    if (res.status === 401) return fail('Connect with a valid organization key to continue.');
+    if (res.status === 429) return fail('Too many requests. Wait a moment and retry.');
+    if (!res.ok) return fail('The API rejected this action (' + res.status + '). Please retry.');
+    const parsed = z
+      .object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })
+      .safeParse(await res.json());
+    if (!parsed.success) return fail('The API returned an unexpected response.');
+    (await cookies()).set(name, parsed.data.token, { ...cookieOptions, maxAge: 3600 });
+    return { ok: true as const, data: true };
+  } catch {
+    return fail('Could not reach the onleash API. Please try again.');
+  }
 }
 export async function disconnectOrg() {
-  (await cookies()).set(name, '', {
-    path: '/dashboard',
-    maxAge: 0,
-    httpOnly: true,
-    sameSite: 'strict',
-    secure: process.env.NODE_ENV === 'production',
-  });
+  const jar = await cookies(),
+    session = jar.get(name)?.value;
+  // End the session in Leash too; clear the cookie even if the API is unreachable.
+  if (session) await organizationSession('logout', session).catch(() => undefined);
+  jar.set(name, '', { ...cookieOptions, maxAge: 0 });
   return { ok: true as const, data: true };
 }
 export async function listRequests(cursor?: string) {

@@ -181,7 +181,25 @@ export function buildApp(options: AppOptions) {
     await rateLimit(sql, `org:${id}`, options.organizationRateLimit ?? 60);
     return id;
   };
+  /**
+   * Browser dashboards hold a one-hour organization session (from
+   * `POST /v1/platform/organization/session`) instead of the long-lived key. Routes that a
+   * dashboard calls accept either; integration-only routes keep requiring the key.
+   */
+  const authenticateDashboard = async (authorization: string | undefined) => {
+    if (authorization?.startsWith('Bearer leash_')) return authenticate(authorization);
+    if (!authorization || !/^Bearer [A-Za-z0-9_-]{43}$/.test(authorization))
+      throw new ApiError(401, 'unauthorized', 'A valid organization API key is required');
+    const [session] = await sql<
+      { id: string }[]
+    >`SELECT o.id FROM platform_sessions s JOIN organizations o ON s.owner = 'org:' || o.id::text
+      WHERE s.token_hash = ${sha256(authorization.slice(7))} AND s.expires_at > now() AND NOT o.disabled`;
+    if (!session) throw new ApiError(401, 'unauthorized', 'Your organization session has expired');
+    await rateLimit(sql, `org:${session.id}`, options.organizationRateLimit ?? 60);
+    return session.id;
+  };
   registerPlatform(app, sql, publicUrl.origin, authenticate, {
+    authenticateDashboard,
     verifyOrganization,
     authorizeRateLimit: options.authorizeRateLimit ?? 60,
   });
@@ -334,7 +352,7 @@ export function buildApp(options: AppOptions) {
   });
   app.get('/.well-known/leash-keys', async () => signer.jwks);
   app.post('/v1/agent-requests', async (request, reply) => {
-    const orgId = await authenticate(request.headers.authorization);
+    const orgId = await authenticateDashboard(request.headers.authorization);
     const key = idempotencySchema.parse(request.headers['idempotency-key']);
     const input = createRequestSchema.parse(request.body);
     const hash = sha256(JSON.stringify(input));
@@ -378,7 +396,7 @@ export function buildApp(options: AppOptions) {
     });
   });
   app.get('/v1/agent-requests', async (request) => {
-    const orgId = await authenticate(request.headers.authorization);
+    const orgId = await authenticateDashboard(request.headers.authorization);
     const query = z
       .object({
         limit: z.coerce.number().int().min(1).max(100).default(25),
@@ -402,7 +420,7 @@ export function buildApp(options: AppOptions) {
   });
   app.get<{ Params: { requestId: string } }>('/v1/agent-requests/:requestId', async (request) => {
     const row = await owned(
-      await authenticate(request.headers.authorization),
+      await authenticateDashboard(request.headers.authorization),
       request.params.requestId,
     );
     const view = await requestView(sql, row);
@@ -419,14 +437,17 @@ export function buildApp(options: AppOptions) {
     async (request) =>
       runtimeMetrics(
         sql,
-        await owned(await authenticate(request.headers.authorization), request.params.requestId),
+        await owned(
+          await authenticateDashboard(request.headers.authorization),
+          request.params.requestId,
+        ),
       ),
   );
   app.post<{ Params: { requestId: string } }>(
     '/v1/agent-requests/:requestId/refresh',
     async (request, reply) => {
       const row = await owned(
-        await authenticate(request.headers.authorization),
+        await authenticateDashboard(request.headers.authorization),
         request.params.requestId,
       );
       const key = idempotencySchema.parse(request.headers['idempotency-key']);

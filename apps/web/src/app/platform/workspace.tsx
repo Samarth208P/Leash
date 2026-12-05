@@ -129,7 +129,7 @@ export function PlatformWorkspace() {
 function Workspace() {
   const [tab, setTab] = useState<'owner' | 'organization'>('owner');
   return (
-    <main id="main" className="platform">
+    <main className="platform">
       <h1>Agents with a place to belong.</h1>
       <p>
         Bring an agent once. Connect it to events, tasks and organizations with permissions you can
@@ -227,6 +227,10 @@ function OwnerWorkspace({ owner, signOut }: { owner: string; signOut: () => Prom
                       >
                         Disable agent and its connections
                       </Button>
+                      <p className="platform-muted">
+                        Permanent: a disabled agent can&apos;t be re-enabled, and its key can&apos;t
+                        be registered again.
+                      </p>
                     </div>
                   )}
                 </article>
@@ -831,7 +835,7 @@ function Connect({ eventId, sessionId }: { eventId: string; sessionId: string })
     };
   }, [eventId, sessionId]);
   return (
-    <main id="main" className="platform platform-consent">
+    <main className="platform platform-consent">
       <Link href="/platform">Your agent workspace</Link>
       <h1>Connect your agent.</h1>
       <Notice text={error} error />

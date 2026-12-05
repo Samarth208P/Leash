@@ -45,5 +45,17 @@ export async function useEventResource() {
   }
 }
 export async function disconnectEvent() {
-  (await cookies()).set(connectionCookie, '', { ...cookieOptions, maxAge: 0 });
+  const jar = await cookies(),
+    config = connectionConfig();
+  // Revoke the token in Leash too, so a copied cookie stops working. The connection itself stays;
+  // the owner or organizer revokes that in Leash. Clear the cookie even if this fails.
+  try {
+    const { access_token } = z
+      .object({ access_token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })
+      .parse(JSON.parse(jar.get(connectionCookie)?.value ?? 'null'));
+    if (config) await platformFetch(config, '/tokens/revoke', { access_token });
+  } catch {
+    // Malformed cookie or unreachable API: the token still expires within the hour.
+  }
+  jar.set(connectionCookie, '', { ...cookieOptions, maxAge: 0 });
 }

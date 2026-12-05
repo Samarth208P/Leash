@@ -438,6 +438,65 @@ describe.skipIf(!databaseUrl)('Reusable agent platform with real PostgreSQL', ()
     expect(other.json().allowed).toBe(true);
     expect(await orgBucket()).toBe(before);
   });
+  it('exchanges the organization key for a session that only works on dashboard routes', async () => {
+    const session = await post('/organization/session', org.api_key, {});
+    expect(session.statusCode, session.body).toBe(200);
+    const token = session.json().token as string;
+    expect(session.json().organization_id).toBe(org.organization_id);
+    await event();
+    expect((await get('/events', token)).json().items).toHaveLength(1);
+    expect((await get('/organization/connections', token)).statusCode).toBe(200);
+    const requests = (credential: string) =>
+      app.inject({
+        method: 'GET',
+        url: '/v1/agent-requests?limit=1',
+        headers: headers(credential),
+      });
+    expect((await requests(token)).statusCode).toBe(200);
+    expect((await requests(ownerToken)).statusCode).toBe(401);
+    // An organization session is not an owner session, and does not replace the key for integrations.
+    expect((await get('/agents', token)).statusCode).toBe(401);
+    expect((await post('/tokens/revoke', token, { access_token: 'x'.repeat(43) })).statusCode).toBe(
+      401,
+    );
+    expect((await post('/organization/session', ownerToken, {})).statusCode).toBe(401);
+    await sql`UPDATE organizations SET disabled=true WHERE id=${org.organization_id}`;
+    expect((await get('/events', token)).statusCode).toBe(401);
+    await sql`UPDATE organizations SET disabled=false WHERE id=${org.organization_id}`;
+    await post('/organization/logout', token, {});
+    expect((await get('/events', token)).statusCode).toBe(401);
+    expect((await requests(token)).statusCode).toBe(401);
+  });
+  it('revokes a single connection token only for its own organization', async () => {
+    const c = await connected();
+    const spare = (await post(`/owner/connections/${c.id}/token`, ownerToken, {})).json()
+      .access_token as string;
+    expect(
+      (await post('/tokens/revoke', other.api_key, { access_token: c.token })).statusCode,
+    ).toBe(200);
+    expect((await authorize(c, 'still-valid')).json().allowed).toBe(true);
+    expect((await post('/tokens/revoke', org.api_key, { access_token: c.token })).statusCode).toBe(
+      200,
+    );
+    expect((await authorize(c, 'after-revoke')).statusCode).toBe(403);
+    // Other tokens and the connection itself are untouched.
+    expect((await authorize({ id: c.id, token: spare }, 'spare-token')).json().allowed).toBe(true);
+    expect((await post('/tokens/revoke', org.api_key, { access_token: c.token })).statusCode).toBe(
+      200,
+    );
+  });
+  it('bounds the role name on connection sessions', async () => {
+    const e = await event();
+    const response = await post('/connect-sessions', org.api_key, {
+      event_id: e.id,
+      role: 'R'.repeat(121),
+      redirect_uri: e.redirect_uri,
+      state: randomBytes(32).toString('base64url'),
+      code_challenge: createHash('sha256').update('v').digest('base64url'),
+      code_challenge_method: 'S256',
+    });
+    expect(response.statusCode).toBe(400);
+  });
   it('prunes expired one-time credentials and old rate windows but keeps live ones', async () => {
     const c = await connected();
     const live = await login();

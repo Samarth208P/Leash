@@ -4,7 +4,7 @@ Owner: sam; consumers: djay. Proposed in [PR #4](https://github.com/Samarth208P/
 
 ## Organizations and requests
 
-Send `Authorization: Bearer <organization-key>` for all `/v1` routes. Each query is organization-scoped; a foreign ID or pagination cursor returns 404. Missing/invalid/disabled credentials return 401. Keys are generated locally by the admin CLI and hashed in storage. A shared PostgreSQL quota allows 60 authenticated operations/minute/organization; an additional process-local IP limit is 120/minute. 429 includes `Retry-After`. Trusted-proxy behavior must be explicitly designed before changing it.
+Send `Authorization: Bearer <organization-key>` for all `/v1` routes. The `/v1/agent-requests` routes also accept a one-hour organization session from `POST /v1/platform/organization/session`, so a browser dashboard never holds the key; integrations should keep using the key. Each query is organization-scoped; a foreign ID or pagination cursor returns 404. Missing/invalid/disabled credentials return 401. Keys are generated locally by the admin CLI and hashed in storage. A shared PostgreSQL quota allows 60 authenticated operations/minute/organization; an additional process-local IP limit is 120/minute. 429 includes `Retry-After`. Trusted-proxy behavior must be explicitly designed before changing it.
 
 `POST /v1/agent-requests` requires `Idempotency-Key` (8–128 ASCII letters/digits/`_.:-`). Reusing it with the same parsed input returns the same request and setup link; changed input returns 409. Keys are scoped to the organization. Example body:
 
