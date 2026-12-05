@@ -29,7 +29,7 @@ Follow [identity and governance operations](identity-governance-operations.md) f
 - Dedicated Sepolia issuer/writer permissions, a deployed ResearchReceipt, separate executor/broadcaster/recovery addresses and faucet funds.
 - Manual participant consent plus separate publication/policy approvals. The operator CLI currently uses a loopback wallet RPC supporting typed-data and raw-transaction signing; an ordinary browser wallet connection alone does not supply that RPC. Review and arrange that signer bridge before rehearsal. Do not export a personal key into the application to work around it.
 
-Publish the agent only after verifying the account policy. Resolve its actual child name through the portal, run the repository task and submit that current result's receipt. The current CLI has no public negative-test command; prepare and review the forbidden-target transaction with the same restricted executor before recording. Preserve its mined receipt and distinguish a simulation error from a mined rejection.
+Publish the agent only after verifying the account policy. Resolve its actual child name through the portal, run the repository task and submit that current result's receipt. Run the negative test with `packages/identity/scripts/prove-rejection.mjs`: `--prepare` builds the unsigned forbidden-target transaction for review, and `--broadcast` signs and sends it through the loopback wallet RPC. Do this before recording. Preserve its mined receipt and distinguish a simulation error from a mined rejection.
 
 ## Record and submit later
 
