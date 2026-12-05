@@ -67,4 +67,4 @@ Djay contributed to the initial work split in [PR #1](https://github.com/Samarth
 
 ## Recommendation for the next PR
 
-Djay can run `pnpm demo:review` to inspect the two previews, integrate them into the participant flow and complete request-bound GitHub authorization. Sam should verify parent issuance grants and test journal recovery before enabling hosted writes. Keep live signing disabled until the operator and separate recovery authority approve the exact configuration.
+For the runtime receipt tool, see djay's [proposal](receipt-tool-proposal.md), which is waiting for sam's review. Djay can run `pnpm demo:review` to inspect the two previews, integrate them into the participant flow and complete request-bound GitHub authorization. Sam should verify parent issuance grants and test journal recovery before enabling hosted writes. Keep live signing disabled until the operator and separate recovery authority approve the exact configuration.
