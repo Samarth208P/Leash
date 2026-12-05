@@ -27,12 +27,23 @@ Part 1 is the work you run on your own machine and check by looking at it: the w
 
 | # | Status |
 | --- | --- |
-| 1 | Done: request-bound consent, GitHub App install and RainbowKit wallet connection (PRs #5, #12, #16). Still to confirm the "Done when" end to end with a real wallet and the GitHub App. |
-| 2 | Done in sam's Scout frontend (PR #11). |
-| 3 | Done in code: the portal receives Leash's webhook at `/api/leash/webhook`, verifies both envelopes and admission, and unlocks `/challenge/<request_id>` (djay, 2026-12-05). The hosted portal still needs `LEASH_ORGANIZATION_ID` and `PORTAL_DATABASE_URL` set, then one real delivery to confirm the "Done when". |
-| 4 | Done (PR #12), except `checkRoster`: it exists, but no roster upload contract exists, so `team_membership` stays `unavailable`. djay proposed one in [docs/roster-proposal.md](docs/roster-proposal.md), waiting for sam's review. |
+| 1 | Done: request-bound consent, GitHub App install and RainbowKit wallet connection (PRs #5, #12, #16), restyled with the rest of the web app (PR #28). Still to confirm the "Done when" end to end with a real wallet and the GitHub App. |
+| 2 | Done in sam's Scout frontend (PR #11). The dashboard keeps a one-hour organization session instead of the key (PR #27) and was restyled (PR #28). |
+| 3 | Done in code: the portal receives Leash's webhook at `/api/leash/webhook`, verifies both envelopes and admission, and unlocks `/challenge/<request_id>` (PR #20). PR #29 fixed issues #23 (an authentic failed run now relocks an earlier unlock) and #24 (a receiver without chain configuration replies 503, so the delivery is retried). The hosted portal still needs `LEASH_ORGANIZATION_ID` and `PORTAL_DATABASE_URL` set, then one real delivery to confirm the "Done when". |
+| 4 | Done (PR #12), except `checkRoster`: it exists, but no roster upload contract exists, so `team_membership` stays `unavailable`. djay proposed one in [docs/roster-proposal.md](docs/roster-proposal.md). Waiting for sam's review and answers to its four open questions; no reply yet. |
 | 5 | Done to sam's design (`packages/agent`, `apps/api/src/services/runtime.ts`), accepted by djay on 2026-12-05. One runtime process serves every agent, with a per-request A2A endpoint and an Ed25519 key derived from a runtime seed, so the same `requestId` always gives the same agent. It reads only the approved **public** repository's README, with no model and no GitHub token, so no token can reach a prompt or log. Bounds are request size, concurrency and time limits in the process, not a Docker container per agent. Private repositories, a model and per-agent containers are not built. |
 | 6 | Done to the same design. `runtime` returns `reachable` with latency, or `unreachable` with the reason when the probe fails. `sample_task` runs `repo-summary-v1` and is passed only when an independent reread of the README at the same commit matches the agent's signed summary. There is no model, so there is no cost to report. |
+
+Still open (2026-12-05). Code is left only in the first two items; the rest are confirmations and live runs.
+
+| Item | Kind | Waiting on |
+| --- | --- | --- |
+| Row 4: roster contract and `team_membership` | Code, after agreement | sam's review of the roster proposal |
+| Runtime receipt tool | Code, after agreement | Where the executor key lives (with sam), faucet funds, approval for live signing |
+| Row 1: real-wallet and GitHub App run | Confirmation | Reown project ID and a real-wallet test |
+| Row 3: one real hosted delivery | Configuration, then confirmation | Hosted portal environment |
+| M2: full GitHub hackathon flow on Sepolia | Live run, together | The receipt tool, funds and approval |
+| M4: demo run | Live run, together | M2 |
 
 ## Shared contract
 
