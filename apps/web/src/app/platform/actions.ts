@@ -66,15 +66,23 @@ export async function ownerSignIn(challenge_id: string, signature: string): Prom
 export async function organizationSignIn(key: string): Promise<Reply> {
   if (!/^leash_[A-Za-z0-9_-]{43}$/.test(key))
     return { ok: false, error: 'Enter a valid organization API key.' };
-  const result = await call('/events', 'GET', undefined, key);
-  if (result.ok) (await cookies()).set(orgCookie, key, cookieOptions);
-  return result;
+  // Exchange the long-lived key once for a one-hour session; only the session reaches the cookie.
+  const session = await call('/organization/session', 'POST', {}, key);
+  if (!session.ok) return session;
+  const parsed = z
+    .object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })
+    .safeParse(session.data);
+  if (!parsed.success) return { ok: false, error: 'Unexpected sign-in response.' };
+  (await cookies()).set(orgCookie, parsed.data.token, cookieOptions);
+  return call('/events', 'GET', undefined, parsed.data.token);
 }
 export async function platformSignOut(audience: 'owner' | 'organization') {
   if (audience !== 'owner' && audience !== 'organization') return;
   const jar = await cookies(),
     name = audience === 'owner' ? ownerCookie : orgCookie;
-  if (audience === 'owner') await call('/auth/logout', 'POST', {}, jar.get(name)?.value);
+  const token = jar.get(name)?.value;
+  if (token)
+    await call(audience === 'owner' ? '/auth/logout' : '/organization/logout', 'POST', {}, token);
   jar.set(name, '', { ...cookieOptions, maxAge: 0 });
 }
 export async function platformRead(

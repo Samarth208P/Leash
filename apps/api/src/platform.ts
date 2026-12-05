@@ -81,10 +81,24 @@ export function registerPlatform(
   const owner = async (header?: string) => {
     const [session] = await sql<
       { owner: string }[]
-    >`SELECT owner FROM platform_sessions WHERE token_hash=${sha256(bearer(header))} AND expires_at>now()`;
+    >`SELECT owner FROM platform_sessions WHERE token_hash=${sha256(bearer(header))} AND owner LIKE '0x%' AND expires_at>now()`;
     if (!session) throw new ApiError(401, 'unauthorized', 'Your owner session has expired');
     await rateLimit(sql, `owner:${session.owner}`, 60);
     return session.owner;
+  };
+  /**
+   * Dashboard routes accept a short-lived organization session as well as the organization key,
+   * so a browser never has to hold the long-lived key. Sessions share platform_sessions with an
+   * `org:` subject; owner sessions are wallet addresses and can never match.
+   */
+  const organization = async (header?: string) => {
+    if (header?.startsWith('Bearer leash_')) return authenticateOrg(header);
+    const [session] = await sql<
+      { id: string }[]
+    >`SELECT o.id FROM platform_sessions s JOIN organizations o ON s.owner='org:' || o.id::text WHERE s.token_hash=${sha256(bearer(header))} AND s.expires_at>now() AND NOT o.disabled`;
+    if (!session) throw new ApiError(401, 'unauthorized', 'Your organization session has expired');
+    await rateLimit(sql, `org:${session.id}`, 60);
+    return session.id;
   };
   const event = async (id: string, org?: string) => {
     uuid.parse(id);
@@ -159,6 +173,17 @@ export function registerPlatform(
     await sql`DELETE FROM platform_sessions WHERE token_hash=${sha256(bearer(request.headers.authorization))}`;
     return { ok: true };
   });
+  app.post(prefix + '/organization/session', async (request) => {
+    const org = await authenticateOrg(request.headers.authorization);
+    const token = secret(),
+      expires = new Date(Date.now() + 3600000);
+    await sql`INSERT INTO platform_sessions(token_hash,owner,expires_at) VALUES (${sha256(token)},${'org:' + org},${expires})`;
+    return { token, organization_id: org, expires_at: expires };
+  });
+  app.post(prefix + '/organization/logout', async (request) => {
+    await sql`DELETE FROM platform_sessions WHERE token_hash=${sha256(bearer(request.headers.authorization))} AND owner LIKE 'org:%'`;
+    return { ok: true };
+  });
   app.get(prefix + '/me', async (request) => ({
     owner: await owner(request.headers.authorization),
   }));
@@ -227,14 +252,14 @@ export function registerPlatform(
     return { ok: true };
   });
   app.get(prefix + '/events', async (request) => {
-    const org = await authenticateOrg(request.headers.authorization);
+    const org = await organization(request.headers.authorization);
     const rows = await sql<
       EventRow[]
     >`SELECT e.*,o.name AS organization_name FROM platform_events e JOIN organizations o ON o.id=e.organization_id WHERE organization_id=${org} ORDER BY created_at DESC LIMIT 200`;
     return { items: rows.map(eventView) };
   });
   app.post(prefix + '/events', async (request, reply) => {
-    const org = await authenticateOrg(request.headers.authorization),
+    const org = await organization(request.headers.authorization),
       input = eventInput.parse(request.body);
     const expires = new Date(input.expires_at);
     if (expires <= new Date() || expires.getTime() > Date.now() + 366 * 86400000)
@@ -247,7 +272,7 @@ export function registerPlatform(
     eventView(await event(request.params.id)),
   );
   app.post<{ Params: { id: string } }>(prefix + '/events/:id/close', async (request) => {
-    const org = await authenticateOrg(request.headers.authorization),
+    const org = await organization(request.headers.authorization),
       e = await event(request.params.id, org);
     await sql`UPDATE platform_events SET closed_at=COALESCE(closed_at,now()) WHERE id=${e.id}`;
     return { ok: true };
@@ -257,7 +282,7 @@ export function registerPlatform(
     const input = z
       .object({
         event_id: uuid,
-        role: z.string(),
+        role: z.string().max(120),
         redirect_uri: z.string().max(2048),
         state: z.string().regex(/^[A-Za-z0-9_-]{32,128}$/),
         code_challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
@@ -401,12 +426,12 @@ export function registerPlatform(
     const orgMode = audience === 'organization';
     app.get(prefix + `/${audience}/connections`, async (request) => ({
       items: await connections(
-        await (orgMode ? authenticateOrg : owner)(request.headers.authorization),
+        await (orgMode ? organization : owner)(request.headers.authorization),
         orgMode,
       ),
     }));
     app.get(prefix + `/${audience}/activity`, async (request) => {
-      const subject = await (orgMode ? authenticateOrg : owner)(request.headers.authorization);
+      const subject = await (orgMode ? organization : owner)(request.headers.authorization);
       return {
         items:
           await sql`SELECT d.id,d.connection_id,d.action,d.resource,d.allowed,d.reason,d.created_at FROM platform_decisions d JOIN platform_connections c ON c.id=d.connection_id JOIN platform_agents a ON a.id=c.agent_id JOIN platform_events e ON e.id=c.event_id WHERE ${orgMode ? sql`e.organization_id=${subject}` : sql`a.owner=${subject}`} ORDER BY d.created_at DESC LIMIT 200`,
@@ -415,7 +440,7 @@ export function registerPlatform(
     app.post<{ Params: { id: string } }>(
       prefix + `/${audience}/connections/:id/revoke`,
       async (request) => {
-        const subject = await (orgMode ? authenticateOrg : owner)(request.headers.authorization),
+        const subject = await (orgMode ? organization : owner)(request.headers.authorization),
           id = uuid.parse(request.params.id);
         const rows =
           await sql`UPDATE platform_connections c SET revoked_at=COALESCE(c.revoked_at,now()) FROM platform_agents a,platform_events e WHERE c.id=${id} AND a.id=c.agent_id AND e.id=c.event_id AND ${orgMode ? sql`e.organization_id=${subject}` : sql`a.owner=${subject}`} RETURNING c.id`;
@@ -447,6 +472,17 @@ export function registerPlatform(
       expires = new Date(Math.min(c.expires_at.getTime(), Date.now() + 3600000));
     await sql`INSERT INTO platform_tokens(token_hash,connection_id,expires_at) VALUES (${sha256(token)},${id},${expires})`;
     return { access_token: token, connection_id: id, expires_at: expires };
+  });
+  // Revokes one connection token (RFC 7009 style): always succeeds, so callers learn nothing
+  // about tokens that are unknown, expired or belong to another organization.
+  app.post(prefix + '/tokens/revoke', async (request) => {
+    const org = await authenticateOrg(request.headers.authorization);
+    const { access_token } = z
+      .object({ access_token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })
+      .strict()
+      .parse(request.body);
+    await sql`DELETE FROM platform_tokens t USING platform_connections c, platform_events e WHERE t.token_hash=${sha256(access_token)} AND c.id=t.connection_id AND e.id=c.event_id AND e.organization_id=${org}`;
+    return { ok: true };
   });
   app.post(prefix + '/authorize', async (request) => {
     const org = await decisions.verifyOrganization(request.headers.authorization);
