@@ -227,6 +227,10 @@ function OwnerWorkspace({ owner, signOut }: { owner: string; signOut: () => Prom
                       >
                         Disable agent and its connections
                       </Button>
+                      <p className="platform-muted">
+                        Permanent: a disabled agent can&apos;t be re-enabled, and its key can&apos;t
+                        be registered again.
+                      </p>
                     </div>
                   )}
                 </article>

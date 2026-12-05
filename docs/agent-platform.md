@@ -36,17 +36,19 @@ Usage counts authorization reservations, not model tokens, monetary cost or comp
 
 ## API contract
 
-All paths below start with `/v1/platform`. JSON objects are strict. Organization endpoints use the existing organization bearer key. Owner endpoints use the opaque session returned by wallet sign-in. Responses are `no-store`; do not log bodies, cookies or callback queries. Global and principal rate limits apply. `POST /authorize` has its own budget per connection (60 decisions a minute by default) and does not spend the organization's management bucket, so one busy agent cannot deny the others.
+All paths below start with `/v1/platform`. JSON objects are strict. Organization endpoints use the existing organization bearer key. Dashboard routes (events, close, organization connections, activity and revoke) also accept a one-hour organization session from `POST /organization/session`, so the dashboard keeps only that session in its cookie, never the key. Owner endpoints use the opaque session returned by wallet sign-in. Responses are `no-store`; do not log bodies, cookies or callback queries. Global and principal rate limits apply. `POST /authorize` has its own budget per connection (60 decisions a minute by default) and does not spend the organization's management bucket, so one busy agent cannot deny the others.
 
 | Endpoint | Authority | Behavior |
 | --- | --- | --- |
 | `POST /auth/challenge` | Public | `{address}` returns five-minute `{challenge_id,message,expires_at}` |
 | `POST /auth/verify` | Public | `{challenge_id,signature}` returns one-hour `{token,owner,expires_at}`; one-use EIP-191 EOA signature |
 | `GET /me`, `POST /auth/logout` | Owner | Read owner or delete current session |
+| `POST /organization/session` | Organization key | Returns one-hour `{token,organization_id,expires_at}` for dashboard routes; checked against a disabled organization on every use |
+| `POST /organization/logout` | Organization session | Delete current organization session |
 | `GET /agents` | Owner | Latest 200 owner agents |
 | `POST /agents/challenge` | Owner | `{name,description,endpoint,public_key}` returns metadata-bound challenge |
 | `POST /agents` | Owner | `{challenge_id,signature}`; Ed25519 base64url signature creates registration |
-| `POST /agents/:id/disable` | Owner | Permanently disable registration and future authorizations |
+| `POST /agents/:id/disable` | Owner | Permanently disable registration and future authorizations. The key can't be registered again |
 | `GET /events`, `POST /events` | Organization | List or publish immutable event policy |
 | `GET /events/:id` | Public | Invitation rules and organization display name |
 | `POST /events/:id/close` | Organization | Stop new connections and future authorizations |
@@ -58,6 +60,7 @@ All paths below start with `/v1/platform`. JSON objects are strict. Organization
 | `POST /owner/connections/:id/revoke`, `POST /organization/connections/:id/revoke` | Respective principal | Idempotent revocation checked before future decisions |
 | `POST /owner/connections/:id/limit` | Owner | `{max_calls}` can only reduce total limit |
 | `POST /owner/connections/:id/token` | Owner | Issue a credential to install in the agent, expiring within an hour |
+| `POST /tokens/revoke` | Organization key | `{access_token}` deletes one connection token of this organization. Always `{ok:true}`; the connection and its other tokens stay |
 | `POST /authorize` | Organization and connection token | Atomic permission/resource/expiry/revocation/quota check |
 | `GET /owner/activity`, `GET /organization/activity` | Respective principal | Latest 200 scoped decisions, including denials |
 
@@ -73,7 +76,7 @@ One agent can have one connection per event, including after revocation, prevent
 2. Generate separate random 32-byte verifier and state values, base64url-encoded. Bind them to the initiating browser in a short-lived HttpOnly cookie/server session.
 3. POST `/connect-sessions` with `{event_id,role,redirect_uri,state,code_challenge,code_challenge_method:"S256"}`. The challenge is base64url(SHA-256(verifier)). Open the returned `connect_path` at your trusted Leash web origin in a popup or full-page redirect.
 4. The owner chooses a registered agent and approves the exact policy. The callback carries only `code`, `state` and API issuer `iss`.
-5. Validate state, issuer and browser binding. Exchange the code from your server using the verifier, registered callback and organization key. Keep the token out of URLs and browser JavaScript. It is scoped to one connection/organization, expires within an hour, and has no refresh token.
+5. Validate state, issuer and browser binding. Exchange the code from your server using the verifier, registered callback and organization key. Keep the token out of URLs and browser JavaScript. It is scoped to one connection/organization, expires within an hour, and has no refresh token. When the user disconnects, POST `/tokens/revoke` with it.
 6. Before each protected action POST `/authorize` with `{connection_id,access_token,action,resource}` and a unique `Idempotency-Key` (8–128 identifier characters). Enforce the actual operation only on a successful allow. Fail closed on errors or unavailable Leash. Never reuse the token as a GitHub/model credential.
 7. Persist your action result against the returned decision/operation ID. The result is `{decision_id,allowed,reason,replay}`. Identical retries reuse the reservation; changed payloads conflict. A replay does not permit a second execution. Revocation/expiry overrides old allows. Already-started work needs a separate cancellation/recheck policy.
 
@@ -102,4 +105,4 @@ With an expendable local `TEST_DATABASE_URL`, run `pnpm check`, `pnpm test`, `pn
 
 Migration 0003 adds tables without converting existing request-scoped agents. Existing ENS/Bloxchain approval remains independent. Old builds fail migration readiness after upgrade; roll back using a compatible build retaining the ledger, not by deleting grants or history.
 
-No hosted deployment, live wallet extension, new public identity, public-chain enforcement or sponsor acceptance is claimed. Smart-wallet signatures, organization self-service signup, automatic endpoint discovery, key recovery/rotation, token refresh, approval webhooks, full OAuth/MCP compliance and model-token/cost telemetry are not implemented. Lists are capped at 200; pagination and archival require an operational follow-up. The API and worker processes delete expired challenges, owner sessions, connection tokens, codes, connect sessions and old rate windows about once a minute, an hour after expiry; connections, events and decisions are kept. The example portal supports one pending connection per browser. Its disconnect clears only the browser cookie; revoke in Leash to stop all access.
+No hosted deployment, live wallet extension, new public identity, public-chain enforcement or sponsor acceptance is claimed. Smart-wallet signatures, organization self-service signup, automatic endpoint discovery, key recovery/rotation, token refresh, approval webhooks, full OAuth/MCP compliance and model-token/cost telemetry are not implemented. Lists are capped at 200; pagination and archival require an operational follow-up. The API and worker processes delete expired challenges, owner and organization sessions, connection tokens, codes, connect sessions and old rate windows about once a minute, an hour after expiry; connections, events and decisions are kept. The example portal supports one pending connection per browser. Its disconnect revokes that browser's token in Leash and clears the cookie. The connection stays, and owner-issued tokens keep working until they expire; revoke the connection in Leash to stop all access.
