@@ -38,11 +38,10 @@ Still open (2026-12-05). Only what the ENS and ParticleCS prizes require is left
 
 | Item | Why it is needed | Waiting on |
 | --- | --- | --- |
-| Public rejected action on Sepolia | ParticleCS needs a mined rejection, not a simulation, shown in the video | Its own reviewed scope, run together. The helper and fork test are ready; gas is capped at 0.016 test ETH. Then set `rejected` in `apps/web/src/lib/chain-evidence.ts` from its record |
-| `FEEDBACK.md` and the Builder Feedback Form | ParticleCS requires both | Rewrite `FEEDBACK.md` from the live Sepolia run, then submit the form |
+| `FEEDBACK.md` and the Builder Feedback Form | ParticleCS requires both | `FEEDBACK.md` is written from the live run; submit the form |
 | M4: demo video and submission | Both prizes require them | A 2–4 minute video showing both outcomes, then the ETHGlobal submission |
 
-The M2 flow ran live on Sepolia on 2026-12-05: bootstrap, agent ENS name and ERC-8004 identity, restricted account, receipt and portal admission. Evidence: [onleash-qualified-agent.json](docs/deployments/onleash-qualified-agent.json) and [onleash-operations-live.json](docs/deployments/onleash-operations-live.json).
+The M2 flow ran live on Sepolia on 2026-12-05: bootstrap, agent ENS name and ERC-8004 identity, restricted account, receipt and portal admission. Evidence: [onleash-qualified-agent.json](docs/deployments/onleash-qualified-agent.json) and [onleash-operations-live.json](docs/deployments/onleash-operations-live.json). The public policy rejection mined in block 12277394 and is published in [onleash-policy-rejection.json](docs/deployments/onleash-policy-rejection.json); the evidence page shows it.
 
 ## Shared contract
 

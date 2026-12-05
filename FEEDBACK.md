@@ -19,7 +19,7 @@ One real request was run end to end on 2026-12-05. Evidence: [onleash-qualified-
 - **Governed account:** [`0x2aB9A61374476420A5Af7b86FB0aFa5bF2CC6a81`](https://sepolia.etherscan.io/address/0x2aB9A61374476420A5Af7b86FB0aFa5bF2CC6a81).
 - **Permitted action:** the [research receipt](https://sepolia.etherscan.io/tx/0x5d2929229026b8fd236e8959310955a380b0655de4114155d7de4c94beffd253) mined with exactly one completed inner execution.
 - **Fees:** all ten operational transactions cost 0.0000497 test ETH together.
-- **Rejected action:** not run publicly yet. On a fork, the same restricted authority calling a non-whitelisted target reverts with `TargetNotWhitelisted`. We will add the public transaction here when it runs.
+- **Rejected action:** a [scripted negative test](https://sepolia.etherscan.io/tx/0x7e8dc19f7f03bf03c88971aa54847cab36816559b67154cc3dccf1b3aaeae91e) with the same restricted executor, sent by the broadcaster, calling a target the policy does not allow (the operator address). It mined in block 12277394 and Bloxchain reverted it with `TargetNotWhitelisted`. Replaying the call at that block gives the same error. It is a test, not a decision by the agent.
 
 Gas used by the Bloxchain transactions:
 
@@ -29,6 +29,7 @@ Gas used by the Bloxchain transactions:
 | Configure the guard (allowed target) | 5,313,457 |
 | Configure roles and actions | 14,284,781 |
 | Submit the receipt through the account | 1,623,659 |
+| Rejected call (reverted) | 110,483 |
 
 ## What worked well
 
@@ -45,7 +46,6 @@ Gas used by the Bloxchain transactions:
 
 ## Not covered yet
 
-- The public mined rejection: our evidence for it is still fork-only.
 - Key rotation, automatic fee replacement and deeper reorg monitoring: these are not implemented on our side.
 
 Integration code: [`packages/identity/src/governed.ts`](packages/identity/src/governed.ts), [`contracts/src/ResearchReceipt.sol`](contracts/src/ResearchReceipt.sol), [`contracts/test/BloxchainPolicy.t.sol`](contracts/test/BloxchainPolicy.t.sol) and the [chain integration notes](docs/chain-integration.md).

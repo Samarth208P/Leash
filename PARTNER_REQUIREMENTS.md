@@ -17,7 +17,7 @@ Use current public `@bloxchain/contracts` and `@bloxchain/sdk`, official deploym
 
 - [x] Required packages, official addresses, supported network, and deployed governed Account: SDK 2.0.2, contracts 2.0.0, Sepolia, and account `0x2aB9A61374476420A5Af7b86FB0aFa5bF2CC6a81` ([evidence](docs/deployments/onleash-qualified-agent.json)).
 - [x] Public repository and reproducible setup with on-chain evidence: this repository, [local setup](docs/local-setup.md) and the [deployment records](docs/deployments).
-- [ ] Video showing both execution outcomes. It waits on the public rejection; the [script](docs/demo-video-script.md) is ready.
+- [ ] Video showing both execution outcomes. Both are mined and on the [evidence page](https://onleash-pearl.vercel.app/evidence); the [script](docs/demo-video-script.md) is ready.
 - [ ] Root-level feedback file, submitted form, and submission acknowledgement. [FEEDBACK.md](FEEDBACK.md) is written; the form and submission are not done.
 
 Source for both checklists: [partner prize requirements](https://ethglobal.com/events/agenticmarkets/prizes). Recheck before submission for changes.
@@ -56,7 +56,7 @@ Provisioning retries reuse the same identity and account. Refresh runs re-read c
 
 - [x] **G0 — Validate dependencies:** choose a controlled ENS parent; prove ENSv2 registration/resolution; verify current Bloxchain packages, official network addresses, factory deployment and permission configuration. Record versions and chain IDs. Sepolia is the preferred common network, subject to a successful deployment spike and funding/gas check.
 - [x] **G1 — Complete the product flow:** onboarding, research agent, qualification, identity resolution, governed account configuration, signed result and portal admission.
-- [ ] **G2 — Prove permissions:** successful receipt submission and an on-chain policy rejection using the restricted executor; independently inspect policy and receipts. The receipt is done; the public rejection is pending (fork-tested, and its read-only prepare step passed on 2026-12-05).
+- [x] **G2 — Prove permissions:** successful receipt submission and an on-chain policy rejection using the restricted executor; independently inspect policy and receipts. The [receipt](https://sepolia.etherscan.io/tx/0x5d2929229026b8fd236e8959310955a380b0655de4114155d7de4c94beffd253) and the [rejection](https://sepolia.etherscan.io/tx/0x7e8dc19f7f03bf03c88971aa54847cab36816559b67154cc3dccf1b3aaeae91e) are mined; the rejection was rechecked on chain and replayed at its block ([record](docs/deployments/onleash-policy-rejection.json)).
 - [ ] **G3 — Publish and rehearse:** working hosted demo, public repo and setup instructions, evidence links, limitations, root feedback file, video, and completed sponsor form. Check the live demo from a fresh browser without developer credentials. Done: the hosted demo, the public repository and the evidence links. Pending: the video and the form.
 
 Complete G0–G3 before secondary requester types, fleet management, payments, trading, or additional sponsors. Existing-agent support remains a product goal; prioritize one real provisioning path for the first complete demo.
