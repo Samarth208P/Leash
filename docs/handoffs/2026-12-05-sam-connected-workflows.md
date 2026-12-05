@@ -2,6 +2,8 @@
 
 Owner: sam. Branch: `sam`. Status: ready_for_review; hosted research flow verified. PR: https://github.com/Samarth208P/Leash/pull/25
 
+Update: the later [live qualified-agent handoff](2026-12-05-sam-live-qualified-agent.md) supersedes this document's pending OAuth, operational-role activation, publication and admission items. One reviewed public Sepolia request completed all eight checks and unlocked the actual receiving portal. Public rejection evidence and sponsor submission remain outstanding; the dated preparation history below is retained.
+
 **Please take note — critical change:** wallet-owned organization creation, optional server-managed agent keys and durable authorized research jobs. **Impact:** additive platform APIs, custody disclosures, migration 0004 and deployment compatibility. **Action required:** djay reviews authorization, key isolation and final evidence before merge; apply migration and database hardening before deploying compatible services.
 
 The user requested multiple agents to complete the connected user journey and strengthen the architecture for investors and ETHGlobal judges. Existing work on sam was clean and aligned with origin/sam; origin/main was already integrated. The existing draft PR has no unresolved blocking discussion, but previous README review does not cover these changes.

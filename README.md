@@ -60,7 +60,7 @@ flowchart LR
     G --> H[Verify evidence and decide admission]
 ```
 
-*One reviewed Sepolia request completed this flow on 5 December 2026: live identity, governed receipt, eight qualification checks and an unlocked receiving portal. [Public evidence](docs/deployments/onleash-qualified-agent.json).* 
+*One reviewed Sepolia request completed this flow on 5 December 2026: live identity, governed receipt, eight qualification checks and an unlocked receiving portal. [Public evidence](docs/deployments/onleash-qualified-agent.json).*
 
 | Integration | Its job in Leash | Where to look |
 | --- | --- | --- |
