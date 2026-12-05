@@ -1,0 +1,621 @@
+/* Home: a scroll story in rounded panels. Art is our own Blender renders in /public/art. */
+.home img {
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* Hero ------------------------------------------------------------------------------------- */
+.h-hero {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  min-height: max(640px, 100svh);
+  padding: calc(var(--nav-h) + 40px) clamp(16px, 3vw, 44px) clamp(24px, 3vw, 40px);
+}
+.h-title {
+  align-self: center;
+  display: grid;
+  justify-items: center;
+  gap: 0.02em;
+  font-size: clamp(60px, 13.4vw, 236px);
+  line-height: 0.86;
+  text-transform: uppercase;
+}
+.h-line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1em;
+  white-space: nowrap;
+}
+.h-line .slant {
+  display: inline-flex;
+  gap: 0.22em;
+}
+.w {
+  display: inline-block;
+  overflow: clip;
+  overflow-clip-margin: 0.06em;
+  padding-bottom: 0.02em;
+}
+.w > span {
+  display: inline-block;
+}
+.h-obj {
+  display: block;
+  flex-shrink: 0;
+  width: auto;
+  height: 0.86em;
+}
+.h-obj img {
+  display: block;
+  width: auto;
+  height: 100%;
+}
+.o-agent {
+  height: 1em;
+  margin: -0.08em 0.02em;
+  rotate: -8deg;
+}
+.o-leash {
+  position: relative;
+  z-index: 2;
+  height: 1.5em;
+  margin: -0.34em -0.1em -0.3em -0.06em;
+}
+.o-shield {
+  height: 0.86em;
+  margin-left: 0.12em;
+  rotate: 12deg;
+}
+.o-pass {
+  position: absolute;
+  left: clamp(12px, 5vw, 90px);
+  bottom: clamp(140px, 22vh, 260px);
+  height: clamp(110px, 16vw, 250px);
+  rotate: -16deg;
+}
+.h-drag {
+  cursor: grab;
+  touch-action: pan-y;
+}
+.h-drag:active {
+  cursor: grabbing;
+}
+.h-foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+.h-foot p {
+  max-width: 38ch;
+  font-size: clamp(16px, 1.3vw, 19px);
+  line-height: 1.4;
+}
+.h-foot .actions {
+  margin: 0;
+}
+.h-scroll {
+  display: none;
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  translate: -50% 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.h-scroll::after {
+  content: '';
+  display: block;
+  width: 1px;
+  height: 28px;
+  margin: 6px auto 0;
+  background: #000;
+  transform-origin: top;
+  animation: scroll-cue 1.8s var(--ease-out) infinite;
+}
+@keyframes scroll-cue {
+  0% {
+    scale: 1 0;
+  }
+  50% {
+    scale: 1 1;
+    transform-origin: top;
+  }
+  51% {
+    transform-origin: bottom;
+  }
+  100% {
+    scale: 1 0;
+    transform-origin: bottom;
+  }
+}
+@media (min-width: 1280px) {
+  .h-scroll {
+    display: block;
+  }
+}
+/* Until the entrance runs, the hero waits hidden; it shows on its own if scripts never arrive. */
+@media (prefers-reduced-motion: no-preference) {
+  .h-hero .w > span,
+  .h-hero .h-obj,
+  .h-hero .h-foot > * {
+    visibility: hidden;
+    animation: failsafe 0s 2.5s forwards;
+  }
+}
+@keyframes failsafe {
+  to {
+    visibility: visible;
+  }
+}
+
+/* Features --------------------------------------------------------------------------------- */
+.h-features {
+  padding: clamp(72px, 9vw, 150px) clamp(12px, 2vw, 28px) clamp(40px, 5vw, 80px);
+}
+.h-intro {
+  max-width: 16ch;
+  margin: 0 auto clamp(56px, 7vw, 110px);
+  text-align: center;
+}
+.h-feat + .h-feat {
+  margin-top: clamp(72px, 9vw, 140px);
+}
+.h-card {
+  position: relative;
+  height: clamp(380px, 46vw, 720px);
+  border: 1px solid #000;
+  border-radius: clamp(24px, 2.6vw, 40px);
+  overflow: hidden;
+}
+.h-card.lav {
+  background: var(--sticker-lavender);
+}
+.h-card.mint {
+  background: var(--sticker-mint);
+}
+.h-card.sun {
+  background: var(--sticker-sun);
+}
+/* Flat concentric rings behind the art, cut by the card edge. */
+.h-card::before {
+  content: '';
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 150%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: repeating-radial-gradient(circle, rgb(255 255 255 / 0.34) 0 9%, transparent 9% 18%);
+}
+.h-art {
+  position: absolute;
+  inset: -8% 0;
+  display: grid;
+  place-items: center;
+}
+.f-art {
+  position: absolute;
+  width: auto;
+}
+.f-pass {
+  right: 9%;
+  top: 22%;
+  height: 58%;
+  rotate: 14deg;
+}
+.f-agent {
+  left: 8%;
+  bottom: 14%;
+  height: 46%;
+  rotate: -10deg;
+}
+.f-shield {
+  right: 7%;
+  top: 20%;
+  height: 60%;
+  rotate: 10deg;
+}
+.f-leash {
+  left: 50%;
+  top: 50%;
+  width: min(74%, 980px);
+  translate: -50% -54%;
+  rotate: -6deg;
+}
+.h-feat-copy {
+  display: grid;
+  justify-items: start;
+  gap: 18px;
+  padding: clamp(24px, 3vw, 40px) clamp(4px, 1vw, 12px) 0;
+}
+.h-big {
+  font-size: clamp(48px, 8.6vw, 148px);
+  line-height: 0.86;
+  text-transform: uppercase;
+}
+.h-feat-copy p {
+  max-width: 52ch;
+  font-size: clamp(16px, 1.25vw, 19px);
+}
+
+/* Product mock-ups inside the cards: the real screens, drawn in the page's own type. */
+.mock {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 10px;
+  width: min(420px, 82%);
+  padding: 22px;
+  border: 1px solid #000;
+  border-radius: 28px;
+  background: #fff;
+  font-size: 14px;
+}
+.mock-wide {
+  width: min(560px, 86%);
+  translate: -12% 0;
+}
+.mock-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #000;
+  font-weight: 700;
+}
+.mock-logo {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid #000;
+  border-radius: 50%;
+  background: var(--sticker-sun);
+}
+.mock-logo svg {
+  width: 16px;
+  height: 12px;
+}
+.mock-chip {
+  margin-left: auto;
+  padding: 4px 10px;
+  border: 1px solid #000;
+  border-radius: 20px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.mock-eyebrow {
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.mock-title {
+  font: 400 34px/0.95 var(--display);
+  text-transform: uppercase;
+}
+.mock-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 0 14px;
+  border: 1px solid #000;
+  border-radius: 16px;
+}
+.mock-row > span {
+  color: #3d3d3d;
+}
+.mock-row > b {
+  margin-left: auto;
+}
+.mock-row time {
+  width: 3.2em;
+  color: #3d3d3d;
+  font-size: 12px;
+  text-align: right;
+}
+.mock-agree {
+  border-style: dashed;
+}
+.mock-agree > b {
+  margin-left: 0;
+}
+.mock-tick {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: #000
+    url("data:image/svg+xml,%3Csvg width='14' height='14' viewBox='0 0 14 14' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='m3 7.5 2.6 2.6L11 4.5' stroke='%23fff' fill='none' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center/13px no-repeat;
+}
+.mock-btn {
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  margin-top: 4px;
+  border-radius: 40px;
+  color: #fff;
+  background: #000;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.mock-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid #000;
+  border-radius: 20px;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.mock-state::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border: 1px solid #000;
+  border-radius: 50%;
+}
+.mock-state.ok {
+  background: var(--sky);
+}
+.mock-state.ok::before {
+  background: var(--sticker-mint);
+}
+.mock-state.wait::before {
+  background: var(--sticker-sun);
+}
+.mock-state.no::before {
+  background: var(--sticker-ember);
+}
+.mock-revoke {
+  position: absolute;
+  left: 6%;
+  bottom: 16%;
+  width: min(440px, 80%);
+}
+.mock-toast {
+  justify-self: start;
+  padding: 10px 16px;
+  border-radius: 30px;
+  color: #fff;
+  background: #000;
+  font-weight: 600;
+}
+
+/* Tile rows ---------------------------------------------------------------------------------- */
+.h-tiles {
+  display: grid;
+  gap: var(--gap);
+  margin: var(--gap) calc(var(--gap) * -1) 0;
+  overflow: hidden;
+}
+.h-row {
+  overflow: visible;
+}
+.h-track {
+  display: flex;
+  gap: var(--gap);
+  width: max-content;
+  will-change: transform;
+}
+.h-tile {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  height: clamp(130px, 15vw, 250px);
+  padding: 0 clamp(24px, 3vw, 56px);
+  border-radius: clamp(22px, 2.4vw, 36px);
+}
+.h-tile span {
+  font: 400 clamp(84px, 11vw, 190px) / 0.8 var(--display);
+  text-transform: uppercase;
+  translate: 0 0.04em;
+}
+.h-tile img {
+  height: clamp(112px, 12.8vw, 214px);
+  width: auto;
+}
+.h-tile.sky {
+  background: var(--sticker-blue);
+}
+.h-tile.sun {
+  background: var(--sticker-sun);
+}
+.h-tile.mint {
+  background: var(--sticker-mint);
+}
+.h-tile.lav {
+  background: var(--sticker-lavender);
+}
+.h-tile.blue {
+  background: var(--sky);
+}
+.h-tile.ember {
+  background: var(--sticker-ember);
+}
+
+/* Audiences ---------------------------------------------------------------------------------- */
+.h-sides {
+  padding: clamp(72px, 9vw, 140px) clamp(12px, 2vw, 28px) clamp(16px, 2vw, 28px);
+}
+.h-center {
+  text-align: center;
+  margin-bottom: clamp(40px, 5vw, 80px);
+}
+.h-side-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: clamp(8px, 1vw, 14px);
+}
+.h-side {
+  display: grid;
+  grid-template-rows: auto auto auto 1fr auto;
+  justify-items: start;
+  gap: 12px;
+  min-height: clamp(520px, 44vw, 660px);
+  padding: clamp(22px, 2.4vw, 36px);
+  border: 1px solid #000;
+  border-radius: clamp(24px, 2.6vw, 40px);
+  overflow: hidden;
+  transition: border-radius 360ms var(--ease-out);
+}
+.h-side.sky {
+  background: var(--sky);
+}
+.h-side.mint {
+  background: var(--sticker-mint);
+}
+.h-side.lav {
+  background: var(--sticker-lavender);
+}
+.h-side img {
+  justify-self: center;
+  width: auto;
+  height: clamp(170px, 17vw, 260px);
+  margin: 8px 0 18px;
+  transition:
+    rotate 600ms var(--ease-spring),
+    scale 600ms var(--ease-spring);
+}
+.h-side:hover {
+  border-radius: clamp(36px, 4vw, 64px);
+}
+.h-side:hover img {
+  rotate: -8deg;
+  scale: 1.08;
+}
+.h-side h3 {
+  font-size: clamp(30px, 2.8vw, 44px);
+  text-transform: uppercase;
+}
+.h-side p {
+  max-width: 34ch;
+}
+.h-side .btn {
+  margin-top: 12px;
+}
+
+/* Close ---------------------------------------------------------------------------------------- */
+.h-close {
+  display: grid;
+  justify-items: center;
+  gap: 36px;
+  padding: clamp(110px, 14vw, 220px) 16px;
+  text-align: center;
+}
+.h-close h2 {
+  max-width: 14ch;
+}
+.h-close .actions {
+  justify-content: center;
+  margin: 0;
+}
+.c-art {
+  position: absolute;
+  z-index: -1;
+  width: auto;
+}
+.c-shield {
+  left: 4%;
+  top: 14%;
+  height: clamp(110px, 15vw, 240px);
+  rotate: -14deg;
+}
+.c-agent {
+  right: 5%;
+  bottom: 10%;
+  height: clamp(130px, 18vw, 290px);
+  rotate: 10deg;
+}
+
+/* Small screens -------------------------------------------------------------------------------- */
+@media (max-width: 900px) {
+  .h-side-grid {
+    grid-template-columns: 1fr;
+  }
+  .h-side {
+    min-height: 0;
+  }
+  .mock-wide {
+    translate: 0 0;
+  }
+  .f-shield {
+    right: -6%;
+    top: auto;
+    bottom: 4%;
+    height: 40%;
+  }
+}
+@media (max-width: 600px) {
+  .h-title {
+    font-size: 16.6vw;
+  }
+  .o-shield {
+    height: 0.7em;
+    margin-left: 0.04em;
+  }
+  .o-pass {
+    display: none;
+  }
+  .h-foot {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .h-card {
+    height: 460px;
+  }
+  .mock {
+    padding: 16px;
+    font-size: 13px;
+  }
+  .mock-row {
+    min-height: 40px;
+    padding: 0 10px;
+  }
+  .mock-row time {
+    display: none;
+  }
+  .f-pass,
+  .f-agent {
+    height: 28%;
+  }
+  .f-pass {
+    right: 2%;
+    top: 4%;
+  }
+  .f-agent {
+    left: 2%;
+    bottom: 2%;
+  }
+  .c-shield,
+  .c-agent {
+    opacity: 0.9;
+    height: 90px;
+  }
+  .c-shield {
+    top: 6%;
+  }
+  .c-agent {
+    bottom: 4%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .h-scroll::after {
+    animation: none;
+  }
+  .h-side img {
+    transition: none;
+  }
+}

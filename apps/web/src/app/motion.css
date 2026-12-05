@@ -72,8 +72,7 @@ time {
 
 /* Cards that respond to the pointer. */
 .request,
-.tile,
-.slush-step {
+.tile {
   transition:
     translate var(--base) var(--ease-spring),
     background-color var(--base) var(--ease-out);
@@ -102,26 +101,6 @@ button:focus-visible,
 a:focus-visible,
 summary:focus-visible {
   outline-offset: 2px;
-}
-
-/* Marquee: the strip scrolls continuously. Each copy moves by its own width, so the loop is seamless. */
-.brand-strip {
-  justify-content: flex-start;
-  gap: 0;
-  padding-inline: 0;
-}
-.brand-strip > span {
-  flex-shrink: 0;
-  padding-right: 48px;
-  animation: strip 28s linear infinite;
-}
-.brand-strip:hover > span {
-  animation-play-state: paused;
-}
-@keyframes strip {
-  to {
-    transform: translateX(-100%);
-  }
 }
 
 /* Toast: below the content, sliding up, never over the navigation. */
@@ -257,8 +236,7 @@ select {
   .card,
   .stat,
   .tile,
-  .platform-panel,
-  .slush-step {
+  .platform-panel {
     animation: settle linear both;
     animation-timeline: view();
     animation-range: entry 0% entry 35%;

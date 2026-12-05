@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@fontsource/bowlby-one": "5.3.0",
+    "@fontsource/anton": "5.3.0",
     "@fontsource/inter": "5.3.0",
     "@leash/identity": "workspace:*",
     "@leash/shared": "workspace:*",
