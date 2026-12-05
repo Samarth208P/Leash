@@ -1,6 +1,6 @@
 # Demo video script (2–4 minutes)
 
-ParticleCS requires a 2–4 minute video that shows both a permitted and a rejected onchain action. ENS also needs a live demo link, which the video should point to. Record after the public rejection has run, so the rejected card on the evidence page shows a mined transaction. Use only real values from the run.
+ParticleCS requires a 2–4 minute video that shows both a permitted and a rejected onchain action. ENS also needs a live demo link, which the video should point to. The public rejection mined on 2026-12-05 (block 12277394), so the rejected card on the evidence page shows a mined transaction. Use only real values from the run.
 
 **Pages to have open, in order:**
 

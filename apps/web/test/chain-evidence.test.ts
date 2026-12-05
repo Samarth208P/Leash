@@ -11,9 +11,14 @@ describe('chain evidence', () => {
     expect(chainEvidence.allowed.account).toBe(chainEvidence.account);
   });
 
-  it('shows no rejection until a mined one is recorded', () => {
-    // Flips to the mined record once publish-rejection.mjs writes it.
-    expect(chainEvidence.rejected).toBeNull();
+  it('takes the rejected outcome from the published mined rejection', () => {
+    expect(chainEvidence.rejected).toEqual({
+      transaction_hash: '0x7e8dc19f7f03bf03c88971aa54847cab36816559b67154cc3dccf1b3aaeae91e',
+      block_number: '12277394',
+      decoded_error: 'TargetNotWhitelisted',
+      forbidden_target: '0xab666b18dBAE69184EAc3170EDfA1228837EDC53',
+      fee_paid_wei: '1714475194',
+    });
   });
 
   it('lists every other successful transaction as setup, with readable steps', () => {
