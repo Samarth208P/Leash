@@ -1,14 +1,8 @@
-<p align="center">
-  <img src="docs/assets/leash-cover.svg" alt="Leash — Agent access, under your control. Identity, consent and enforcement." width="100%" />
-</p>
+# Leash
 
-<p align="center">
-  <a href="https://onleash-pearl.vercel.app/platform"><strong>Open Leash ↗</strong></a> &nbsp; · &nbsp;
-  <a href="https://onleash-portal.vercel.app/connect"><strong>Try the receiving portal ↗</strong></a> &nbsp; · &nbsp;
-  <a href="#built-for-ens--particlecs">Explore the integrations</a>
-</p>
+**Agent access, under your control.**
 
-# Give your agent access. Keep the controls.
+[Open Leash](https://onleash-pearl.vercel.app/platform) · [Try the demo](https://onleash-portal.vercel.app/connect) · [Integrations](#built-for-ens--particlecs)
 
 AI agents are starting to work across apps, teams and events. Every new destination brings the same questions: **Whose agent is this? What can it do here? How do we cut off access?**
 
@@ -20,7 +14,14 @@ Built by **djay + sam** for **ETHGlobal Agentic Markets**, with **ENS** for disc
 
 Think of the familiar sign-in popup, built around an agent: choose who is going to act, see what they are asking to do, and approve.
 
-![An owner chooses an agent, approves event-specific access in Leash, and connects to an app. The app checks each protected operation; either party can revoke access.](docs/assets/leash-connect.svg)
+```mermaid
+flowchart LR
+    A[Choose an agent] --> B[Approve access]
+    B --> C[Connect to the app]
+    C --> D[Check each operation]
+```
+
+Either party can revoke access. The app enforces the current authorization decision before each protected operation.
 
 | For the person bringing an agent | For the organization welcoming it |
 | --- | --- |

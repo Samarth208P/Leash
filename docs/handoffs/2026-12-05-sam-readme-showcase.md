@@ -34,3 +34,9 @@ PR: https://github.com/Samarth208P/Leash/pull/25 (draft, unmerged).
 The user rejected the initial artwork as generic. Replaced the decorative ribbon, sticker and button with a compact typographic masthead and simple blue mark. Replaced three colored cards with a sequence diagram: owner consent, receiving-app authorization request, Leash decision and app enforcement. Read frontend-design skill for the revision. No product behavior changes.
 
 Rendered the final pair together at 900px README width using Playwright/headless Edge and visually inspected the screenshot. All 36 relative links/assets still resolve; git diff --check passed. Runtime tests not applicable to this SVG/documentation revision.
+
+## Final simplification after visual feedback
+
+User rejected the revised masthead/sequence artwork too. Removed both SVG assets and the image banner. README now opens with a native Markdown title, one-line description and ordinary links. Replaced the large sequence image with a compact four-step Mermaid flow; the authorization/revocation detail is readable text below it. No custom logo, decorative graphics or image-based text remains.
+
+Validation: all 34 local README links resolve, no SVG references remain, and git diff --check passes. Mermaid source reviewed; GitHub rendering not independently verified. This supersedes the earlier artwork descriptions and screenshot checks. Scope remains documentation only.
