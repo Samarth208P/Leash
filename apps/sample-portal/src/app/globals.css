@@ -198,3 +198,6 @@ body {
   outline: 3px solid #000;
   outline-offset: 3px;
 }
+.portal aside {
+  overflow-wrap: anywhere;
+}

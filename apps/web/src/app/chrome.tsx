@@ -47,10 +47,7 @@ export function ErrorBubble({ text }: { text: string }) {
 export function Chrome({ children }: { children: ReactNode }) {
   const path = usePathname(),
     [msg, set] = useState(''),
-    [seq, bump] = useState(0),
-    [motion, toggle] = useState(true),
-    [tray, open] = useState(false),
-    [pin, choose] = useState('');
+    [seq, bump] = useState(0);
   useEffect(() => {
     function hear(e: Event) {
       set((e as CustomEvent<string>).detail);
@@ -60,7 +57,6 @@ export function Chrome({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('onleash-notice', hear);
   }, []);
   useEffect(() => {
-    if (!motion) return;
     const mm = gsap.matchMedia();
     mm.add('(prefers-reduced-motion: no-preference)', () => {
       const art = document.querySelector('.scout-art'),
@@ -70,9 +66,14 @@ export function Chrome({ children }: { children: ReactNode }) {
       if (band) gsap.from(band, { y: 7, duration: 0.25, ease: 'power3.out' });
     });
     return () => mm.revert();
-  }, [path, motion]);
+  }, [path]);
   return (
-    <div className="shell">
+    <div className={`shell${path === '/' ? ' landing-shell' : ''}`}>
+      <div className="brand-strip">
+        <span>Agent identity. Connected on your terms.</span>
+        <span aria-hidden="true">Agent identity. Connected on your terms.</span>
+        <span aria-hidden="true">Agent identity. Connected on your terms.</span>
+      </div>
       <a className="skip" href="#main">
         Skip to content
       </a>
@@ -81,12 +82,13 @@ export function Chrome({ children }: { children: ReactNode }) {
           <svg viewBox="0 0 76 56" aria-hidden>
             <path d="M1 48C-1 35 26 1 44 1c17 0 29 27 31 43 3 22-21 5-34-9 3-10 5-20 5-25l-3 1C37 41 6 67 1 48Z" />
           </svg>
-          onleash<span className="brandpin">{pin}</span>
+          onleash
         </Link>
         <nav className="pills" aria-label="Main navigation">
           {[
             ['/', 'Home'],
-            ['/dashboard', 'Dashboard'],
+            ['/platform', 'Agent platform'],
+            ['/dashboard', 'Qualification'],
             ['/setup', 'Agent setup'],
             ['/guide', 'Guide'],
           ].map(([href, title]) => (
@@ -101,54 +103,6 @@ export function Chrome({ children }: { children: ReactNode }) {
             </Link>
           ))}
         </nav>
-        <div
-          className="studio"
-          onBlur={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget)) open(false);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              open(false);
-              e.currentTarget.querySelector('button')?.focus();
-            }
-          }}
-        >
-          <button className="btn small" aria-expanded={tray} onClick={() => open(!tray)}>
-            ✧ Stickers
-          </button>
-          {tray && (
-            <div className="stickertray">
-              Scout’s sticker sheet
-              <div>
-                {[
-                  ['✦', 'Spark'],
-                  ['☀', 'Sun'],
-                  ['♥', 'Heart'],
-                  ['', 'Clear'],
-                ].map(([v, n]) => (
-                  <button
-                    key={n}
-                    aria-label={n}
-                    aria-pressed={v === pin}
-                    onClick={() => {
-                      choose(v!);
-                      open(false);
-                    }}
-                  >
-                    {v || '×'}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          <button
-            className="btn small motion"
-            aria-pressed={motion}
-            onClick={() => toggle(!motion)}
-          >
-            Motion {motion ? 'on' : 'off'}
-          </button>
-        </div>
       </header>
       <div id="main" tabIndex={-1}>
         {children}

@@ -42,6 +42,24 @@ Creation returns 201 only for the call that inserts the request; replays, includ
 
 Challenges bind request, audience, chain, role, subject, endpoint and random nonce. They expire after five minutes. A successful control observation is valid for at most one hour. The API persists challenge use, wallet role and check outcomes; races cannot replace a newer challenge's result. Once initial processing starts, participant mutations close. Refreshing an interactive check requires an integration that can perform a fresh check; an old signature is never silently reissued as a fresh observation.
 
+### Operator approvals and withdrawal
+
+A valid setup capability can request separate approvals after operator consent, including after initial processing. Missing runtime configuration or a request without an agent endpoint cannot produce a preview.
+
+| POST suffix | JSON body | Result |
+| --- | --- | --- |
+| `/approvals/{purpose}/preview` | `{}` | Returns `purpose`, `preview`, `typed_data` and `accepted`. The API builds each intent from the stored request and current operator. |
+| `/approvals/{purpose}/accept` | `{signature}` | Requires the consenting operator's EIP-712 signature over the issued challenge. Returns `{accepted:true}`. Restart preview after expiration or a scope change. |
+| `/revoke` | `{statement,signature}` | Requires the original operator's personal signature over the exact withdrawal statement. Returns `{revoked:true}` and closes this request. |
+
+The allowed purposes are `publication` for requested `ens_binding` and `account_policy` for requested `account_policy`. Publication previews include the exact ERC-8004 public metadata, name owner, issuer, writer, destination contracts and expiry. Policy previews show the proposed account, role holders, receipt contract, selector, action bits and timelock. The operator command checks the proposed address against the factory prediction before execution. Approval acceptance never initiates a transaction. Signing requires an authorized wallet session and rechecks current consent. Read-only refreshes can use the signed historical scope after the short signing window expires.
+
+The normal participant detail includes `revocation_statement`. After setup expires, `GET /participant/{setupToken}/revoke` provides just that statement up to the request deadline. Withdrawal stops future signatures, queued checks and queued webhook deliveries, and suppresses the current signed result. It cannot retract a downloaded report, an in-flight network operation, a published record or a previously granted on-chain permission. An on-chain change requires the relevant operator wallet. Start a new request to obtain fresh consent.
+
+### Endpoint proof for connected agents
+
+Serve a UTF-8 JSON document at `<declared-endpoint-path>/.well-known/leash-challenges/<challenge-id>` on the agent's public HTTPS origin. It must have content type `application/json`, at most 4096 bytes, and contain the matching `request_id`, `challenge_id` and base64url `signature`. Use a query-free endpoint. The API verifies the Ed25519 signature on the exact challenge, resolves and pins a public IP, and fetches the document without credentials or redirects. Delete expired proof files.
+
 ## Adapters and durable execution
 
 Storage for these routes is migration `0002_participant_services.sql`: `consent_records`, `github_install_nonces` and `github_installations`. Installation tokens are never stored; they are minted per use and kept out of outcomes and logs.
@@ -60,6 +78,14 @@ Result completion and webhook creation commit together. No in-memory-only queue 
 
 Result payload includes request/organization/reference, agent, every check and timestamp, `run_id`, `latest_run_id`, `issued_at`, `expires_at`, state and `failed_steps`. Result lifetime is at most one hour, capped by the request deadline and observation expiries. A signature is historical evidence, not continuing authorization. `verifyResult` checks trusted JWKS, expected organization/request, expiry, observation age (five-minute default), consent and the receiver's required checks. Receivers decide their freshness threshold and must not accept `unavailable` as success.
 
+The sample receiver allows a previously verified interactive agent-wallet challenge through its signed expiry, capped at one hour from the original observation. A refresh carries that proof forward unchanged. All other required checks retain the receiver's five-minute observation limit.
+
+Before admission, submit `request_id`, `run_id` and the envelope's `signature` to `POST /v1/result-status`. The response contains only `current`. The supplied signature must match the latest completed signed run, the report and request must still be valid, and the organization and consent must remain active. An old run, withdrawal or unknown signature yields `false`. The receiving portal also verifies the report locally against the configured issuer's public keys and checks live identity, account restrictions and the matching research receipt before returning its eligibility decision.
+
 Webhooks POST another signed envelope whose payload contains `delivery_id`, `request_id`, `organization_id`, `created_at` and the signed `result`. `Leash-Delivery-Id` repeats the signed delivery ID; trust the signed value. Verify both envelopes, compare audience/request and deduplicate delivery IDs in the receiver's database. A 2xx acknowledges delivery. Network failures, 408/425/429/5xx retry up to eight total attempts with exponential backoff and jitter; other statuses, including redirects, are terminal. Every retry sends identical bytes and the same delivery ID. A crash after send and before acknowledgement may deliver twice.
 
 Webhook delivery allows public HTTPS hostnames on port 443 only. Every DNS address must be globally routable; the selected address is pinned to the TLS connection with the original SNI/Host. Redirects, private/link-local/loopback/mapped addresses and response-body buffering are disabled. DNS and connection timeouts are bounded. Service deployments should additionally enforce an egress firewall.
+
+## Reusable platform extension
+
+The additive `/v1/platform` contract is specified in [agent platform](agent-platform.md). It introduces owner sessions, reusable agent registrations, event role policies, consent grants, PKCE connection handoffs and authorization usage. Existing onboarding results do not automatically create platform grants or vice versa.

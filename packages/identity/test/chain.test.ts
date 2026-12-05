@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { encodeAbiParameters, encodeEventTopics, type PublicClient, type Hex } from 'viem';
 import { GUARD_CONTROLLER_FUNCTION_SELECTORS } from '@bloxchain/sdk';
 import {
+  confirmIntent,
   identityPublication,
   identityRegistryAbi,
   type TransactionIntent,
@@ -127,6 +128,7 @@ describe('identity publication and current chain evidence', () => {
     const last = () => intents[intents.length - 1]!;
     const client = {
       ccipRead: false,
+      simulateContract: vi.fn(async () => ({ result: 1n })),
       getChainId: async () => 11155111,
       getBlockNumber: async () => 7n,
       getBlock: async () => ({ timestamp: config.nameExpiry - 1000n }),
@@ -159,6 +161,7 @@ describe('identity publication and current chain evidence', () => {
             getOwner: operator,
             tokenURI: publication.uri,
             getExpiry: config.nameExpiry,
+            getResolver: config.resolver,
           }) as Record<string, unknown>
         )[functionName],
       getEnsText: async ({ key }: { key: string }) =>
@@ -170,7 +173,9 @@ describe('identity publication and current chain evidence', () => {
                 registry: `eip155:11155111:${registry}`,
                 agent_id: '1',
               })
-            : agent.endpoint,
+            : key === 'agent-endpoint[a2a]'
+              ? agent.endpoint
+              : null,
     } as unknown as PublicClient;
     const result = await registerIdentity({
       requestId: id,
@@ -181,6 +186,15 @@ describe('identity publication and current chain evidence', () => {
       client,
       execute,
     });
+    expect(
+      vi
+        .mocked(client.simulateContract)
+        .mock.calls.map(([{ account, address, blockNumber }]) => [account, address, blockNumber]),
+    ).toEqual([
+      [operator, registry, 7n],
+      [config.issuer, config.parentRegistry, 7n],
+      ...Array.from({ length: 3 }, () => [config.recordWriter, config.resolver, 7n]),
+    ]);
     expect(intents.map(({ sender, to }) => [sender, to])).toEqual([
       [operator, registry],
       [config.issuer, config.parentRegistry],
@@ -188,6 +202,78 @@ describe('identity publication and current chain evidence', () => {
     ]);
     expect(result.ens_binding.result).toBe('verified');
     expect(result.ens_resolution.result).toBe('verified');
+    expect(vi.mocked(client.simulateContract).mock.calls).toEqual(
+      expect.arrayContaining([
+        [
+          expect.objectContaining({
+            functionName: 'setText',
+            args: [expect.any(String), 'agent-endpoint[a2a]', agent.endpoint],
+          }),
+        ],
+      ]),
+    );
+  });
+  it.each([config.issuer, config.recordWriter])(
+    'refuses to sign any transaction when preflight fails for %s',
+    async (signer) => {
+      const requestId = randomUUID();
+      const agent = {
+        id: requestId,
+        mode: 'provisioned' as const,
+        endpoint: 'https://agent.example',
+        wallets: [],
+      };
+      const publication = identityPublication(requestId, agent, config, 'demo');
+      const execute = Object.assign(vi.fn(), { resume: vi.fn() });
+      const client = {
+        ccipRead: false,
+        getChainId: async () => 11155111,
+        getBlockNumber: async () => 42n,
+        readContract: async () => true,
+        getBlock: async () => ({ timestamp: config.nameExpiry - 1000n }),
+        simulateContract: async ({ account }: { account: string }) => {
+          if (account === signer) throw new Error('grant missing');
+          return { result: 1n };
+        },
+      } as unknown as PublicClient;
+      await expect(
+        registerIdentity({
+          requestId,
+          agent,
+          config,
+          description: 'demo',
+          approvedPublicationDigest: publication.approvalDigest,
+          execute,
+          client,
+        }),
+      ).rejects.toThrow('grant missing');
+      expect(execute).not.toHaveBeenCalled();
+    },
+  );
+  it('rejects a replaced transaction receipt before accepting its registration event', async () => {
+    const hash = ('0x' + 'aa'.repeat(32)) as Hex;
+    const execute = Object.assign(
+      vi.fn(async () => hash),
+      { resume: vi.fn() },
+    );
+    const client = {
+      getChainId: async () => 11155111,
+      waitForTransactionReceipt: async () => ({
+        status: 'success',
+        transactionHash: '0x' + 'bb'.repeat(32),
+      }),
+    } as unknown as PublicClient;
+    await expect(
+      confirmIntent(client, execute, {
+        chain_id: 11155111,
+        operation_id: 'op',
+        sender: operator,
+        to: registry,
+        data: '0x',
+        value: 0n,
+        authorization_digest: hash,
+      }),
+    ).rejects.toThrow('receipt');
   });
   it('requires owner/URI binding and resolves the endpoint freshly, with outage kept unavailable', async () => {
     const agent = {
@@ -205,6 +291,7 @@ describe('identity publication and current chain evidence', () => {
     };
     let owner = operator;
     let endpoint = agent.endpoint;
+    let expiry = config.nameExpiry;
     const client = {
       ccipRead: false,
       getChainId: vi.fn(async () => 11155111),
@@ -216,17 +303,19 @@ describe('identity publication and current chain evidence', () => {
           : functionName === 'ownerOf' || functionName === 'getOwner'
             ? owner
             : functionName === 'getExpiry'
-              ? 1000n
-              : 'approved-uri',
+              ? expiry
+              : functionName === 'getResolver'
+                ? config.resolver
+                : 'approved-uri',
       ),
       getEnsText: vi.fn(async ({ key }: { key: string }) =>
         key.startsWith('agent-registration')
           ? 'attested'
           : key === 'agent-context'
             ? JSON.stringify({
-                name: agent.ens,
-                registry: `eip155:11155111:${registry}`,
                 agent_id: '7',
+                registry: `eip155:11155111:${registry}`,
+                name: agent.ens,
               })
             : endpoint,
       ),
@@ -245,6 +334,12 @@ describe('identity publication and current chain evidence', () => {
       expect(observed.ens_binding.result).toBe('failed');
       expect(observed.ens_resolution.result).toBe('failed');
     }
+    expiry -= 1n;
+    expect(
+      (await verifyIdentity({ client, agent, config, expectedUri: 'approved-uri' })).ens_binding
+        .result,
+    ).toBe('failed');
+    expiry = config.nameExpiry;
     owner = registry;
     expect(
       (await verifyIdentity({ client, agent, config, expectedUri: 'approved-uri' })).ens_binding

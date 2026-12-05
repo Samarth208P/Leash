@@ -1,5 +1,7 @@
 # One discoverable agent and one governed action on Sepolia
 
+For the current implementation and signer commands, see the [identity and governance operating guide](../identity-governance-operations.md). Historical deployment evidence below remains scoped to the stated network and dates.
+
 Local implementation and hosted integration plan for Sam and Djay · 4 December 2026
 
 Read this alongside the [implemented chain helpers and custody limits](../chain-integration.md), [partner acceptance checklist](../../PARTNER_REQUIREMENTS.md), [sam’s plan](../../sam.md) and [djay’s plan](../../djay.md). [PR #10](https://github.com/Samarth208P/Leash/pull/10) implements the typed approvals, separate signer roles and a local end-to-end demonstration. The public HTTP contract is unchanged. The hosted acceptance criteria below remain open.
@@ -16,7 +18,7 @@ pnpm demo:local
 Use `pnpm demo:review` for interactive approval of each preview. Declining stops the execution run. The automated demonstration signs the same previews with disposable wallets.
 
 1. One organizer request and operator are used throughout. A loopback HTTPS agent serves a bounded research skill for two files from the public checkout. The receiving client trusts only its temporary certificate for this connection.
-2. Forge reads Sepolia state at block 12270394. A local preflight predicts the governed account and prepares the temporary name registry and resolver. The operator signs separate publication and policy approvals for that exact intent. PostgreSQL checks eligibility, expiry and replay.
+2. Forge pins a recent Sepolia block for both preview and execution. To reproduce an older run, set LEASH_FORK_BLOCK to its decimal block number and use an RPC that serves that history. A local preflight predicts the governed account and prepares the temporary name registry and resolver. The operator signs separate publication and policy approvals for that exact intent. PostgreSQL checks eligibility, expiry and replay.
 3. The execution simulation starts from the same block. It publishes the approved URI, resolves the ENS name, endpoint and account context, permits the receipt and rejects a different target. The receiving client obtains a fresh signed response from the resolved endpoint and compares the research digest to the accepted receipt.
 4. The API worker signs the result. A receiving verifier checks all seven requested outcomes, the organization, request, freshness and signature. The console prints the location of a Markdown report and signed JSON evidence before closing the endpoint and removing the temporary schema.
 

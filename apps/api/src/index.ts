@@ -18,6 +18,7 @@ const app = buildApp({
   setupSecret: config.LEASH_SETUP_SECRET,
   publicUrl: config.PUBLIC_API_URL,
   logger: true,
+  chainConfig: config,
   adapters,
 });
 const signer = createResultSigner(config.signingKey);

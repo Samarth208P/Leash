@@ -97,6 +97,10 @@ Provisioning is idempotent on `requestId`: retries reuse the same agent, identit
 
 Creation/refresh require Idempotency-Key. Results use versioned Ed25519 envelopes and per-run observation times; webhook retries preserve signed bytes/delivery ID. Read [API v1](docs/api-contract.md), [chain approval and custody](docs/chain-integration.md) and the shared schemas before implementing consumers.
 
+## Identity and governance implementation under review
+
+[PR #13](https://github.com/Samarth208P/Leash/pull/13) integrates the separate publication and policy approval endpoints, signed withdrawal and receiver status check. The [API contract](docs/api-contract.md) defines their wire format. The [operating guide](docs/identity-governance-operations.md) covers signer roles, provisioning, qualification, receipt verification and withdrawal. Earlier milestones below describe the baseline. Do not assume production deployment or public chain evidence.
+
 ## Milestones
 
 ### Merged prerequisite — backend migration readiness
@@ -139,3 +143,11 @@ Review the two implemented approval payloads and per-operation signers with djay
 - Register only public identifiers on-chain. Keep logs, prompts, tokens and private profile data off-chain.
 - Every check carries its own time. Reachability, revocation and expiry are separate fields.
 - Before using a provisioned wallet for funds, write down who owns it, how it's recovered and who can approve a transfer.
+
+## Reusable platform task (2026-12-05)
+
+Owner: sam. Status: ready_for_review. User-requested extension: reusable owner agents, organization events and roles, scoped consent connections, revocation and usage decisions. Affected paths: apps/api/src/platform.ts, migration 0003, packages/shared/src/platform.ts, apps/web/src/app/platform, docs/agent-platform.md. Preserve djay's wallet/GitHub UI. Additive contract: /v1/platform; existing onboarding unchanged. Acceptance: real PostgreSQL tests for isolation, ownership, consent, PKCE replay, revocation and concurrent usage limits; browser walkthrough of owner/event/connection screens. Djay reviews the final shared contract and UI before merge.
+
+## Hosted deployment task (2026-12-05)
+
+Owner: sam. Status: ready_for_review in PR #13. User-authorized hosted rollout of the reusable connection platform: API function, durable Vercel worker, existing web/portal sites and Supabase migrations/permissions. No chain transaction or paid upgrade. Hosted browser consent/access/revocation and a real signed worker result verified. Djay reviews the final security/UI/deployment contract before merge. See [deployment operations](docs/vercel-deployment.md) and [handoff](docs/handoffs/2026-12-05-sam-hosted-deployment.md) for finite free-tier worker hours and remaining qualification prerequisites.

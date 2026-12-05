@@ -34,6 +34,9 @@ Set the real PR link before merge when available. The PR's final merger comment 
 
 Current notes:
 
+- [2026-12-05 — sam — reusable agent connections](2026-12-05-sam-agent-platform.md)
+
+- [Identity and governed receipts](2026-12-04-sam-identity-governance.md)
 - [2026-12-04 — djay — RainbowKit wallet connection](2026-12-04-djay-rainbowkit.md)
 
 - [2026-12-04 — djay — sample portal restyle](2026-12-04-djay-portal-restyle.md)

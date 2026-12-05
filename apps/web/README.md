@@ -17,3 +17,21 @@ Copy `.env.example` to `.env.local`. Set `LEASH_API_URL` on the server and `NEXT
 Run `pnpm --filter @leash/web typecheck`, `pnpm vitest run apps/web` and `pnpm --filter @leash/web build`. To exercise the production browser flow, build the API and web app, set `TEST_DATABASE_URL` to a **local** PostgreSQL instance where the test user may create a temporary database, then run `node apps/web/test/live-frontend.mjs`. Set `BROWSER_CHANNEL=msedge` to use installed Edge. The test creates and removes its own database, key and processes on ports 3190 and 3192.
 
 GitHub installation (optional, server-side only): set `GITHUB_APP_SLUG`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` and `LEASH_GITHUB_STATE_SECRET` (at least 32 random bytes, identical to the API's value). Without all four the GitHub step says the App isn't set up. With them, the participant's "Install the Leash GitHub App" button calls a server action that signs a 15-minute start state, keeps the setup token in an HttpOnly cookie keyed by the state's nonce (the token never goes to GitHub) and redirects to `github.com/apps/{slug}/installations/new`. GitHub returns to `/github/callback` (`src/app/github/callback/route.ts`), which checks the state and cookie, exchanges the OAuth code to confirm the returning GitHub user can see the installation, signs a 5-minute verified state and posts it to the API. The participant lands back on the invitation with a `?github=` status message. Open the page on the same host as the App's callback URL (`127.0.0.1` vs `localhost` matters for the cookie).
+
+After consent, review and sign separate Sepolia publication and policy approvals. Each preview expires after at most five minutes.
+
+## Agent platform
+
+`/platform` contains owner and organization workspaces. `/platform/connect?event=<event-id>` is the hosted consent page; integrations use `?session=<session-id>` for a PKCE callback. Owners sign in using the existing wallet dialog, then prove their agent key. Organization keys stay in HttpOnly cookies; owner sessions last one hour. Only session sign-in uses the owner wallet; agent registration uses an external Ed25519 runtime signature. Use the same `LEASH_API_URL`; no additional web environment variable is needed. See [platform setup](../../docs/agent-platform.md).
+
+After `pnpm build`, run `node apps/web/test/platform-browser.mjs` with a disposable local `TEST_DATABASE_URL` and optionally `BROWSER_CHANNEL=msedge`. It launches ports 3290-3292, uses disposable test wallets, exercises the real API/database and consent popup, and removes its test database. Screenshots go to ignored `artifacts/platform/`. This does not validate an installed wallet extension or hosted deployment.
+
+## Hosted validation
+
+The production workspace is https://onleash-pearl.vercel.app/platform and its API is https://onleash-api.vercel.app. The receiving demo is https://onleash-portal.vercel.app/connect. See [deployment operations](../../docs/vercel-deployment.md) for secrets, quotas, event expiry and remaining qualification prerequisites.
+
+To explicitly exercise the hosted connection flow from PowerShell, set `$env:LEASH_HOSTED_SMOKE='1'` and `$env:BROWSER_CHANNEL='msedge'`, then run `node apps/web/test/hosted-platform.mjs`. It uses disposable signing keys, creates a labeled hosted test agent, performs consent/access/revocation, disables the agent and retains audit history. It does not truncate or drop any hosted data, perform chain writes, prove endpoint liveness or test an installed wallet extension. Screenshots stay in ignored `artifacts/platform/`.
+
+## Visual system
+
+The SLUSH-inspired homepage uses oversized condensed Bowlby One lettering, Inter UI text, pastel sections, black outlined pills and original local ribbon/sticker artwork. `src/app/slush.css` styles the shared chrome and landing composition; `src/app/platform/platform.css` styles the workspace. The reference is [Refero Slush](https://styles.refero.design/style/8b6b547f-a357-4f1b-9842-4579c62dd42b). Its commercial Lateral/Aeonik fonts are not bundled: the existing locally hosted fallbacks remain. Stickers are decorative artwork; the former Stickers and Motion header controls are removed. Animation still respects the device reduced-motion preference.

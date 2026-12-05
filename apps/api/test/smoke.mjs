@@ -8,7 +8,12 @@ import { join } from 'node:path';
 import process from 'node:process';
 import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath, URL } from 'node:url';
-import { connectDatabase, createOrganization, migrate } from '../dist/database.js';
+import {
+  bundledMigrations,
+  connectDatabase,
+  createOrganization,
+  migrate,
+} from '../dist/database.js';
 
 // Exercise the shipped JavaScript entrypoint over HTTP, without tsx resolution or test adapters.
 assert.ok(process.env.TEST_DATABASE_URL, 'TEST_DATABASE_URL is required for the smoke test');
@@ -110,12 +115,12 @@ try {
     assert.equal(waiting, 0, 'Timed-out readiness query must release its database waiter');
   });
   assert.equal((await globalThis.fetch(`${origin}/ready`)).status, 200);
-  await sql`INSERT INTO leash_migrations(version, checksum) VALUES (3, 'future')`;
+  await sql`INSERT INTO leash_migrations(version, checksum) VALUES (${bundledMigrations().length + 1}, 'future')`;
   const drift = await globalThis.fetch(`${origin}/ready`);
   assert.equal(drift.status, 503);
   assert.deepEqual(await drift.json(), { status: 'unavailable' });
   assert.equal((await globalThis.fetch(`${origin}/health`)).status, 200);
-  await sql`DELETE FROM leash_migrations WHERE version = 3`;
+  await sql`DELETE FROM leash_migrations WHERE version = ${bundledMigrations().length + 1}`;
   assert.equal((await globalThis.fetch(`${origin}/ready`)).status, 200);
   assert.equal((await globalThis.fetch(`${origin}/v1/agent-requests`)).status, 401);
   const keys = await (await globalThis.fetch(`${origin}/.well-known/leash-keys`)).json();

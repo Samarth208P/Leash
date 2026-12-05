@@ -10,6 +10,7 @@ import {
   resultPayloadSchema,
   isSuccessfulCheck,
   type CheckName,
+  type CheckOutcome,
   type SignedEnvelope,
 } from '@leash/shared';
 
@@ -70,6 +71,25 @@ export function verifyEnvelope<T>(
   return JSON.parse(Buffer.from(envelope.payload, 'base64url').toString('utf8')) as T;
 }
 
+/** The previously verified interactive proof can be carried forward with its original timestamps. */
+export function currentWalletProof(check: CheckOutcome | undefined, now = Date.now()): boolean {
+  if (
+    !check ||
+    check.result !== 'verified' ||
+    check.method !== 'signed_challenge' ||
+    check.detail?.role !== 'agent_wallet' ||
+    check.detail?.chain_id !== 11155111 ||
+    !check.evidence?.some(
+      (e) =>
+        e.kind === 'challenge_id' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(e.ref),
+    ) ||
+    !check.expires_at
+  )
+    return false;
+  const age = now - Date.parse(check.observed_at);
+  return age >= -5000 && age < 3600000 && Date.parse(check.expires_at) > now;
+}
+
 /** Admission helper: verifies authenticity, audience, freshness, and the receiver's required checks. */
 export function verifyResult(
   envelope: SignedEnvelope,
@@ -80,6 +100,7 @@ export function verifyResult(
     requiredChecks: CheckName[];
     now?: Date;
     maxAgeMs?: number;
+    acceptUnexpiredWalletProof?: boolean;
   },
 ) {
   const payload = resultPayloadSchema.parse(verifyEnvelope(envelope, jwks));
@@ -102,7 +123,9 @@ export function verifyResult(
       !payload.requested_checks.includes(name) ||
       !isSuccessfulCheck(name, check) ||
       Date.parse(check.observed_at) > now + 5000 ||
-      now - Date.parse(check.observed_at) > (expected.maxAgeMs ?? 300_000) ||
+      (name === 'agent_wallet_control' && expected.acceptUnexpiredWalletProof
+        ? !currentWalletProof(check, now)
+        : now - Date.parse(check.observed_at) > (expected.maxAgeMs ?? 300_000)) ||
       (check.expires_at && Date.parse(check.expires_at) <= now)
     )
       throw new Error(`Check is missing, unsuccessful or stale: ${name}`);

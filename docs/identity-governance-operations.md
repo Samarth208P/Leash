@@ -1,0 +1,33 @@
+# Operating one governed research agent
+
+**Please take note — critical change:** separate operator approvals now gate identity publication and account configuration. **Impact:** the API, participant wallet, runtime, receiver, and local signer must agree on the same request, chain and deployment. **Action required:** review signer custody and parent grants with djay before any public testnet write.
+
+## Prepare the services
+
+1. Install the frozen workspace, build the packages, and start local PostgreSQL as described in [local setup](local-setup.md). Use the two ordered migrations from the combined API build. Back up a hosted database before migrating. After a hosted migration, reapply the Supabase grants and RLS script. An older API will reject a database with newer migrations.
+2. Configure the request-bound GitHub App callback, the API signing key, and the trusted origins for the web app and receiver. See [configuration](required-configuration.md) and each app’s environment example. The managed pilot reads a public repository’s README at a specific commit. It still requires active consent and GitHub access for a qualifying run.
+3. Start the [research runtime](../packages/agent/README.md) and set its trusted HTTPS origin on the API. Set separate executor, broadcaster and recovery addresses and the Sepolia RPC in the API environment. These configuration values select the pilot’s authorities across requests. Each account is distinct. Do not share a production executor or recovery key across unrelated tenants without a custody review.
+4. Configure a dedicated child issuer and resolver writer and a reviewed ResearchReceipt deployment with its organizer. The parent administrator must stay outside the application. Check deployment bytecode, organizer, faucet balances and narrow permissions. A grant on a shared resolver may cover other names. Verify its scope before granting it. Use the same trusted receipt address on the API and the receiver.
+5. From the dashboard, create a provision request for the public repository with operator consent, GitHub access, wallet control, ENS binding and resolution, account policy, runtime and sample task checks. The participant connects a wallet, signs the scoped consent, finishes GitHub installation and the requested wallet challenge. The worker provisions a per-request agent. The participant reviews and signs two independent previews in the invitation. An approval expires after at most five minutes. If necessary, reopen the preview and sign the same intent again.
+
+## Apply the approved operations
+
+Run the CLI on the signer’s computer with the intended database and schema. Use `PUBLIC_API_URL` and the same public chain configuration as the API. Set `LEASH_WALLET_RPC` to a trusted loopback HTTP wallet RPC that exposes only the intended Sepolia accounts, supports transaction preparation, `eth_signTransaction` and typed-data signing, and allows the human to review requests. Set `LEASH_MAX_FEE_WEI` to the maximum permitted price per gas unit and `LEASH_RECEIPT_ORGANIZER` to the deployed receipt contract’s organizer. Never place a personal wallet key in a service environment. The API never runs these commands automatically.
+
+| Command from the repository root | Effect |
+| --- | --- |
+| `pnpm --filter @leash/api chain predict <request-uuid> <operator-address>` | Read the deterministic factory address for the account. No wallet required. |
+| `pnpm --filter @leash/api chain account <request-uuid> --broadcast` | Ask the operator to create the approved Sepolia account. |
+| `pnpm --filter @leash/api chain policy <request-uuid> --broadcast` | Ask the operator to approve the restricted policy and the broadcaster to relay it. Verify exact permissions, roles and the receipt target. |
+| `pnpm --filter @leash/api chain publish <request-uuid> --broadcast` | Register approved public metadata and ENS records with the assigned signers, read them back and attach the identity to the request. |
+| `pnpm --filter @leash/api chain authorize <request-uuid> --broadcast` | Ask the receipt organizer to authorize the request’s account until its deadline. |
+| `pnpm --filter @leash/api chain receipt <request-uuid> --broadcast` | Ask the restricted executor to sign the latest fresh, qualified result and the broadcaster to submit it. A caller cannot supply the result hash. |
+| `pnpm --filter @leash/api chain revoke <request-uuid> --broadcast` | Ask the receipt organizer to withdraw this permission. Existing hashes remain public. This withdrawal remains possible after participant consent expires. |
+
+Before sending a receipt, refresh the sample task if its observation is stale. After publication and policy setup, refresh the requested checks from the dashboard to obtain a fresh signed report. The receiver independently verifies the name and token, the account, receipt and current report. A request marked completed alone is insufficient for admission.
+
+## Recovery and withdrawal
+
+- A failed or interrupted operation retains its signed transaction in PostgreSQL. Retry the same command with the same request, configuration and fresh approval. Never remove journal rows to make a retry pass. Reconcile a mined revert with the reviewed intent before attempting a replacement.
+- If the participant withdraws consent, Leash stops new work and retires the current result. The original operator can use the withdrawal section on the invitation until the request deadline, including after setup access expires. A transaction already broadcast cannot be recalled. The organizer can separately revoke the on-chain receipt authorization.
+- The API and runtime can run without any chain signing capability. When prerequisites, test funds, or free hosting capacity are unavailable, leave the affected checks unavailable. No part of this runbook authorizes a mainnet transaction or a paid fallback.

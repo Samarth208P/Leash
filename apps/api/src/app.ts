@@ -1,3 +1,8 @@
+import { registerPlatform } from './platform.js';
+import { acceptApproval, issueApproval, requireApproval } from './services/approvals.js';
+import { loadChainPlan, type ChainPlanConfig } from './services/chain-plan.js';
+import { approvalTypedData } from '@leash/identity';
+import { verifyConsentSignature } from '@leash/operator';
 import { createReadinessCheck } from './readiness.js';
 import { createHmac, randomUUID } from 'node:crypto';
 import Fastify, { LogController } from 'fastify';
@@ -8,6 +13,7 @@ import {
   createRequestSchema,
   refreshSchema,
   walletRoleSchema,
+  type SignedEnvelope,
   type CheckName,
   type CheckOutcome,
 } from '@leash/shared';
@@ -16,6 +22,7 @@ import {
   createChallenge,
   createResultSigner,
   verifyChallenge,
+  verifyResult,
   type Challenge,
 } from '@leash/identity';
 import { bounded, unavailable, type Adapters, type OperationContext } from './adapters.js';
@@ -36,6 +43,7 @@ export interface AppOptions {
   signingKey: string;
   setupSecret: string;
   publicUrl: string;
+  chainConfig?: Omit<ChainPlanConfig, 'PUBLIC_API_URL'>;
   adapters?: Adapters;
   organizationRateLimit?: number;
   logger?: boolean;
@@ -75,6 +83,17 @@ export function consentStatement(row: RequestRow) {
     `Deadline: ${row.deadline.toISOString()}`,
     'I authorize the stated read-only repository onboarding and sharing its check results with this organization.',
     'This statement does not approve public metadata publication or wallet transactions.',
+  ].join('\n');
+}
+function revocationStatement(row: RequestRow, origin: string) {
+  return [
+    'Leash consent withdrawal v1',
+    `Audience: ${origin}`,
+    `Organization: ${row.organization_id}`,
+    `Request: ${row.id}`,
+    `Scope digest (SHA-256): ${row.input_hash}`,
+    'I withdraw onboarding consent. Stop future checks and signing for this request.',
+    'This cannot remove public chain records or undo transactions already sent.',
   ].join('\n');
 }
 export function buildApp(options: AppOptions) {
@@ -155,6 +174,7 @@ export function buildApp(options: AppOptions) {
     await rateLimit(sql, `org:${org.id}`, options.organizationRateLimit ?? 60);
     return org.id;
   };
+  registerPlatform(app, sql, publicUrl.origin, authenticate);
   const owned = async (orgId: string, id: string) => {
     idSchema.parse(id);
     const [row] = await sql<
@@ -163,15 +183,22 @@ export function buildApp(options: AppOptions) {
     if (!row) throw new ApiError(404, 'not_found', 'Request not found');
     return row;
   };
-  const participant = async (token: string) => {
+  const participant = async (token: string, access: 'write' | 'view' | 'withdraw' = 'write') => {
     if (!/^[A-Za-z0-9_-]{43}$/.test(token))
       throw new ApiError(404, 'not_found', 'Setup link not found or expired');
     const [row] = await sql<
       RequestRow[]
     >`SELECT r.* FROM agent_requests r JOIN organizations o ON o.id = r.organization_id
-      WHERE setup_token_hash = ${sha256(token)} AND setup_expires_at > now() AND deadline > now() AND o.disabled = false`;
+      WHERE setup_token_hash = ${sha256(token)} AND (${access === 'withdraw'} OR setup_expires_at > now()) AND deadline > now() AND o.disabled = false`;
     if (!row) throw new ApiError(404, 'not_found', 'Setup link not found or expired');
     await rateLimit(sql, `participant:${row.id}`, 30);
+    if (
+      access === 'write' &&
+      (
+        await sql`SELECT 1 FROM consent_records WHERE request_id=${row.id} AND revoked_at IS NOT NULL`
+      ).length
+    )
+      throw new ApiError(409, 'consent_revoked', 'Consent has been withdrawn');
     return row;
   };
   const context = (row: RequestRow, operation: string, signal: AbortSignal): OperationContext => ({
@@ -202,6 +229,12 @@ export function buildApp(options: AppOptions) {
           'request_locked',
           'Participant actions are closed for this request',
         );
+      if (
+        (
+          await tx`SELECT 1 FROM consent_records WHERE request_id=${row.id} AND revoked_at IS NOT NULL`
+        ).length
+      )
+        throw new ApiError(409, 'consent_revoked', 'Consent has been withdrawn');
       if (proof) {
         const [current] = await tx<
           { data: { challenge_id: string } }[]
@@ -256,6 +289,38 @@ export function buildApp(options: AppOptions) {
     } catch {
       return reply.code(503).send({ status: 'unavailable' });
     }
+  });
+  // The envelope signature proves possession. Never return request or operator details here.
+  app.post('/v1/result-status', async (request, reply) => {
+    const proof = z
+      .object({
+        request_id: idSchema,
+        run_id: idSchema,
+        signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/),
+      })
+      .strict()
+      .parse(request.body);
+    const [match] = await sql<
+      { organization_id: string; result: SignedEnvelope }[]
+    >`SELECT a.organization_id,r.result FROM agent_requests a JOIN organizations o ON o.id=a.organization_id
+      JOIN check_runs r ON r.id=a.latest_run_id AND r.request_id=a.id JOIN consent_records c ON c.request_id=a.id AND c.organization_id=o.id
+      WHERE a.id=${proof.request_id} AND r.id=${proof.run_id} AND r.result->>'signature'=${proof.signature} AND r.state='completed'
+      AND a.state='completed' AND NOT o.disabled AND a.deadline>now() AND c.revoked_at IS NULL AND c.expires_at>now()`;
+    let current = false;
+    if (match) {
+      try {
+        const payload = verifyResult(match.result, signer.jwks, {
+          organizationId: match.organization_id,
+          requestId: proof.request_id,
+          requiredChecks: [],
+          maxAgeMs: Number.POSITIVE_INFINITY,
+        });
+        current = payload.run_id === proof.run_id && payload.state === 'completed';
+      } catch {
+        /* Expired, malformed, or signed by a retired key. */
+      }
+    }
+    return reply.header('Cache-Control', 'no-store').send({ current });
   });
   app.get('/.well-known/leash-keys', async () => signer.jwks);
   app.post('/v1/agent-requests', async (request, reply) => {
@@ -387,7 +452,7 @@ export function buildApp(options: AppOptions) {
     },
   );
   app.get<{ Params: { setupToken: string } }>('/participant/:setupToken', async (request) => {
-    const row = await participant(request.params.setupToken);
+    const row = await participant(request.params.setupToken, 'view');
     const observations = await sql<
       { name: CheckName; outcome: CheckOutcome }[]
     >`SELECT name, outcome FROM participant_checks WHERE request_id = ${row.id}`;
@@ -400,6 +465,7 @@ export function buildApp(options: AppOptions) {
       resource_scope: row.input.resource_scope,
       deadline: row.deadline.toISOString(),
       consent_statement: consentStatement(row),
+      revocation_statement: revocationStatement(row, publicUrl.origin),
       remaining: participantNames.filter(
         (name) =>
           row.input.checks.includes(name) &&
@@ -413,6 +479,116 @@ export function buildApp(options: AppOptions) {
       ),
     };
   });
+  app.get<{ Params: { setupToken: string } }>(
+    '/participant/:setupToken/revoke',
+    async (request) => {
+      const row = await participant(request.params.setupToken, 'withdraw');
+      return { revocation_statement: revocationStatement(row, publicUrl.origin) };
+    },
+  );
+  app.post<{ Params: { setupToken: string } }>(
+    '/participant/:setupToken/revoke',
+    async (request) => {
+      const row = await participant(request.params.setupToken, 'withdraw');
+      const { statement, signature } = consentSchema.omit({ operator: true }).parse(request.body);
+      if (statement !== revocationStatement(row, publicUrl.origin))
+        throw new ApiError(400, 'statement_mismatch', 'Sign the exact withdrawal statement');
+      const signer = await verifyConsentSignature({ statement, signature });
+      if (!signer)
+        throw new ApiError(403, 'operator_required', 'Withdrawal requires the consenting operator');
+      await sql.begin(async (tx) => {
+        await tx`SELECT id FROM agent_requests WHERE id=${row.id} FOR UPDATE`;
+        const [record] = await tx<
+          { revoked_at: Date | null }[]
+        >`SELECT revoked_at FROM consent_records
+        WHERE request_id=${row.id} AND organization_id=${row.organization_id} AND lower(operator)=${signer.toLowerCase()} FOR UPDATE`;
+        if (!record)
+          throw new ApiError(
+            403,
+            'operator_required',
+            'Withdrawal requires the consenting operator',
+          );
+        if (record.revoked_at) return;
+        const now = new Date();
+        const outcome = {
+          result: 'failed',
+          method: 'eip191_consent_withdrawal',
+          observed_at: now.toISOString(),
+          detail: { reason: 'consent_revoked' },
+        };
+        await tx`UPDATE consent_records SET revoked_at=${now} WHERE request_id=${row.id}`;
+        await tx`UPDATE participant_checks SET outcome=${tx.json(outcome)} WHERE request_id=${row.id} AND name='operator_consent'`;
+        await tx`UPDATE check_runs SET state='failed',lease_token=NULL,lease_until=NULL,completed_at=${now}
+        WHERE request_id=${row.id} AND state IN ('queued','running')`;
+        await tx`UPDATE outbox SET state='dead',lease_token=NULL,lease_until=NULL WHERE request_id=${row.id} AND state IN ('pending','delivering')`;
+        // Retain historical envelopes internally. They must no longer be returned as the current result.
+        await tx`UPDATE agent_requests SET state='action_required',latest_run_id=NULL WHERE id=${row.id}`;
+      });
+      return { revoked: true };
+    },
+  );
+  type ApprovalParams = { setupToken: string; purpose: string };
+  const getPlan = async (params: ApprovalParams) => {
+    const purpose = z.enum(['publication', 'account_policy']).parse(params.purpose);
+    const row = await participant(params.setupToken);
+    return loadChainPlan(
+      sql,
+      row,
+      { ...options.chainConfig, PUBLIC_API_URL: publicUrl.origin },
+      purpose,
+    );
+  };
+  app.post<{ Params: ApprovalParams }>(
+    '/participant/:setupToken/approvals/:purpose/preview',
+    async (request) => {
+      z.object({})
+        .strict()
+        .parse(request.body ?? {});
+      const { purpose, preview, scope } = await getPlan(request.params);
+      const challenge = await issueApproval(sql, scope);
+      const data = approvalTypedData(challenge);
+      let accepted = false;
+      try {
+        await requireApproval(sql, scope);
+        accepted = true;
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.code !== 'approval_unavailable') throw error;
+      }
+      return {
+        purpose,
+        preview,
+        accepted,
+        typed_data: {
+          ...data,
+          types: {
+            ...data.types,
+            EIP712Domain: [
+              { name: 'name', type: 'string' },
+              { name: 'version', type: 'string' },
+              { name: 'chainId', type: 'uint256' },
+            ],
+          },
+          message: {
+            ...data.message,
+            issuedAt: data.message.issuedAt.toString(),
+            expiresAt: data.message.expiresAt.toString(),
+          },
+        },
+      };
+    },
+  );
+  app.post<{ Params: ApprovalParams }>(
+    '/participant/:setupToken/approvals/:purpose/accept',
+    async (request) => {
+      const { signature } = z
+        .object({ signature: z.string().regex(/^0x[0-9a-fA-F]{130}$/) })
+        .strict()
+        .parse(request.body);
+      const plan = await getPlan(request.params);
+      await acceptApproval(sql, plan.scope, signature);
+      return { accepted: true };
+    },
+  );
   app.post<{ Params: { setupToken: string } }>(
     '/participant/:setupToken/consent',
     async (request) => {
@@ -546,17 +722,23 @@ export function buildApp(options: AppOptions) {
         if (kind === 'agent' && outcome.result === 'verified') {
           if (!adapters.verifyAgentEndpoint)
             outcome = unavailable('agent_endpoint_verifier_not_configured');
-          else if (
-            !(await bounded((signal) =>
-              adapters.verifyAgentEndpoint!({
-                ...context(row, `agent:${challenge.id}`, signal),
-                endpoint: challenge.endpoint!,
-                challengeId: challenge.id,
-                signature: body.signature,
-              }),
-            ))
-          )
-            outcome = { ...outcome, result: 'failed' };
+          else {
+            try {
+              if (
+                !(await bounded((signal) =>
+                  adapters.verifyAgentEndpoint!({
+                    ...context(row, `agent:${challenge.id}`, signal),
+                    endpoint: challenge.endpoint!,
+                    challengeId: challenge.id,
+                    signature: body.signature,
+                  }),
+                ))
+              )
+                outcome = { ...outcome, result: 'failed' };
+            } catch {
+              outcome = unavailable('agent_endpoint_unavailable');
+            }
+          }
         }
         // The challenge expires quickly; a successful control observation has its own short validity.
         if (outcome.result === 'verified')

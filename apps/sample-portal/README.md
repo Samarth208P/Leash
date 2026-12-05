@@ -1,7 +1,15 @@
-# onleash receiving portal
+# Receiving portal
 
-Owner: djay. The receiving portal verifies exported research-agent envelopes against trusted Ed25519 keys, the receiving organization's expected organization/request IDs, freshness and the research qualification checks. A successful verification concerns the signed observation. It does not register an agent, look up a later run, grant repository access or persist admission.
+The portal resolves an onleash.eth child name from Sepolia without contacting an agent-supplied URL. An optional request ID and expected research hash enable independent account-policy and receipt checks. The signed-report form verifies the issuing key, audience and freshness. A positive eligibility decision additionally requires a completed report, current identity and account state, the approved receipt digest, and a positive status response from the trusted API. It does not grant persistent access to an external organization.
 
-From the root run `pnpm install --frozen-lockfile`, `pnpm build:packages` and `pnpm --filter @leash/sample-portal dev`. Open http://127.0.0.1:3001. Set `LEASH_API_URL` to the trusted API origin. In production use HTTPS. The verifier fetches `/.well-known/leash-keys` from that origin and refuses redirects. Users may upload a JSON file or paste its contents. Never paste private keys.
+Run `pnpm install --frozen-lockfile`, `pnpm build:packages` and `pnpm --filter @leash/sample-portal dev`. Open http://127.0.0.1:3001. Set the trusted API origin, Sepolia RPC and reviewed receipt contract in the server environment using the names in the app's environment example. Outside loopback use HTTPS. No signing wallet, GitHub credential or private key belongs in the portal.
 
-Run `pnpm --filter @leash/sample-portal typecheck` and `pnpm --filter @leash/sample-portal build`. The app uses the existing verification implementation in `@leash/identity`. ENS discovery and governed-account execution remain separate integration boundaries.
+## Connect with Leash integration
+
+`/connect` demonstrates an organization resource guarded by Leash. Set the additional variables in `.env.example`. Create an event whose callback exactly matches `<LEASH_PORTAL_URL>/connect/callback`, whose resource matches `LEASH_EVENT_RESOURCE`, and whose chosen role contains `LEASH_EVENT_ACTION`. The server creates a state/PKCE session, opens the owner consent popup, validates callback state and issuer, exchanges the one-use code, and stores the scoped credential in an HttpOnly cookie. Every resource read calls `/v1/platform/authorize`; errors and denials return no protected content. The example returns a labeled local demonstration resource, not a research result. A production resource handler must also deduplicate operations by decision ID and enforce the actual target/action. Keep the organization key server-only and never log callback queries, cookies or authorization bodies.
+
+The integration reuses Next.js and the existing API. No paid service or new dependency. Test with the [platform browser check](../web/README.md). Reconnect after credential expiry; token refresh and multi-tab connection handoffs are not implemented. Disconnecting the browser clears its cookie; revoke in Leash to stop access everywhere.
+
+## Hosted receiver
+
+The configured production connection demo is https://onleash-portal.vercel.app/connect. It uses the real API and Supabase authorization state. The event has a 20-call-per-agent cap and expires on 2027-01-05 at 00:00 IST; its content remains labeled demonstration content. See [deployment operations](../../docs/vercel-deployment.md) for renewal, configuration and checks. Hosted qualification verification still requires real GitHub, identity, account and receipt evidence; the connection demo does not supply that evidence.

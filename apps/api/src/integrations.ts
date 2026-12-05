@@ -1,7 +1,9 @@
 import type { CheckOutcome } from '@leash/shared';
 import type { Adapters } from './adapters.js';
 import { unavailable } from './adapters.js';
-import { createIdentityClient, verifyOnleashDiscovery } from '@leash/identity';
+import { createChainCheck, type ChainAdapterConfig } from './services/chain-check.js';
+import { createRuntimeAdapters, type RuntimeConfig } from './services/runtime.js';
+import { verifyAgentEndpoint } from './endpoint-proof.js';
 import { recheckConsent, recordConsent } from '@leash/operator';
 import {
   accessMethod,
@@ -14,8 +16,7 @@ import { consentStatement } from './app.js';
 import { sqlParticipantStore, type ParticipantStore } from './participant-store.js';
 import type { Database } from './database.js';
 
-export interface AdapterConfig {
-  LEASH_SEPOLIA_RPC_URL?: string | undefined;
+export interface AdapterConfig extends ChainAdapterConfig, RuntimeConfig {
   GITHUB_APP_ID?: string | undefined;
   githubPrivateKey?: string | undefined;
   LEASH_GITHUB_STATE_SECRET?: string | undefined;
@@ -37,9 +38,7 @@ export function createAdapters(
   config: AdapterConfig,
   deps: { sql?: Database; store?: ParticipantStore; github?: GithubAppApi } = {},
 ): Adapters {
-  const ens = config.LEASH_SEPOLIA_RPC_URL
-    ? createIdentityClient(config.LEASH_SEPOLIA_RPC_URL)
-    : undefined;
+  const chain = createChainCheck(config, deps.sql);
   const store = deps.store ?? (deps.sql ? sqlParticipantStore(deps.sql) : undefined);
   const stateSecret = config.LEASH_GITHUB_STATE_SECRET;
   const github =
@@ -49,17 +48,18 @@ export function createAdapters(
           ? createGithubAppApi({ appId: config.GITHUB_APP_ID, privateKey: config.githubPrivateKey })
           : undefined))
       : undefined;
-  if (!ens && !store) return {};
+  if (!chain && !store) return {};
+  const runtime = createRuntimeAdapters(config, deps.sql, github);
   const adapters: Adapters = {
-    check: async ({ name, agent, requestId, signal }) => {
+    ...(runtime.provisionAgent ? { provisionAgent: runtime.provisionAgent } : {}),
+    ...(deps.sql ? { verifyAgentEndpoint } : {}),
+    check: async (context) => {
+      const { name, requestId, signal } = context;
       signal.throwIfAborted();
-      if (name === 'ens_resolution') {
-        if (!ens) return unavailable('check_adapter_not_configured');
-        if (!agent) return unavailable('agent_unavailable');
-        const outcome = await verifyOnleashDiscovery(ens, agent);
-        signal.throwIfAborted();
-        return outcome;
-      }
+      if (runtime.check && ['sample_task', 'runtime', 'agent_control'].includes(name))
+        return runtime.check(context);
+      if (chain && ['ens_resolution', 'ens_binding', 'account_policy'].includes(name))
+        return chain(context);
       if (name === 'operator_consent' && store) {
         const row = await store.getRequest(requestId);
         if (!row) return unavailable('request_unavailable');

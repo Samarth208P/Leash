@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import {
   createPublicClient,
   http,
@@ -62,17 +63,21 @@ export async function confirmIntent(
   if ((await client.getChainId()) !== SEPOLIA_CHAIN_ID || intent.chain_id !== SEPOLIA_CHAIN_ID)
     throw new Error('Only faucet-funded Sepolia is permitted');
   const hash = await execute(intent);
-  const [transaction, receipt] = await Promise.all([
-    client.getTransaction({ hash }),
-    client.waitForTransactionReceipt({ hash, confirmations: 2, timeout: 120_000 }),
-  ]);
+  const receipt = await client.waitForTransactionReceipt({
+    hash,
+    confirmations: 2,
+    timeout: 120_000,
+  });
+  // viem can follow a replacement. Only the originally authorized transaction proves this step.
+  if (receipt.transactionHash !== hash || receipt.status !== 'success')
+    throw new Error('Transaction receipt does not prove the approved operation');
+  const transaction = await client.getTransaction({ hash });
   if (
     !transaction.to ||
     !isAddressEqual(transaction.to, intent.to) ||
     !isAddressEqual(transaction.from, intent.sender) ||
     transaction.input !== intent.data ||
-    transaction.value !== 0n ||
-    receipt.status !== 'success'
+    transaction.value !== 0n
   )
     throw new Error('Transaction does not prove the approved operation');
   return receipt;
@@ -86,6 +91,7 @@ export const identityRegistryAbi = parseAbi([
 export const ensRegistryAbi = parseAbi([
   'function register(string label,address owner,address registry,address resolver,uint256 roleBitmap,uint64 expiry) returns (uint256)',
   'function getOwner(uint256 anyId) view returns (address)',
+  'function getResolver(string label) view returns(address)',
   'function getExpiry(uint256 anyId) view returns (uint64)',
 ]);
 export const ensResolverAbi = parseAbi(['function setText(bytes name,string key,string value)']);
@@ -121,7 +127,7 @@ export function identityPublication(
   config: IdentityConfig,
   description: string,
 ) {
-  if (!/^[0-9a-f-]{36}$/i.test(requestId) || description.length > 500)
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requestId) || description.length > 500)
     throw new Error('Invalid public identity metadata');
   for (const signer of [config.operator, config.issuer, config.recordWriter])
     if (getAddress(signer) === zeroAddress) throw new Error('Publication signer must be nonzero');
@@ -170,15 +176,13 @@ export async function registerIdentity(input: {
   client: PublicClient;
   execute: TransactionExecutor;
 }): Promise<{ agent: AgentRecord; ens_binding: CheckOutcome; ens_resolution: CheckOutcome }> {
-  const { config, client, execute } = input;
+  const { requestId, client, execute } = input;
+  // Project and snapshot the approved values before the first await. Never publish raw caller data.
+  const config = { ...input.config };
+  const approvedAgent = agentRecordSchema.parse(input.agent);
   if (client.ccipRead !== false)
     throw new Error('CCIP-Read must be disabled for backend resolution');
-  const publication = identityPublication(
-    input.requestId,
-    agentRecordSchema.parse(input.agent),
-    config,
-    input.description,
-  );
+  const publication = identityPublication(requestId, approvedAgent, config, input.description);
   if (publication.approvalDigest !== input.approvedPublicationDigest)
     throw new Error('Public metadata approval does not match');
   if ((await client.getChainId()) !== SEPOLIA_CHAIN_ID)
@@ -194,10 +198,70 @@ export async function registerIdentity(input: {
   const latest = await client.getBlock();
   if (config.nameExpiry <= latest.timestamp || config.nameExpiry > latest.timestamp + 366n * 86400n)
     throw new Error('Name expiry must be within one year');
+  const issuanceArgs = [
+    publication.label,
+    config.operator,
+    zeroAddress,
+    config.resolver,
+    (1n << 16n) | (1n << 24n),
+    config.nameExpiry,
+  ] as const;
+  const recordsFor = (agentId: bigint) => ({
+    [registryVerificationKey(SEPOLIA_CHAIN_ID, config.registry, agentId.toString())]: '1',
+    'agent-endpoint[a2a]': publication.endpoint,
+    'agent-context': JSON.stringify({
+      name: publication.name,
+      registry: `eip155:${SEPOLIA_CHAIN_ID}:${config.registry}`,
+      agent_id: agentId.toString(),
+      ...(approvedAgent.governed_account && { governed_account: approvedAgent.governed_account }),
+    }),
+  });
+  const dnsName = toHex(packetToBytes(publication.name));
+  const simulateText = (key: string, value: string, blockNumber: bigint) =>
+    client.simulateContract({
+      account: config.recordWriter,
+      address: config.resolver,
+      abi: ensResolverAbi,
+      functionName: 'setText',
+      args: [dnsName, key, value],
+      blockNumber,
+    });
+
+  // Skip fresh-mint preflight when resuming a signed mint. The name may already be registered
+  // by this request. Re-submitting identical journaled transactions reconciles that case.
+  const fresh = !(await execute.resume(`${requestId}:erc8004`, publication.approvalDigest));
+  let simulatedId: bigint | undefined;
+  if (fresh) {
+    const blockNumber = await client.getBlockNumber();
+    const [mint] = await Promise.all([
+      client.simulateContract({
+        account: config.operator,
+        address: config.registry,
+        abi: identityRegistryAbi,
+        functionName: 'register',
+        args: [publication.uri],
+        blockNumber,
+      }),
+      client.simulateContract({
+        account: config.issuer,
+        address: config.parentRegistry,
+        abi: ensRegistryAbi,
+        functionName: 'register',
+        args: issuanceArgs,
+        blockNumber,
+      }),
+    ]);
+    simulatedId = mint.result;
+    await Promise.all(
+      Object.entries(recordsFor(simulatedId)).map(([key, value]) =>
+        simulateText(key, value, blockNumber),
+      ),
+    );
+  }
   const evidence: { kind: string; ref: string }[] = [];
   const transaction = async (step: string, sender: Address, to: Address, data: Hex) => {
     const receipt = await confirmIntent(client, execute, {
-      operation_id: `${input.requestId}:${step}`,
+      operation_id: `${requestId}:${step}`,
       authorization_digest: publication.approvalDigest,
       chain_id: SEPOLIA_CHAIN_ID,
       sender,
@@ -245,31 +309,15 @@ export async function registerIdentity(input: {
     encodeFunctionData({
       abi: ensRegistryAbi,
       functionName: 'register',
-      args: [
-        publication.label,
-        config.operator,
-        zeroAddress,
-        config.resolver,
-        (1n << 16n) | (1n << 24n),
-        config.nameExpiry,
-      ],
+      args: issuanceArgs,
     }),
   );
-  const verificationKey = registryVerificationKey(
-    SEPOLIA_CHAIN_ID,
-    config.registry,
-    agentId.toString(),
-  );
-  const records: Record<string, string> = {
-    [verificationKey]: '1',
-    'agent-endpoint[A2A]': publication.endpoint,
-    'agent-context': JSON.stringify({
-      name: publication.name,
-      registry: `eip155:${SEPOLIA_CHAIN_ID}:${config.registry}`,
-      agent_id: agentId.toString(),
-      ...(input.agent.governed_account ? { governed_account: input.agent.governed_account } : {}),
-    }),
-  };
+  const records = recordsFor(agentId);
+  if (fresh && simulatedId !== agentId) {
+    // Concurrent mints can change the registration key, which can have a distinct setter grant.
+    const key = registryVerificationKey(SEPOLIA_CHAIN_ID, config.registry, agentId.toString());
+    await simulateText(key, '1', await client.getBlockNumber());
+  }
   for (const [key, value] of Object.entries(records))
     await transaction(
       `ens-text:${key}`,
@@ -278,11 +326,11 @@ export async function registerIdentity(input: {
       encodeFunctionData({
         abi: ensResolverAbi,
         functionName: 'setText',
-        args: [toHex(packetToBytes(publication.name)), key, value],
+        args: [dnsName, key, value],
       }),
     );
   const agent: AgentRecord = {
-    ...input.agent,
+    ...approvedAgent,
     ens: publication.name,
     registry: {
       chain_id: SEPOLIA_CHAIN_ID,
@@ -348,7 +396,7 @@ export async function verifyIdentity({
         universalResolverAddress: config.universalResolver,
         blockNumber,
       });
-    const [owner, uri, binding, endpoint, contextText, nameOwner, expiry, block] =
+    const [owner, uri, binding, endpoint, contextText, nameOwner, expiry, resolver, block] =
       await Promise.all([
         client.readContract({
           address: config.registry,
@@ -367,7 +415,7 @@ export async function verifyIdentity({
         readText(
           registryVerificationKey(SEPOLIA_CHAIN_ID, config.registry, agent.registry.agent_id),
         ),
-        readText('agent-endpoint[A2A]'),
+        readText('agent-endpoint[a2a]'),
         readText('agent-context'),
         client.readContract({
           address: config.parentRegistry,
@@ -383,34 +431,55 @@ export async function verifyIdentity({
           args: [BigInt(labelhash(label))],
           blockNumber,
         }),
+        client.readContract({
+          address: config.parentRegistry,
+          abi: ensRegistryAbi,
+          functionName: 'getResolver',
+          args: [label],
+          blockNumber,
+        }),
         client.getBlock({ blockNumber }),
       ]);
     const bindingValid =
       isAddressEqual(owner, config.operator) &&
       isAddressEqual(nameOwner, config.operator) &&
+      isAddressEqual(resolver, config.resolver) &&
+      expiry === config.nameExpiry &&
       expiry > block.timestamp &&
+      expiry > BigInt(Math.floor(Date.now() / 1000)) &&
       uri === expectedUri &&
       !!binding;
-    const expectedContext = JSON.stringify({
-      name: agent.ens,
+    const expectedContext = {
+      name: normalized,
       registry: `eip155:${SEPOLIA_CHAIN_ID}:${config.registry}`,
       agent_id: agent.registry.agent_id,
-      ...(agent.governed_account ? { governed_account: agent.governed_account } : {}),
-    });
+      ...(agent.governed_account && { governed_account: agent.governed_account }),
+    };
+    let contextMatches = false;
+    if (contextText && contextText.length <= 4096) {
+      try {
+        contextMatches = isDeepStrictEqual(JSON.parse(contextText), expectedContext);
+      } catch {
+        /* malformed public metadata fails the check */
+      }
+    }
     const resolutionValid =
       bindingValid &&
       !!endpoint &&
       endpoint === agent.endpoint &&
       httpsUrlSchema.safeParse(endpoint).success &&
-      contextText === expectedContext;
+      contextMatches;
+    const expiresAt = new Date(Math.min(Date.now() + 300_000, Number(expiry) * 1000)).toISOString();
     const evidence = [{ kind: 'block', ref: `eip155:${SEPOLIA_CHAIN_ID}:${blockNumber}` }];
     return {
       ens_binding: {
         ...outcome(bindingValid ? 'verified' : 'failed', 'registry_and_name_readback'),
+        ...(bindingValid && { expires_at: expiresAt }),
         evidence,
       },
       ens_resolution: {
         ...outcome(resolutionValid ? 'verified' : 'failed', 'universal_resolver_readback'),
+        ...(resolutionValid && { expires_at: expiresAt }),
         evidence,
       },
     };

@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 import { createRequire } from 'node:module';
 import { setTimeout as delay } from 'node:timers/promises';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { chromium, expect } from '@playwright/test';
 import { connectDatabase, createOrganization, migrate } from '../../api/dist/database.js';
 const url = new URL(process.env.TEST_DATABASE_URL ?? '');
@@ -65,6 +66,9 @@ try {
     PUBLIC_API_URL: apiOrigin,
     HOST: '127.0.0.1',
     PORT: '3192',
+    LEASH_ENS_ISSUER_ADDRESS: '0x1000000000000000000000000000000000000001',
+    LEASH_ENS_WRITER_ADDRESS: '0x1000000000000000000000000000000000000002',
+    LEASH_RECEIPT_ADDRESS: '0x1000000000000000000000000000000000000003',
   });
   await ready(apiOrigin + '/ready', api);
   const server = start(
@@ -85,8 +89,6 @@ try {
   );
   const p = await browser.newPage();
   await p.goto(origin);
-  await p.getByRole('button', { name: 'Stickers' }).click();
-  await p.getByRole('button', { name: 'Spark', exact: true }).click();
   await p.getByRole('link', { name: 'Create a request', exact: false }).first().click();
   await p.getByText('Workspace connection', { exact: true }).click();
   await p.getByLabel('Organization key').fill(org.api_key);
@@ -104,22 +106,106 @@ try {
   await p.getByRole('link', { name: 'Open evidence report' }).click();
   await p.getByRole('button', { name: 'Download result' }).click();
   await expect(p.locator('.bubble')).toContainText('has not been issued');
+  const operator = privateKeyToAccount(generatePrivateKey());
+  const endpoint = apiOrigin + new URL(setup).pathname;
+  const view = await (await globalThis.fetch(endpoint)).json();
+  const signature = await operator.signMessage({ message: view.consent_statement });
+  const consent = await globalThis.fetch(endpoint + '/consent', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      statement: view.consent_statement,
+      signature,
+      operator: operator.address,
+    }),
+  });
+  assert.equal(consent.status, 200);
+  // Isolate the wallet UI from external provisioning. The API issues and verifies real typed signatures.
+  await sql`INSERT INTO agents(request_id,record) VALUES (${view.request_id},${sql.json({
+    id: 'browser-agent',
+    mode: 'provisioned',
+    wallets: [],
+    endpoint: 'https://example.invalid/agent',
+    governed_account: {
+      chain_id: 11155111,
+      address: '0x1000000000000000000000000000000000000004',
+      operator: operator.address,
+      executor: '0x1000000000000000000000000000000000000005',
+      broadcaster: '0x1000000000000000000000000000000000000006',
+      recovery: '0x1000000000000000000000000000000000000007',
+    },
+  })})`;
+  await p.exposeFunction('signTestTypedData', async (raw) =>
+    operator.signTypedData(JSON.parse(raw)),
+  );
+  await p.addInitScript((address) => {
+    globalThis.ethereum = {
+      isMetaMask: true,
+      on() {},
+      removeListener() {},
+      request: async ({ method, params }) => {
+        if (method === 'eth_accounts' || method === 'eth_requestAccounts') return [address];
+        if (method === 'eth_chainId') return '0xaa36a7';
+        if (method === 'eth_signTypedData_v4') return globalThis.signTestTypedData(params[1]);
+        if (method === 'wallet_requestPermissions' || method === 'wallet_getPermissions') return [];
+        throw Error('Unsupported test wallet request ' + method);
+      },
+    };
+  }, operator.address);
   await p.goto(setup);
   await expect(p.getByRole('heading', { name: 'Review your setup request.' })).toBeVisible();
   await expect(p.getByText('onleash/research', { exact: true }).first()).toBeVisible();
+  const connect = p.getByRole('button', { name: 'Connect a wallet' });
+  if (await connect.isVisible()) {
+    await connect.click();
+    await p.getByRole('button', { name: 'Browser Wallet', exact: false }).click();
+  }
+  for (const title of ['Publish agent identity', 'Approve account permissions']) {
+    const card = p.locator('section.card').filter({ has: p.getByRole('heading', { name: title }) });
+    await card.getByRole('button', { name: 'Review details' }).click();
+    await card.getByRole('button', { name: 'Sign this approval' }).click();
+    await expect(card.getByRole('status')).toHaveText('Signature recorded.');
+  }
   await p.goto(origin + '/dashboard');
   await expect(p.getByText('Scout research')).toBeVisible();
   await p.setViewportSize({ width: 390, height: 844 });
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await p.getByRole('combobox').selectOption('completed');
   await expect(p.getByText('No requests match your filters.')).toBeVisible();
+  const portalDir = fileURLToPath(new URL('../../sample-portal/', import.meta.url));
+  const portal = start(
+    [
+      createRequire(import.meta.url).resolve('next/dist/bin/next'),
+      'start',
+      '-H',
+      '127.0.0.1',
+      '-p',
+      '3191',
+    ],
+    portalDir,
+    { LEASH_API_URL: apiOrigin, LEASH_SEPOLIA_RPC_URL: '' },
+  );
+  await ready('http://127.0.0.1:3191', portal);
+  const receiver = await browser.newPage();
+  await receiver.goto('http://127.0.0.1:3191');
+  await receiver.getByLabel('ENS name').fill('unissued.onleash.eth');
+  await receiver.getByRole('button', { name: 'Look up agent' }).click();
+  await expect(receiver.getByRole('status')).toContainText('not configured');
+  await receiver.getByLabel('Expected organization ID').fill(org.organization_id);
+  await receiver.getByLabel('Expected request ID').fill(view.request_id);
+  await receiver.getByLabel('Signed envelope').fill('{}');
+  await receiver.getByRole('button', { name: 'Verify signed result' }).click();
+  await expect(receiver.locator('main').getByRole('alert')).toContainText(
+    'Could not verify the report',
+  );
+  await receiver.close();
   api.kill();
   await new Promise((r) => api.once('exit', r));
   await p.getByRole('button', { name: 'Reload' }).click();
   await expect(p.locator('.bubble')).toContainText('Could not reach');
   await expect(p.getByRole('link', { name: 'New request' })).toBeVisible();
   globalThis.console.log(
-    'Passed real organization login, creation, scoped detail/list, participant invitation, report, mobile filtering and offline bubble.',
+    'Passed organizer workflow, wallet approval previews and signatures, receiver failure states, mobile filters, and API outage handling.',
   );
 } finally {
   await browser?.close();

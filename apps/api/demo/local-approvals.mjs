@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { URL } from 'node:url';
 import process from 'node:process';
-import { recoverMessageAddress, keccak256, toHex, getAddress } from 'viem';
+import { keccak256, toHex, getAddress } from 'viem';
 import { startLocalAgent } from './local-agent.mjs';
 import { runOnce } from '../dist/worker.js';
 import { verifyResult, createResultSigner } from '@leash/identity';
@@ -17,6 +17,7 @@ import {
   identityPublication,
   onleashIdentityConfig,
 } from '@leash/identity';
+import { createAdapters } from '../dist/integrations.js';
 import { buildApp } from '../dist/app.js';
 import { connectDatabase, createOrganization, migrate } from '../dist/database.js';
 import { acceptApproval, issueApproval, requireApproval } from '../dist/services/approvals.js';
@@ -56,18 +57,7 @@ const app = buildApp({
   publicUrl: origin,
   setupSecret: randomBytes(32).toString('hex'),
   signingKey,
-  adapters: {
-    verifyConsent: async ({ statement, signature }) => {
-      const signer = await recoverMessageAddress({ message: statement, signature });
-      assert.equal(signer, operator.address);
-      return {
-        result: 'verified',
-        method: 'local_eip191',
-        observed_at: new Date().toISOString(),
-        evidence: [{ kind: 'operator_address', ref: signer }],
-      };
-    },
-  },
+  adapters: createAdapters({}, { sql }),
 });
 let created = false;
 try {
@@ -125,7 +115,7 @@ try {
     assert.equal(rows.length, 1, 'Expected one fork evidence field: ' + label);
     return rows[0].slice(label.length + 2).split(' ')[0];
   }
-  const plan = useFork ? simulateFork({ ...forkParams, LEASH_LOCAL_PREVIEW: '1' }) : null;
+  const plan = useFork ? await simulateFork({ ...forkParams, LEASH_LOCAL_PREVIEW: '1' }) : null;
   if (plan) assert.equal(getAddress(field(plan, 'Local owner')), operator.address);
   const policy = {
     operator: operator.address,
@@ -230,7 +220,7 @@ try {
       purpose: 'account_policy',
       intentDigest: accountPolicyDigest(requestId, policy),
     });
-    const observed = simulateFork({
+    const observed = await simulateFork({
       ...forkParams,
       LEASH_LOCAL_URI: publication.uri,
       LEASH_LOCAL_ACCOUNT_JSON: JSON.stringify(agent.governed_account),

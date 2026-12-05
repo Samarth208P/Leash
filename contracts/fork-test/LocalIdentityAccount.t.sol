@@ -180,7 +180,7 @@ contract LocalIdentityAccount is BloxchainPolicyFixture {
         vm.prank(writer);
         Resolver(resolver).setText(dns, "agent-context", context);
         vm.prank(writer);
-        Resolver(resolver).setText(dns, "agent-endpoint[A2A]", endpoint);
+        Resolver(resolver).setText(dns, "agent-endpoint[a2a]", endpoint);
         bytes32 node = keccak256(
             abi.encode(
                 keccak256(abi.encode(keccak256(abi.encode(bytes32(0), keccak256("eth"))), keccak256(bytes(PARENT)))),
@@ -189,13 +189,13 @@ contract LocalIdentityAccount is BloxchainPolicyFixture {
         );
         require(_same(_text(dns, node, key), "1"), "registration binding");
         require(_same(_text(dns, node, "agent-context"), context), "account discovery");
-        require(_same(_text(dns, node, "agent-endpoint[A2A]"), endpoint), "endpoint readback");
+        require(_same(_text(dns, node, "agent-endpoint[a2a]"), endpoint), "endpoint readback");
         testRestrictedExecutorSubmitsThroughAccount();
         testBloxchainRejectsDisallowedTarget();
         emit log_named_string(
             "Local context hash", uint256(keccak256(bytes(_text(dns, node, "agent-context")))).toHexString(32)
         );
-        emit log_named_string("Local endpoint", _text(dns, node, "agent-endpoint[A2A]"));
+        emit log_named_string("Local endpoint", _text(dns, node, "agent-endpoint[a2a]"));
         emit log_named_string("Local name", name);
         emit log_named_uint("Local ERC-8004 agent ID", agentId);
         emit log_named_string("Local URI hash", uint256(keccak256(bytes(identities.tokenURI(agentId)))).toHexString(32));

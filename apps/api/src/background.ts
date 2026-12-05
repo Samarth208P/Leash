@@ -4,6 +4,7 @@ type BackgroundTask = 'checks' | 'webhooks';
 export function startBackgroundWorkers(
   tasks: Record<BackgroundTask, () => Promise<unknown>>,
   onError: (task: BackgroundTask) => void,
+  pollIntervalMs = 500,
 ) {
   const workers = (Object.keys(tasks) as BackgroundTask[]).map((name) => {
     let active: Promise<void> | undefined;
@@ -19,7 +20,7 @@ export function startBackgroundWorkers(
       })().finally(() => {
         active = undefined;
       });
-    }, 500);
+    }, pollIntervalMs);
     return {
       cancel: () => clearInterval(interval),
       drain: () => active,

@@ -1,11 +1,13 @@
 'use client';
 import { useState } from 'react';
+import { DiscoveryForm } from './discovery-form';
 import { inspectResult } from './verify';
 export default function Portal() {
   const [raw, setRaw] = useState(''),
     [busy, wait] = useState(false),
     [message, set] = useState(''),
     [result, show] = useState<null | {
+      admission: string;
       reference: string;
       ens: string | null;
       expires: string;
@@ -21,6 +23,7 @@ export default function Portal() {
         <h1>Inspect the evidence.</h1>
         <p>Check a signed result against the organization and request you expected.</p>
       </section>
+      <DiscoveryForm />
       <form
         onChange={() => show(null)}
         onSubmit={async (e) => {
@@ -86,7 +89,8 @@ export default function Portal() {
       </form>
       {result && (
         <aside role="status">
-          <h2>Report verified</h2>
+          <h2>Report signature verified</h2>
+          <p>{result.admission}</p>
           <p>
             {result.reference} · {result.ens ?? 'No ENS name reported'}
           </p>

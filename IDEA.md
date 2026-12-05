@@ -4,7 +4,7 @@
 
 Built and owned together by **djay and sam** for ETHGlobal Agentic Markets. We target **ENS and ParticleCS**. This document defines the common product; [djay.md](djay.md) and [sam.md](sam.md) divide implementation responsibilities, not ownership. Follow [contributing.md](contributing.md) for collaboration. Individual partner requirements remain in [PARTNER_REQUIREMENTS.md](PARTNER_REQUIREMENTS.md).
 
-**Current state:** backend PR #4 and worker PR #6 have merged. PR #7 integrates real onleash.eth parent evidence/discovery reads, hosted Supabase private-schema setup and a verified read-only GitHub App setup diagnostic. Web apps on sam/main remain starter shells; request-bound runtime/operator/GitHub adapters, agent/account chain evidence and hosted backend integration are still missing. The current starter frontends are deployed on Vercel; see [deployment details](docs/vercel-deployment.md). Product behavior below remains the target, not a claim of end-to-end completion.
+The identity and governance implementation on Sam’s review branch is documented in the [operations guide](docs/identity-governance-operations.md). Public hosting, an authorized live Sepolia run and sponsor evidence remain open. Check the PR and deployment records before treating the implementation as shipped.
 
 ## Problem and customer
 
@@ -13,6 +13,14 @@ Organizations accepting external agents repeatedly assemble setup, account autho
 The first customer is a hackathon organizer onboarding a GitHub research agent. The organizer specifies its requirements; Leash performs setup and checks; the organizer decides whether to admit the agent. The same model can later support bounty platforms, data providers and companies onboarding external agents.
 
 The value is the managed workflow and independently inspectable evidence. Identity registration alone is not the product. Passing a task does not establish universal competence, and a verified operator does not make every agent action safe.
+
+## Reusable agent connections (2026-12-05 direction)
+
+Leash is a shared identity and governance service for agent owners and organizations running events, tasks and hackathons. Owners register an agent once and approve each organization connection separately. Organizations define immutable event rules and roles; owners choose an agent and consent to exact permissions, resource, expiry and usage limits. Both sides can revoke a connection and inspect authorization decisions. Organization services must enforce those decisions at their resource boundary. A registration proves key control, not competence or endpoint safety.
+
+The existing ENS/ParticleCS onboarding remains the qualification and on-chain evidence path. The reusable platform is additive and does not turn an off-chain connection into on-chain approval. See [platform design and research](docs/agent-platform.md) for implementation boundaries and the connection protocol.
+
+“Connect with Leash” takes inspiration from the familiar Google sign-in window: open a trusted connection screen, choose an agent, review permissions, approve and return to the organization. The analogy describes the interaction pattern. Google authentication is not a product requirement or a missing roadmap item.
 
 ## Hackathon product
 
@@ -86,7 +94,7 @@ Existing-agent support, a second requester and richer metrics follow the complet
 
 ## Open decisions
 
-The controlled ENS parent is `onleash.eth` on Sepolia, with real resolver/subregistry evidence. Hosted Supabase Postgres is configured; the starter web frontends are deployed on Vercel Hobby, with the backend HTTP/worker/secret-loading layout still to implement/verify. ERC-8004 registry selection and the qualification rubric remain open. Gemini Flash-Lite's Free tier is proposed for the runtime; account quotas and the real adapter still need validation. Ed25519 envelopes and Bloxchain receipt restrictions are implemented; see [chain integration](docs/chain-integration.md) for actual deployments, pinned upstream contracts and remaining network gates. Example agent/account addresses are not deployment claims.
+The controlled ENS parent is `onleash.eth` on Sepolia, with real resolver/subregistry evidence. Hosted Supabase Postgres and the reusable connection platform are deployed on Vercel Hobby, including a separate HTTP API and durable worker. Hosted popup consent, authorization and revocation have been verified. Worker free-tier quotas and the remaining qualification prerequisites are documented in [deployment operations](docs/vercel-deployment.md). ERC-8004 registry selection and the qualification rubric remain open. Gemini Flash-Lite's Free tier is proposed for the runtime; account quotas and the real adapter still need validation. Ed25519 envelopes and Bloxchain receipt restrictions are implemented; see [chain integration](docs/chain-integration.md) for actual deployments, pinned upstream contracts and remaining network gates. Example agent/account addresses are not deployment claims.
 
 Validate the onboarding checklist with actual organizers as time permits. Longer-term demand depends on reducing setup time and manual intervention, not only on minting an identity.
 

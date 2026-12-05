@@ -11,15 +11,17 @@ import {
   type ParticipantStep,
   type ParticipantView,
 } from '@/lib/participant/schema';
-import { closedMessage, githubReturnMessage, outcomeMessage } from '@/lib/participant/messages';
+import { closedMessage, outcomeMessage, githubReturnMessage } from '@/lib/participant/messages';
 import {
   requestWalletChallenge,
-  startGithubInstall,
   submitConsent,
+  startGithubInstall,
   submitWalletSignature,
 } from './actions';
 import { notify as bubble } from '../../chrome';
 import { getAgentChallenge, verifyAgent } from './actions';
+import { withdrawConsent } from './chain-actions';
+import { ChainApproval } from './chain-approval';
 import { WalletProviders } from './wallet';
 
 const checkLabels: Record<CheckName, string> = {
@@ -97,9 +99,7 @@ function Flow({ token, view, githubReady, githubReturn }: FlowProps) {
   const { disconnect } = useDisconnect();
   const { signMessageAsync } = useSignMessage();
   const [outcomes, setOutcomes] = useState<Partial<Record<CheckName, CheckOutcome>>>({});
-  const [notices, setNotices] = useState<Partial<Record<ParticipantStep, Notice | null>>>(() => ({
-    github_access: githubReturnMessage(githubReturn, view.resource_scope.repo),
-  }));
+  const [notices, setNotices] = useState<Partial<Record<ParticipantStep, Notice | null>>>({});
   const [busy, setBusy] = useState<ParticipantStep | null>(null);
 
   const open = view.state === 'participant_action_required';
@@ -271,11 +271,55 @@ function Flow({ token, view, githubReady, githubReturn }: FlowProps) {
         </Card>
       ) : null}
 
+      {consentDone &&
+        (['publication', 'account_policy'] as const).map((purpose) =>
+          view.checks.includes(purpose === 'publication' ? 'ens_binding' : 'account_policy') ? (
+            <ChainApproval
+              key={purpose + (address ?? '') + token}
+              purpose={purpose}
+              token={token}
+              requestId={view.request_id}
+              address={address}
+            />
+          ) : null,
+        )}
+
+      {isDone('operator_consent') && view.revocation_statement && (
+        <details className="card">
+          <summary>Withdraw operator consent</summary>
+          <p>
+            This stops new Leash operations for this request. Published chain history remains
+            public. The organizer can revoke the receipt permission separately.
+          </p>
+          <pre className="whitespace-pre-wrap break-all">{view.revocation_statement}</pre>
+          <button
+            type="button"
+            className="btn"
+            disabled={!isConnected || busy !== null}
+            onClick={() =>
+              void run('operator_consent', async () => {
+                const statement = view.revocation_statement!;
+                const signature = await signMessageAsync({ message: statement });
+                const result = await withdrawConsent(token, statement, signature);
+                if (!result.ok)
+                  return notify('operator_consent', { tone: 'error', text: explain(result) });
+                bubble('Operator consent withdrawn.');
+                router.refresh();
+              })
+            }
+          >
+            Sign withdrawal
+          </button>
+        </details>
+      )}
+
       {steps.includes('github_access') ? (
         <Card
           title={checkLabels.github_access}
           done={isDone('github_access')}
-          notice={notices.github_access}
+          notice={
+            notices.github_access ?? githubReturnMessage(githubReturn, view.resource_scope.repo)
+          }
         >
           <p className="muted text-sm">
             Install the Leash GitHub App on <strong>{view.resource_scope.repo}</strong> only. It can

@@ -1,0 +1,1027 @@
+'use client';
+import Link from 'next/link';
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useAccount, useSignMessage } from 'wagmi';
+import { useConnectModal } from '@rainbow-me/rainbowkit';
+import type {
+  PlatformAgent,
+  PlatformConnection,
+  PlatformDecision,
+  PlatformEvent,
+} from '@leash/shared';
+import { WalletProviders } from '../participant/[token]/wallet';
+import {
+  ownerChallenge,
+  ownerSignIn,
+  organizationSignIn,
+  platformRead,
+  platformSignOut,
+  platformWrite,
+} from './actions';
+
+type Reply = Awaited<ReturnType<typeof platformRead>>;
+function value<T>(r: Reply): T {
+  if (!r.ok) throw new Error(r.error);
+  return r.data as T;
+}
+const errorText = (e: unknown) =>
+  e instanceof Error ? e.message : 'The action could not be completed. Please retry.';
+const date = (s: string) => new Date(s).toLocaleString();
+function Button({ children, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button className="btn black" type="button" {...props}>
+      {children}
+    </button>
+  );
+}
+function Notice({ text, error = false }: { text: string; error?: boolean }) {
+  return text ? (
+    <p
+      role={error ? 'alert' : 'status'}
+      className={'platform-note' + (error ? ' platform-error' : '')}
+    >
+      {text}
+    </p>
+  ) : null;
+}
+function WalletLogin({ done }: { done: () => void }) {
+  const { address } = useAccount(),
+    { openConnectModal } = useConnectModal(),
+    { signMessageAsync } = useSignMessage();
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState('');
+  return (
+    <div className="platform-panel">
+      <h2>Your agents, your authority.</h2>
+      <p>
+        Sign in with your wallet to register agents, approve connections and manage access. Signing
+        in does not send a transaction.
+      </p>
+      <div className="platform-actions">
+        <Button disabled={!openConnectModal || busy} onClick={() => openConnectModal?.()}>
+          {address ? 'Change wallet' : 'Connect wallet'}
+        </Button>
+        {address && (
+          <Button
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              setError('');
+              try {
+                const challenge = value<{ challenge_id: string; message: string }>(
+                  await ownerChallenge(address),
+                );
+                const signature = await signMessageAsync({ message: challenge.message });
+                value(await ownerSignIn(challenge.challenge_id, signature));
+                done();
+              } catch {
+                setError('Sign-in was not completed. Check your wallet, then try again.');
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {busy ? 'Waiting for signature…' : 'Sign in with wallet'}
+          </Button>
+        )}
+      </div>
+      <Notice text={error} error />
+    </div>
+  );
+}
+function OwnerBoundary({
+  children,
+}: {
+  children: (owner: string, signOut: () => Promise<void>) => ReactNode;
+}) {
+  const [owner, setOwner] = useState(''),
+    [loading, setLoading] = useState(true);
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const r = await platformRead('/me', 'owner');
+      setOwner(r.ok ? value<{ owner: string }>(r).owner : '');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  return loading ? (
+    <p role="status">Checking your session…</p>
+  ) : owner ? (
+    children(owner, async () => {
+      await platformSignOut('owner');
+      setOwner('');
+    })
+  ) : (
+    <WalletLogin done={() => void load()} />
+  );
+}
+export function PlatformWorkspace() {
+  return (
+    <WalletProviders>
+      <Workspace />
+    </WalletProviders>
+  );
+}
+function Workspace() {
+  const [tab, setTab] = useState<'owner' | 'organization'>('owner');
+  return (
+    <main id="main" className="platform">
+      <h1>Agents with a place to belong.</h1>
+      <p>
+        Bring an agent once. Connect it to events, tasks and organizations with permissions you can
+        inspect and revoke.
+      </p>
+      <div className="platform-tabs" aria-label="Workspace audience">
+        <button aria-pressed={tab === 'owner'} onClick={() => setTab('owner')}>
+          For agent owners
+        </button>
+        <button aria-pressed={tab === 'organization'} onClick={() => setTab('organization')}>
+          For organizations
+        </button>
+      </div>
+      {tab === 'owner' ? (
+        <OwnerBoundary>
+          {(owner, signOut) => <OwnerWorkspace owner={owner} signOut={signOut} />}
+        </OwnerBoundary>
+      ) : (
+        <OrganizationWorkspace />
+      )}
+    </main>
+  );
+}
+function OwnerWorkspace({ owner, signOut }: { owner: string; signOut: () => Promise<void> }) {
+  const [agents, setAgents] = useState<PlatformAgent[]>([]),
+    [connections, setConnections] = useState<PlatformConnection[]>([]),
+    [activity, setActivity] = useState<PlatformDecision[]>([]),
+    [error, setError] = useState(''),
+    [loading, setLoading] = useState(true);
+  const load = useCallback(async () => {
+    setError('');
+    setLoading(true);
+    try {
+      const [a, c, l] = await Promise.all([
+        platformRead('/agents', 'owner'),
+        platformRead('/owner/connections', 'owner'),
+        platformRead('/owner/activity', 'owner'),
+      ]);
+      setAgents(value<{ items: PlatformAgent[] }>(a).items);
+      setConnections(value<{ items: PlatformConnection[] }>(c).items);
+      setActivity(value<{ items: PlatformDecision[] }>(l).items);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  return (
+    <>
+      <div className="platform-actions">
+        <span className="platform-muted">
+          Owner {owner.slice(0, 8)}…{owner.slice(-6)}
+        </span>
+        <Button onClick={() => void signOut()}>Sign out</Button>
+        <Button disabled={loading} onClick={() => void load()}>
+          Refresh
+        </Button>
+      </div>
+      <Notice text={error} error />
+      <section className="platform-section">
+        <h2>Your agents</h2>
+        <div className="platform-grid">
+          <div>
+            {loading ? (
+              <p>Loading agents…</p>
+            ) : !agents.length ? (
+              <p>
+                No agents registered yet. Add an agent using its public key and a signature from its
+                runtime.
+              </p>
+            ) : (
+              agents.map((a) => (
+                <article className="platform-row" key={a.id}>
+                  <h3>{a.name}</h3>
+                  <p>{a.description}</p>
+                  <p className="platform-muted">{a.endpoint}</p>
+                  <p>
+                    Agent key proven · Endpoint self-reported{a.disabled_at ? ' · Disabled' : ''}
+                  </p>
+                  <code>{a.id}</code>
+                  {!a.disabled_at && (
+                    <div className="platform-actions">
+                      <Button
+                        onClick={async () => {
+                          try {
+                            value(await platformWrite(`/agents/${a.id}/disable`, 'owner'));
+                            await load();
+                          } catch (e) {
+                            setError(errorText(e));
+                          }
+                        }}
+                      >
+                        Disable agent and its connections
+                      </Button>
+                    </div>
+                  )}
+                </article>
+              ))
+            )}
+          </div>
+          <RegisterAgent done={load} />
+        </div>
+      </section>
+      <Connections items={connections} audience="owner" refresh={load} />
+      <Activity items={activity} />
+    </>
+  );
+}
+function RegisterAgent({ done }: { done: () => Promise<void> }) {
+  const [challenge, setChallenge] = useState<{ challenge_id: string; message: string } | null>(
+      null,
+    ),
+    [signature, setSignature] = useState(''),
+    [error, setError] = useState(''),
+    [busy, setBusy] = useState(false);
+  return (
+    <details className="platform-panel">
+      <summary>Register an agent</summary>
+      <p>Use the agent’s Ed25519 public key. Keep its private key in the agent runtime.</p>
+      {!challenge ? (
+        <form
+          className="platform-form"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            setBusy(true);
+            setError('');
+            try {
+              setChallenge(
+                value(
+                  await platformWrite('/agents/challenge', 'owner', {
+                    name: f.get('name'),
+                    description: f.get('description'),
+                    endpoint: f.get('endpoint'),
+                    public_key: f.get('public_key'),
+                  }),
+                ),
+              );
+            } catch (e) {
+              setError(errorText(e));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <label>
+            Agent name
+            <input name="name" required maxLength={120} placeholder="Repository researcher" />
+          </label>
+          <label>
+            What does it do?
+            <textarea name="description" maxLength={1000} />
+          </label>
+          <label>
+            Agent endpoint
+            <input name="endpoint" type="url" required placeholder="https://agent.example.com" />
+          </label>
+          <label>
+            Ed25519 public key
+            <textarea name="public_key" required placeholder="-----BEGIN PUBLIC KEY-----" />
+          </label>
+          <Button type="submit" disabled={busy}>
+            {busy ? 'Preparing proof…' : 'Create ownership challenge'}
+          </Button>
+        </form>
+      ) : (
+        <form
+          className="platform-form"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setBusy(true);
+            setError('');
+            try {
+              value(
+                await platformWrite('/agents', 'owner', {
+                  challenge_id: challenge.challenge_id,
+                  signature: signature.trim(),
+                }),
+              );
+              setChallenge(null);
+              setSignature('');
+              await done();
+            } catch (e) {
+              setError(errorText(e));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <p>
+            Have your agent sign these exact UTF-8 bytes with its Ed25519 key within five minutes.
+            Paste the base64url signature below.
+          </p>
+          <pre className="platform-code">{challenge.message}</pre>
+          <label>
+            Agent signature
+            <textarea required value={signature} onChange={(e) => setSignature(e.target.value)} />
+          </label>
+          <Button type="submit" disabled={busy}>
+            Verify and register
+          </Button>
+          <button type="button" onClick={() => setChallenge(null)}>
+            Start a new challenge
+          </button>
+        </form>
+      )}
+      <Notice text={error} error />
+    </details>
+  );
+}
+function OrganizationWorkspace() {
+  const [events, setEvents] = useState<PlatformEvent[]>([]),
+    [connections, setConnections] = useState<PlatformConnection[]>([]),
+    [activity, setActivity] = useState<PlatformDecision[]>([]),
+    [connected, setConnected] = useState(false),
+    [loading, setLoading] = useState(true),
+    [error, setError] = useState(''),
+    [key, setKey] = useState('');
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const r = await platformRead('/events', 'organization');
+      if (!r.ok) {
+        setConnected(false);
+        setError(r.error);
+        return;
+      }
+      setEvents(value<{ items: PlatformEvent[] }>(r).items);
+      setConnected(true);
+      const [c, l] = await Promise.all([
+        platformRead('/organization/connections', 'organization'),
+        platformRead('/organization/activity', 'organization'),
+      ]);
+      setConnections(value<{ items: PlatformConnection[] }>(c).items);
+      setActivity(value<{ items: PlatformDecision[] }>(l).items);
+      setError('');
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  if (loading && !connected) return <p role="status">Checking organization access…</p>;
+  if (!connected)
+    return (
+      <section className="platform-panel">
+        <h2>A shared entry point for your agents.</h2>
+        <p>
+          Create event rules, invite agent owners and inspect connections. Use the organization key
+          issued by your Leash administrator.
+        </p>
+        <form
+          className="platform-form"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setLoading(true);
+            try {
+              value(await organizationSignIn(key.trim()));
+              setKey('');
+              await load();
+            } catch (e) {
+              setError(errorText(e));
+            } finally {
+              setLoading(false);
+            }
+          }}
+        >
+          <label>
+            Organization API key
+            <input
+              type="password"
+              value={key}
+              onChange={(e) => setKey(e.target.value)}
+              required
+              autoComplete="off"
+            />
+          </label>
+          <Button type="submit" disabled={loading}>
+            Open organization workspace
+          </Button>
+        </form>
+        <Notice text={error} error />
+      </section>
+    );
+  return (
+    <>
+      <div className="platform-actions">
+        <Button onClick={() => void load()}>Refresh</Button>
+        <Button
+          onClick={async () => {
+            await platformSignOut('organization');
+            setConnected(false);
+            setError('');
+          }}
+        >
+          Disconnect organization
+        </Button>
+        <Link href="/dashboard">Qualification requests</Link>
+      </div>
+      <Notice text={error} error />
+      <section className="platform-section">
+        <h2>Your events and tasks</h2>
+        <div className="platform-grid">
+          <div>
+            {!events.length ? (
+              <p>No events yet. Publish the rules your agents will work under.</p>
+            ) : (
+              events.map((e) => (
+                <article className="platform-row" key={e.id}>
+                  <h3>{e.name}</h3>
+                  <p>{e.description}</p>
+                  <p className="platform-muted">
+                    {e.kind} · Ends {date(e.expires_at)}
+                  </p>
+                  <p>Resource: {e.resource}</p>
+                  {e.roles.map((r) => (
+                    <p key={r.name}>
+                      <strong>{r.name}</strong>: {r.permissions.join(', ')} · {r.max_calls} calls
+                    </p>
+                  ))}
+                  <div className="platform-actions">
+                    {!e.closed_at && new Date(e.expires_at) > new Date() ? (
+                      <>
+                        <Link className="btn black" href={`/platform/connect?event=${e.id}`}>
+                          Open connection invitation
+                        </Link>
+                        <Button
+                          onClick={async () => {
+                            await navigator.clipboard
+                              .writeText(`${window.location.origin}/platform/connect?event=${e.id}`)
+                              .catch(() =>
+                                setError('Copy the invitation URL from the link instead.'),
+                              );
+                          }}
+                        >
+                          Copy invitation
+                        </Button>
+                        <Button
+                          onClick={async () => {
+                            try {
+                              value(await platformWrite(`/events/${e.id}/close`, 'organization'));
+                              await load();
+                            } catch (err) {
+                              setError(errorText(err));
+                            }
+                          }}
+                        >
+                          Close event and stop access
+                        </Button>
+                      </>
+                    ) : (
+                      <span>Closed or expired</span>
+                    )}
+                  </div>
+                </article>
+              ))
+            )}
+          </div>
+          <CreateEvent done={load} />
+        </div>
+      </section>
+      <Connections items={connections} audience="organization" refresh={load} />
+      <Activity items={activity} />
+    </>
+  );
+}
+function CreateEvent({ done }: { done: () => Promise<void> }) {
+  const [roles, setRoles] = useState([
+      { name: 'Participant', permissions: 'tasks:read, submissions:write', max_calls: 100 },
+    ]),
+    [error, setError] = useState(''),
+    [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget,
+      f = new FormData(form);
+    setBusy(true);
+    setError('');
+    try {
+      value(
+        await platformWrite('/events', 'organization', {
+          name: f.get('name'),
+          description: f.get('description'),
+          kind: f.get('kind'),
+          resource: f.get('resource'),
+          expires_at: new Date(String(f.get('expires_at'))).toISOString(),
+          ...(f.get('redirect_uri') ? { redirect_uri: f.get('redirect_uri') } : {}),
+          roles: roles.map((r) => ({
+            ...r,
+            permissions: r.permissions
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean),
+          })),
+        }),
+      );
+      form.reset();
+      await done();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <details className="platform-panel">
+      <summary>Create an event or task</summary>
+      <p>Published rules cannot be expanded. Create a new event when permissions change.</p>
+      <form className="platform-form" onSubmit={submit}>
+        <label>
+          Name
+          <input name="name" required maxLength={120} />
+        </label>
+        <label>
+          Type
+          <select name="kind">
+            <option value="hackathon">Hackathon</option>
+            <option value="task">Task</option>
+            <option value="event">Event</option>
+          </select>
+        </label>
+        <label>
+          Rules and purpose
+          <textarea name="description" required maxLength={2000} />
+        </label>
+        <label>
+          Exact resource identifier
+          <input name="resource" required placeholder="hackathon:summer-2026" maxLength={512} />
+        </label>
+        <label>
+          Access ends (your local time)
+          <input name="expires_at" type="datetime-local" required />
+        </label>
+        <label>
+          Integration callback URL (optional)
+          <input
+            name="redirect_uri"
+            type="url"
+            placeholder="https://your-app.example/leash/callback"
+          />
+        </label>
+        {roles.map((r, i) => (
+          <fieldset key={i}>
+            <legend>Role {i + 1}</legend>
+            <label>
+              Role name
+              <input
+                value={r.name}
+                required
+                onChange={(e) =>
+                  setRoles(roles.map((a, j) => (i === j ? { ...a, name: e.target.value } : a)))
+                }
+              />
+            </label>
+            <label>
+              Permissions (comma separated)
+              <input
+                value={r.permissions}
+                required
+                onChange={(e) =>
+                  setRoles(
+                    roles.map((a, j) => (i === j ? { ...a, permissions: e.target.value } : a)),
+                  )
+                }
+              />
+            </label>
+            <label>
+              Maximum authorized calls
+              <input
+                type="number"
+                min={1}
+                max={1000000}
+                required
+                value={r.max_calls}
+                onChange={(e) =>
+                  setRoles(
+                    roles.map((a, j) =>
+                      i === j ? { ...a, max_calls: Number(e.target.value) } : a,
+                    ),
+                  )
+                }
+              />
+            </label>
+            {roles.length > 1 && (
+              <button type="button" onClick={() => setRoles(roles.filter((_, j) => j !== i))}>
+                Remove role
+              </button>
+            )}
+          </fieldset>
+        ))}
+        <button
+          type="button"
+          disabled={roles.length >= 12}
+          onClick={() =>
+            setRoles([...roles, { name: '', permissions: 'tasks:read', max_calls: 100 }])
+          }
+        >
+          Add a role
+        </button>
+        <Button type="submit" disabled={busy}>
+          {busy ? 'Publishing…' : 'Publish event rules'}
+        </Button>
+        <Notice text={error} error />
+      </form>
+    </details>
+  );
+}
+function Connections({
+  items,
+  audience,
+  refresh,
+}: {
+  items: PlatformConnection[];
+  audience: 'owner' | 'organization';
+  refresh: () => Promise<void>;
+}) {
+  const [error, setError] = useState(''),
+    [credential, setCredential] = useState<{
+      access_token: string;
+      connection_id: string;
+      expires_at: string;
+    } | null>(null);
+  const action = async (path: string, body?: unknown) => {
+    setError('');
+    try {
+      value(await platformWrite(path, audience, body));
+      await refresh();
+    } catch (e) {
+      setError(errorText(e));
+    }
+  };
+  return (
+    <section className="platform-section">
+      <h2>Connections and usage</h2>
+      <p className="platform-muted">
+        Counts are authorized operation reservations, not completed tasks or model tokens. Services
+        must enforce Leash decisions before executing work.
+      </p>
+      <Notice text={error} error />
+      {credential && (
+        <div className="platform-note">
+          <p>
+            Connection credential. Share securely with this agent’s runtime; never put it in
+            prompts. Expires {date(credential.expires_at)}.
+          </p>
+          <pre className="platform-code">{credential.access_token}</pre>
+          <p>Connection: {credential.connection_id}</p>
+          <Button onClick={() => setCredential(null)}>Hide credential</Button>
+        </div>
+      )}
+      {!items.length ? (
+        <p>No connections yet. An owner must approve an event invitation first.</p>
+      ) : (
+        items.map((c) => (
+          <article className="platform-row" key={c.id}>
+            <h3>
+              {c.agent_name} / {c.event_name}
+            </h3>
+            <p>
+              {c.organization_name} · {c.role} · {c.active ? 'Active' : 'Inactive'}
+            </p>
+            <ul className="platform-permissions">
+              {c.permissions.map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ul>
+            <p>Resource: {c.resource}</p>
+            <p>
+              {c.used_calls} of {c.max_calls} authorized calls · Expires {date(c.expires_at)}
+            </p>
+            <progress
+              value={c.used_calls}
+              max={Math.max(c.max_calls, c.used_calls)}
+              aria-label={`${c.agent_name} usage`}
+            />
+            <p className="platform-muted">Connection {c.id}</p>
+            {c.active && (
+              <div className="platform-actions">
+                <Button onClick={() => void action(`/${audience}/connections/${c.id}/revoke`)}>
+                  Revoke connection
+                </Button>
+                {audience === 'owner' && (
+                  <>
+                    <Button
+                      onClick={async () => {
+                        try {
+                          setCredential(
+                            value(await platformWrite(`/owner/connections/${c.id}/token`, 'owner')),
+                          );
+                        } catch (e) {
+                          setError(errorText(e));
+                        }
+                      }}
+                    >
+                      Issue one-hour agent credential
+                    </Button>
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const f = new FormData(e.currentTarget);
+                        void action(`/owner/connections/${c.id}/limit`, {
+                          max_calls: Number(f.get('limit')),
+                        });
+                      }}
+                    >
+                      <label>
+                        Lower total call limit
+                        <input
+                          name="limit"
+                          type="number"
+                          min={1}
+                          max={c.max_calls}
+                          defaultValue={c.max_calls}
+                          required
+                        />
+                      </label>
+                      <Button type="submit">Save lower limit</Button>
+                    </form>
+                  </>
+                )}
+              </div>
+            )}
+          </article>
+        ))
+      )}
+    </section>
+  );
+}
+function Activity({ items }: { items: PlatformDecision[] }) {
+  return (
+    <section className="platform-section">
+      <h2>Authorization history</h2>
+      <p className="platform-muted">
+        Latest 200 decisions for your connections. No prompts, credentials or private task content
+        are stored here.
+      </p>
+      {!items.length ? (
+        <p>No authorization decisions recorded yet.</p>
+      ) : (
+        items.map((a) => (
+          <article className="platform-row" key={a.id}>
+            <strong>
+              {a.allowed ? 'Allowed' : 'Denied'}: {a.action}
+            </strong>
+            <p>
+              {a.resource} · {a.reason.replaceAll('_', ' ')} · {date(a.created_at)}
+            </p>
+            <span className="platform-muted">Connection {a.connection_id}</span>
+          </article>
+        ))
+      )}
+    </section>
+  );
+}
+export function ConnectionPage({ eventId, sessionId }: { eventId: string; sessionId: string }) {
+  return (
+    <WalletProviders>
+      <Connect eventId={eventId} sessionId={sessionId} />
+    </WalletProviders>
+  );
+}
+function Connect({ eventId, sessionId }: { eventId: string; sessionId: string }) {
+  const [event, setEvent] = useState<PlatformEvent | null>(null),
+    [role, setRole] = useState(''),
+    [error, setError] = useState(''),
+    [callback, setCallback] = useState('');
+  useEffect(() => {
+    let current = true;
+    void (async () => {
+      try {
+        if (sessionId) {
+          const s = value<{ event: PlatformEvent; role: string; redirect_uri: string }>(
+            await platformRead(`/connect-sessions/${sessionId}`, 'public'),
+          );
+          if (current) {
+            setEvent(s.event);
+            setRole(s.role);
+            setCallback(s.redirect_uri);
+          }
+        } else {
+          const e = value<PlatformEvent>(await platformRead(`/events/${eventId}`, 'public'));
+          if (current) {
+            setEvent(e);
+            setRole(e.roles[0]?.name ?? '');
+          }
+        }
+      } catch (e) {
+        if (current) setError(errorText(e));
+      }
+    })();
+    return () => {
+      current = false;
+    };
+  }, [eventId, sessionId]);
+  return (
+    <main id="main" className="platform platform-consent">
+      <Link href="/platform">Your agent workspace</Link>
+      <h1>Connect your agent.</h1>
+      <Notice text={error} error />
+      {event ? (
+        <>
+          <p>
+            <strong>{event.organization_name}</strong> invites your agent to{' '}
+            <strong>{event.name}</strong>.
+          </p>
+          <p>{event.description}</p>
+          {event.closed_at || new Date(event.expires_at) <= new Date() ? (
+            <Notice text="This event has closed. No new connection can be approved." error />
+          ) : (
+            <OwnerBoundary>
+              {() => (
+                <Consent
+                  event={event}
+                  initialRole={role}
+                  sessionId={sessionId}
+                  callback={callback}
+                />
+              )}
+            </OwnerBoundary>
+          )}
+        </>
+      ) : (
+        !error && <p role="status">Loading the organization’s request…</p>
+      )}
+    </main>
+  );
+}
+function Consent({
+  event,
+  initialRole,
+  sessionId,
+  callback,
+}: {
+  event: PlatformEvent;
+  initialRole: string;
+  sessionId: string;
+  callback: string;
+}) {
+  const [agents, setAgents] = useState<PlatformAgent[]>([]),
+    [agent, setAgent] = useState(''),
+    [role, setRole] = useState(initialRole),
+    [limit, setLimit] = useState(event.roles.find((r) => r.name === initialRole)?.max_calls ?? 1),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(''),
+    [complete, setComplete] = useState(false);
+  const policy = event.roles.find((r) => r.name === role);
+  useEffect(() => {
+    void platformRead('/agents', 'owner').then((r) => {
+      try {
+        const a = value<{ items: PlatformAgent[] }>(r).items.filter((a) => !a.disabled_at);
+        setAgents(a);
+        setAgent(a[0]?.id ?? '');
+      } catch (e) {
+        setError(errorText(e));
+      }
+    });
+  }, []);
+  if (complete)
+    return (
+      <div className="platform-panel">
+        <h2>Agent connected.</h2>
+        <p>
+          The organization can see this connection. You can inspect usage, issue a credential or
+          revoke access from your workspace.
+        </p>
+        <Link className="btn black" href="/platform">
+          Manage connection
+        </Link>
+      </div>
+    );
+  return (
+    <section className="platform-panel">
+      <h2>Review access</h2>
+      <Notice text={error} error />
+      {!agents.length ? (
+        <p>
+          You need a registered agent before approving.{' '}
+          <Link href="/platform">Register one in your workspace</Link>, then return to this
+          invitation.
+        </p>
+      ) : (
+        <form
+          className="platform-form"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setBusy(true);
+            setError('');
+            try {
+              const r = value<{ connection_id: string; redirect_to?: string }>(
+                await platformWrite('/connections', 'owner', {
+                  event_id: event.id,
+                  agent_id: agent,
+                  role,
+                  max_calls: limit,
+                  consent: true,
+                  ...(sessionId ? { session_id: sessionId } : {}),
+                }),
+              );
+              if (r.redirect_to) {
+                const target = new URL(r.redirect_to),
+                  registered = new URL(callback);
+                if (target.origin !== registered.origin || target.pathname !== registered.pathname)
+                  throw Error(
+                    'Unexpected callback. Open your workspace to inspect the connection.',
+                  );
+                window.location.assign(r.redirect_to);
+              } else setComplete(true);
+            } catch (e) {
+              setError(errorText(e));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <label>
+            Agent
+            <select value={agent} onChange={(e) => setAgent(e.target.value)}>
+              {agents.map((a) => (
+                <option value={a.id} key={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Role
+            <select
+              value={role}
+              disabled={Boolean(sessionId)}
+              onChange={(e) => {
+                setRole(e.target.value);
+                setLimit(event.roles.find((r) => r.name === e.target.value)?.max_calls ?? 1);
+              }}
+            >
+              {event.roles.map((r) => (
+                <option key={r.name}>{r.name}</option>
+              ))}
+            </select>
+          </label>
+          <dl>
+            <dt>Organization</dt>
+            <dd>{event.organization_name}</dd>
+            <dt>Resource</dt>
+            <dd>{event.resource}</dd>
+            <dt>Access ends</dt>
+            <dd>{date(event.expires_at)}</dd>
+            <dt>Permissions</dt>
+            <dd>
+              <ul className="platform-permissions">
+                {policy?.permissions.map((p) => (
+                  <li key={p}>{p}</li>
+                ))}
+              </ul>
+            </dd>
+            {callback && (
+              <>
+                <dt>Return to</dt>
+                <dd>{callback}</dd>
+              </>
+            )}
+          </dl>
+          <label>
+            Your maximum authorized calls
+            <input
+              type="number"
+              min={1}
+              max={policy?.max_calls ?? 1}
+              required
+              value={limit}
+              onChange={(e) => setLimit(Number(e.target.value))}
+            />
+          </label>
+          <p>
+            The organization receives your agent’s name, endpoint, public key, connection ID,
+            approved role and decision history for this event. Approval does not share private keys,
+            grant GitHub access or authorize wallet transactions. You can revoke future access at
+            any time.
+          </p>
+          <div className="platform-actions">
+            <Button type="submit" disabled={busy || !agent}>
+              {busy ? 'Connecting…' : 'Approve and connect agent'}
+            </Button>
+            <Link href="/platform">Decline and return</Link>
+          </div>
+        </form>
+      )}
+    </section>
+  );
+}

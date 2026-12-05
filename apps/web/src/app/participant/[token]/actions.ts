@@ -5,7 +5,6 @@ import { redirect } from 'next/navigation';
 import {
   getParticipant,
   postConsent,
-  postGithubInstalled,
   postWalletChallenge,
   postWalletVerify,
 } from '@/lib/participant/client';
@@ -22,14 +21,6 @@ export async function submitConsent(
   operator: string,
 ): Promise<ApiResult<CheckResponse>> {
   return postConsent(token, { statement, signature, operator });
-}
-
-export async function submitGithubInstall(
-  token: string,
-  installationId: number,
-  state: string,
-): Promise<ApiResult<CheckResponse>> {
-  return postGithubInstalled(token, { installation_id: installationId, state });
 }
 
 /** Sends the participant to GitHub. The request ID comes from the API, not the browser. */

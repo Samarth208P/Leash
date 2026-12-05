@@ -24,6 +24,7 @@ export const participantViewSchema = z.object({
   resource_scope: z.object({ repo: z.string(), permissions: z.array(z.string()) }),
   deadline: dateTimeSchema,
   consent_statement: z.string(),
+  revocation_statement: z.string().max(4096).optional(),
   remaining: z.array(checkNameSchema),
 });
 export type ParticipantView = z.infer<typeof participantViewSchema>;

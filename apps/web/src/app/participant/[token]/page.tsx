@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getParticipant } from '@/lib/participant/client';
 import { callbackStatuses, githubInstallConfig } from '@/lib/participant/github';
+import { ExpiredLinkWithdrawal } from './withdrawal';
 import { RequestControls } from './offline';
 import { ParticipantFlow } from './flow';
 import { ErrorBubble, Info } from '../../chrome';
@@ -16,7 +17,7 @@ export default async function ParticipantPage({
   searchParams,
 }: {
   params: Promise<{ token: string }>;
-  searchParams: Promise<{ github?: string | string[] }>;
+  searchParams: Promise<{ github?: string }>;
 }) {
   const { token } = await params;
   const { github } = await searchParams;
@@ -61,6 +62,7 @@ export default async function ParticipantPage({
             }
           />
           <RequestControls token={token} />
+          {r.status === 404 && <ExpiredLinkWithdrawal token={token} />}
           <div className="card">
             <h2>Review permissions</h2>
             <p>
