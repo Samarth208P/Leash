@@ -34,6 +34,8 @@ Set the real PR link before merge when available. The PR's final merger comment 
 
 Current notes:
 
+- [2026-12-05 — djay — M4 runtime metrics](2026-12-05-djay-runtime-metrics.md)
+
 - [2026-12-05 — djay — portal webhook and challenge unlock](2026-12-05-djay-portal-webhook.md)
 
 - [2026-12-05 — djay — platform decision limit and cleanup](2026-12-05-djay-platform-limits.md)

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   type CheckName,
   type RequestView,
+  type RuntimeMetrics,
   type SignedEnvelope,
   requestStates,
 } from '@leash/shared';
@@ -13,6 +14,7 @@ import {
   listRequests,
   createRequest,
   detail,
+  metrics,
   refreshChecks,
 } from '@/lib/organizer';
 import { Info, notify } from '../chrome';
@@ -33,6 +35,14 @@ const names: Record<string, string> = {
 };
 const label = (k: string) => names[k] ?? k.replaceAll('_', ' '),
   time = (s: string) => new Date(s).toLocaleString(),
+  span = (ms: number | null) =>
+    ms === null
+      ? 'Not yet measured'
+      : ms < 1000
+        ? ms + ' ms'
+        : ms < 120000
+          ? (ms / 1000).toFixed(1) + ' s'
+          : Math.round(ms / 60000) + ' min',
   err = () => notify('The connection was interrupted. Please retry.');
 function Badge({ s }: { s: string }) {
   return (
@@ -433,6 +443,7 @@ export function NewRequest() {
 type RecordView = RequestView & { signed_result: SignedEnvelope | null };
 export function RequestRecord({ id, report = false }: { id: string; report?: boolean }) {
   const [record, set] = useState<RecordView | null>(null),
+    [measured, measure] = useState<RuntimeMetrics | null>(null),
     [busy, wait] = useState(false),
     [check, choose] = useState('');
   const seq = useRef(0),
@@ -440,8 +451,9 @@ export function RequestRecord({ id, report = false }: { id: string; report?: boo
   const load = useCallback(async () => {
     const n = ++seq.current;
     try {
-      const r = await detail(id);
+      const [r, m] = await Promise.all([detail(id), report ? null : metrics(id)]);
       if (n !== seq.current) return;
+      measure(m?.ok ? m.data : null);
       if (r.ok) {
         set(r.data);
         choose((old) =>
@@ -456,7 +468,7 @@ export function RequestRecord({ id, report = false }: { id: string; report?: boo
     } catch {
       err();
     }
-  }, [id]);
+  }, [id, report]);
   useEffect(() => {
     void load();
     return () => {
@@ -607,7 +619,60 @@ export function RequestRecord({ id, report = false }: { id: string; report?: boo
             </>
           )}
         </section>
+        {!report && <Metrics m={measured} />}
       </div>
     </main>
+  );
+}
+/** M4: what Leash measured for this request. Unknown values are labeled, never estimated. */
+function Metrics({ m }: { m: RuntimeMetrics | null }) {
+  const rows: [string, string][] = m
+    ? [
+        ['Participant setup', span(m.participant_ms)],
+        [
+          m.agent_mode === 'connected' ? 'Agent connection' : 'Agent provisioning',
+          m.agent_mode ? span(m.setup_ms) : 'No agent yet',
+        ],
+        [
+          'Health-check latency',
+          m.health_check
+            ? span(m.health_check.latency_ms) + ' · ' + label(m.health_check.result)
+            : 'Not yet measured',
+        ],
+        ['Latest run', span(m.run_ms)],
+        ['Research task', span(m.sample_task_ms)],
+        ['Completed runs', String(m.runs_completed)],
+        [
+          'Cost',
+          !m.cost
+            ? 'No agent yet'
+            : m.cost.amount_usd === null
+              ? 'Unknown'
+              : '$' + m.cost.amount_usd.toFixed(2),
+        ],
+      ]
+    : [];
+  return (
+    <section className="card">
+      <h2>Runtime metrics</h2>
+      {!m ? (
+        <p>Metrics are unavailable right now. Reload to try again.</p>
+      ) : (
+        <>
+          {rows.map(([k, v]) => (
+            <div className="kv" key={k}>
+              <span>{k}</span>
+              <span>{v}</span>
+            </div>
+          ))}
+          {m.cost && <p className="muted">{m.cost.note}</p>}
+          <Info label="About these numbers">
+            Leash measures these from its own records. Participant setup runs from request creation
+            to the participant finishing; provisioning from then until the agent was ready. Latest
+            run includes time waiting in the queue.
+          </Info>
+        </>
+      )}
+    </section>
   );
 }
