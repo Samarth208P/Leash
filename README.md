@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/leash-cover.svg" alt="Leash — Your agent. Your rules. Identity, consent and control for AI agents." width="100%" />
+  <img src="docs/assets/leash-cover.svg" alt="Leash — Agent access, under your control. Identity, consent and enforcement." width="100%" />
 </p>
 
 <p align="center">

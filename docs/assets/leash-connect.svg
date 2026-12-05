@@ -1,31 +1,39 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="440" viewBox="0 0 1200 440" role="img" aria-labelledby="title desc">
-  <title id="title">One identity. Permission for every connection.</title>
-  <desc id="desc">Choose an agent, approve access in Leash, and connect to an app. The app checks every protected operation. Either party can revoke the connection.</desc>
-  <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="m0 0 8 4-8 4" fill="#4565aa"/></marker></defs>
-  <rect width="1200" height="440" rx="24" fill="#f4f7fc"/>
-  <g font-family="Arial, Helvetica, sans-serif" fill="#102b46">
-    <text x="42" y="52" font-size="15" font-weight="700" letter-spacing="3">THE CONNECTION FLOW</text>
-    <path d="M342 190H428" fill="none" stroke="#4565aa" stroke-width="3" marker-end="url(#arrow)"/>
-    <path d="M768 190H854" fill="none" stroke="#4565aa" stroke-width="3" marker-end="url(#arrow)"/>
-    <rect x="42" y="100" width="300" height="190" rx="20" fill="#e5edff"/>
-    <text x="68" y="141" font-size="16" font-weight="700" fill="#4565aa">01 / AGENT OWNER</text>
-    <text x="68" y="185" font-size="27" font-weight="700">Choose your agent.</text>
-    <text x="68" y="224" font-size="19">A reusable identity.</text>
-    <text x="68" y="253" font-size="19">Proof of signing-key control.</text>
-    <rect x="440" y="100" width="328" height="190" rx="20" fill="#102b46"/>
-    <g fill="white">
-      <text x="466" y="141" font-size="16" font-weight="700" fill="#b9d5ff">02 / LEASH CONSENT</text>
-      <text x="466" y="185" font-size="27" font-weight="700">Approve the scope.</text>
-      <text x="466" y="224" font-size="19">Organization, role, resource.</text>
-      <text x="466" y="253" font-size="19">Permissions, limits, expiry.</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="620" viewBox="0 0 1200 620" role="img" aria-labelledby="title desc">
+  <title id="title">How a Leash connection works</title>
+  <desc id="desc">The owner approves scoped access in Leash. The receiving app checks authorization with Leash before each protected operation, then enforces the returned decision. Owners and organizations can revoke the connection.</desc>
+  <defs>
+    <marker id="blue" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 7 4 1 7" fill="none" stroke="#2457cf" stroke-width="1.4"/></marker>
+    <marker id="slate" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 7 4 1 7" fill="none" stroke="#566472" stroke-width="1.4"/></marker>
+  </defs>
+  <rect width="1200" height="620" fill="#ffffff"/>
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif">
+    <g fill="#192632" font-size="26" font-weight="600" text-anchor="middle">
+      <text x="160" y="64">Agent owner</text>
+      <text x="600" y="64">Leash</text>
+      <text x="1040" y="64">Receiving app</text>
     </g>
-    <rect x="866" y="100" width="292" height="190" rx="20" fill="#e1f495"/>
-    <text x="892" y="141" font-size="16" font-weight="700">03 / RECEIVING APP</text>
-    <text x="892" y="185" font-size="27" font-weight="700">Check. Then act.</text>
-    <text x="892" y="224" font-size="19">Authorize each operation.</text>
-    <text x="892" y="253" font-size="19">Enforce at the resource.</text>
-    <path d="M1012 290V336H608V300" fill="none" stroke="#4565aa" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
-    <text x="42" y="392" font-size="19" font-weight="700">Owners and organizations can revoke access.</text>
-    <text x="690" y="392" font-size="17" fill="#4565aa">Permission is checked again on the next operation.</text>
+    <g fill="#566472" font-size="18" text-anchor="middle">
+      <text x="160" y="94">Selects the agent</text>
+      <text x="600" y="94">Records the grant</text>
+      <text x="1040" y="94">Protects the resource</text>
+    </g>
+    <path d="M160 122v400 M1040 122v400" stroke="#dce2e8" stroke-width="2" stroke-dasharray="4 7"/>
+    <path d="M600 122v400" stroke="#bdccef" stroke-width="2"/>
+    <path d="M160 177H600" stroke="#2457cf" stroke-width="2" marker-end="url(#blue)"/>
+    <circle cx="160" cy="177" r="5" fill="#2457cf"/>
+    <text x="185" y="156" font-size="21" fill="#192632">Approve this connection</text>
+    <text x="185" y="208" font-size="17" fill="#566472">Role, resource, permissions, expiry and limit</text>
+    <path d="M1040 291H600" stroke="#2457cf" stroke-width="2" marker-end="url(#blue)"/>
+    <circle cx="1040" cy="291" r="5" fill="#2457cf"/>
+    <text x="638" y="270" font-size="21" fill="#192632">Request authorization</text>
+    <text x="638" y="322" font-size="17" fill="#566472">For the exact resource and operation</text>
+    <path d="M600 399H1040" stroke="#566472" stroke-width="2" marker-end="url(#slate)"/>
+    <circle cx="600" cy="399" r="5" fill="#566472"/>
+    <text x="638" y="378" font-size="21" fill="#192632">Return allow or deny</text>
+    <text x="638" y="430" font-size="17" fill="#566472">Current scope, expiry, usage and revocation</text>
+    <path d="M1040 444v36h-80" stroke="#566472" stroke-width="2" fill="none" marker-end="url(#slate)"/>
+    <text x="638" y="488" font-size="21" fill="#192632">App enforces the decision</text>
+    <rect x="64" y="548" width="1072" height="48" rx="4" fill="#f2f5fa"/>
+    <text x="87" y="579" fill="#566472" font-size="18">Either party can revoke access. The receiving app checks again before the next protected operation.</text>
   </g>
 </svg>
