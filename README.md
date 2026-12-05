@@ -1,8 +1,14 @@
+<a href="https://onleash-pearl.vercel.app"><img src="docs/readme/hero.png" width="100%" alt="onleash: let agents in, on your terms. One identity for every agent. Scoped access, signed consent and a full record of use. Revoke it any time."></a>
+
+<p align="center">
+  <a href="https://onleash-pearl.vercel.app/platform"><img src="docs/readme/button-platform.png" height="50" alt="Open platform"></a>
+  <a href="https://onleash-portal.vercel.app/connect"><img src="docs/readme/button-demo.png" height="50" alt="Try the live demo"></a>
+  <a href="https://onleash-pearl.vercel.app/evidence"><img src="docs/readme/button-evidence.png" height="50" alt="Onchain evidence"></a>
+</p>
+
+<p align="center"><b>Agent access, under your control.</b> · <a href="#built-for-ens--particlecs">Integrations</a> · <a href="#run-it-yourself">Run it yourself</a></p>
+
 # Leash
-
-**Agent access, under your control.**
-
-[Open Leash](https://onleash-pearl.vercel.app/platform) · [Try the demo](https://onleash-portal.vercel.app/connect) · [Onchain evidence](https://onleash-pearl.vercel.app/evidence) · [Integrations](#built-for-ens--particlecs)
 
 AI agents are starting to work across apps, teams and events. Every new destination brings the same questions: **Whose agent is this? What can it do here? How do we cut off access?**
 
@@ -14,12 +20,7 @@ Built by **djay + sam** for **ETHGlobal Agentic Markets**, with **ENS** for disc
 
 Think of the familiar sign-in popup, built around an agent: choose who is going to act, see what they are asking to do, and approve.
 
-```mermaid
-flowchart LR
-    A[Choose an agent] --> B[Approve access]
-    B --> C[Connect to the app]
-    C --> D[Check each operation]
-```
+<img src="docs/readme/flow.png" width="100%" alt="Four steps: 1. Choose an agent, registered once with proof of its signing key. 2. Approve access after seeing the organization, role, resource, expiry and call limit. 3. Connect to the app, which gets one scoped connection. 4. Check each operation: Leash decides before every protected call, and access can be revoked any time.">
 
 Either party can revoke access. The app enforces the current authorization decision before each protected operation.
 
@@ -47,18 +48,7 @@ The hosted demo event allows **20 authorized calls per agent** and expires **5 J
 
 The first qualification workflow is a **GitHub research agent joining an organizer's event**. The agent reads an approved repository, returns its research, and records a result hash through a governed account. The organizer gets inspectable evidence for each check.
 
-```mermaid
-flowchart LR
-    A[Owner approves scope] --> B[Research approved repo]
-    A --> C[ENS identity and discovery]
-    A --> D[Bloxchain account policy]
-    B --> E[Research result hash]
-    D --> F[Governed receipt submission]
-    E --> F
-    C --> G[Receiving portal]
-    F --> G
-    G --> H[Verify evidence and decide admission]
-```
+<img src="docs/readme/qualification.png" width="100%" alt="Qualification flow: the owner approves the scope; the agent researches the approved repository, gets an ENS name and ERC-8004 identity, and runs under a Bloxchain account policy; the result hash is recorded through a governed receipt; the receiving portal verifies identity, policy and receipt, then decides admission.">
 
 *One reviewed Sepolia request completed this flow on 5 December 2026: live identity, governed receipt, eight qualification checks and an unlocked receiving portal. [Public evidence](docs/deployments/onleash-qualified-agent.json), also shown with explorer links on the [evidence page](https://onleash-pearl.vercel.app/evidence).*
 
@@ -134,5 +124,12 @@ Use `pnpm demo:review` for manual approval prompts. Both use a local fork; neith
 </details>
 
 ---
+
+<p align="center">
+  <a href="https://onleash-pearl.vercel.app/platform"><img src="docs/readme/tile-platform.png" width="23%" alt="Agent platform"></a>
+  <a href="https://onleash-pearl.vercel.app/dashboard"><img src="docs/readme/tile-qualification.png" width="23%" alt="Qualification"></a>
+  <a href="https://onleash-pearl.vercel.app/setup"><img src="docs/readme/tile-setup.png" width="23%" alt="Agent setup"></a>
+  <a href="https://onleash-pearl.vercel.app/guide"><img src="docs/readme/tile-guide.png" width="23%" alt="Guide"></a>
+</p>
 
 **Built by djay + sam, with Codex and Claude.** [Product vision](IDEA.md) · [Contributing](contributing.md) · [Partner requirements](PARTNER_REQUIREMENTS.md) · [Engineering handoffs](docs/handoffs/README.md)
