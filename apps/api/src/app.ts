@@ -1,3 +1,4 @@
+import { registerPlatform } from './platform.js';
 import { acceptApproval, issueApproval, requireApproval } from './services/approvals.js';
 import { loadChainPlan, type ChainPlanConfig } from './services/chain-plan.js';
 import { approvalTypedData } from '@leash/identity';
@@ -173,6 +174,7 @@ export function buildApp(options: AppOptions) {
     await rateLimit(sql, `org:${org.id}`, options.organizationRateLimit ?? 60);
     return org.id;
   };
+  registerPlatform(app, sql, publicUrl.origin, authenticate);
   const owned = async (orgId: string, id: string) => {
     idSchema.parse(id);
     const [row] = await sql<

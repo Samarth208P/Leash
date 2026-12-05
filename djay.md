@@ -132,3 +132,7 @@ Start with the [backend integration guide](docs/djay-integration-guide.md). It m
 - Keep model and tool credentials out of the model's context.
 - Run managed agents with resource and tool limits, and rate-limit provisioning.
 - Label self-reported metrics from external agents as self-reported, and unknown values as unknown.
+
+## Reusable platform task (2026-12-05)
+
+Owner: sam. Status: ready_for_review. User-requested extension: reusable owner agents, organization events and roles, scoped consent connections, revocation and usage decisions. Affected paths: apps/api/src/platform.ts, migration 0003, packages/shared/src/platform.ts, apps/web/src/app/platform, docs/agent-platform.md. Preserve djay's wallet/GitHub UI. Additive contract: /v1/platform; existing onboarding unchanged. Acceptance: real PostgreSQL tests for isolation, ownership, consent, PKCE replay, revocation and concurrent usage limits; browser walkthrough of owner/event/connection screens. Djay reviews the final shared contract and UI before merge.

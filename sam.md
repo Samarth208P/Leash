@@ -143,3 +143,7 @@ Review the two implemented approval payloads and per-operation signers with djay
 - Register only public identifiers on-chain. Keep logs, prompts, tokens and private profile data off-chain.
 - Every check carries its own time. Reachability, revocation and expiry are separate fields.
 - Before using a provisioned wallet for funds, write down who owns it, how it's recovered and who can approve a transfer.
+
+## Reusable platform task (2026-12-05)
+
+Owner: sam. Status: ready_for_review. User-requested extension: reusable owner agents, organization events and roles, scoped consent connections, revocation and usage decisions. Affected paths: apps/api/src/platform.ts, migration 0003, packages/shared/src/platform.ts, apps/web/src/app/platform, docs/agent-platform.md. Preserve djay's wallet/GitHub UI. Additive contract: /v1/platform; existing onboarding unchanged. Acceptance: real PostgreSQL tests for isolation, ownership, consent, PKCE replay, revocation and concurrent usage limits; browser walkthrough of owner/event/connection screens. Djay reviews the final shared contract and UI before merge.

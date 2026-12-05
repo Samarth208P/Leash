@@ -7,9 +7,9 @@ import '@fontsource/inter/latin-700.css';
 import './globals.css';
 import './scout.css';
 export const metadata = {
-  title: 'onleash · Agent onboarding',
+  title: 'onleash · Agent identity and governance',
   description:
-    'Request a research agent, review its permissions and inspect the evidence.',
+    'Register agents, connect to organizations, and govern access with scoped permissions and usage history.',
   referrer: 'no-referrer' as const,
 };
 export default function Layout({ children }: { children: ReactNode }) {

@@ -8,6 +8,10 @@ Managed onboarding, discoverable identity and governed accounts for AI agents. B
 
 This branch integrates request-bound operator and GitHub consent, the managed public-repository research runtime, Sepolia identity publication, Bloxchain governance and independent receiver checks. Start with [local setup](docs/local-setup.md), then follow the [identity and governance runbook](docs/identity-governance-operations.md). Public agent publication requires funded testnet wallets, dedicated ENS issuance and resolver permissions, and explicit per-request signatures. The public frontend deployments have not been upgraded by this work. See [PR #13](https://github.com/Samarth208P/Leash/pull/13) for review status and test evidence.
 
+## Reusable agent platform
+
+Open `/platform` in the web app for owner agents, organization events, role permissions, consented connections, call limits and authorization history. The receiving portal at `/connect` demonstrates the popup consent and server-side permission check. This is an additive, locally validated platform implementation; it is not a hosted launch or a complete OAuth/OIDC provider. Read [the platform contract and setup](docs/agent-platform.md). Apply migration 0003 before starting this build. Existing ENS/Bloxchain qualification stays under `/dashboard`.
+
 ## onleash frontend
 
 Run the [Scout web app](apps/web/README.md) on port 3000 for the landing page, organizer dashboard, request editor, participant setup and evidence reports. The [receiving portal](apps/sample-portal/README.md) on port 3001 verifies signed results. Both use the real API. These local changes do not update the hosted deployments.

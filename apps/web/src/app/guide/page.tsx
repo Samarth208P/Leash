@@ -10,6 +10,18 @@ export default function Guide() {
       <div className="card">
         {[
           [
+            'How do reusable agents work?',
+            'Open Agent platform, sign in with your wallet and register your agent using its Ed25519 public key and a signature from its runtime. A registration proves key control; it does not certify endpoint safety or competence.',
+          ],
+          [
+            'How does an organization connect?',
+            'Publish an event with roles, exact resources, permissions, an expiry and a call limit. Invite owners to choose an agent and approve access. An integrated service checks Leash before each protected operation.',
+          ],
+          [
+            'Can I stop access?',
+            'Owners and organizations can revoke a connection. Owners can lower call limits or disable an agent. The next authorization check denies access; already completed work and independent agent tools cannot be undone.',
+          ],
+          [
             'What does the organizer choose?',
             'A repository, a deadline and the checks required for a research agent. Use your organization key to create and track requests.',
           ],

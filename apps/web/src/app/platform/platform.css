@@ -1,0 +1,187 @@
+.platform {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 32px 24px 80px;
+}
+.platform h1 {
+  font-size: clamp(32px, 5vw, 64px);
+  max-width: 16ch;
+  line-height: 1.08;
+  margin: 20px 0;
+}
+.platform h2 {
+  font-size: 24px;
+  margin: 0 0 18px;
+}
+.platform h3 {
+  font-family: Inter, sans-serif;
+  font-size: 19px;
+  text-transform: none;
+}
+.platform p {
+  max-width: 72ch;
+  line-height: 1.65;
+}
+.platform-tabs,
+.platform-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin: 20px 0;
+}
+.platform-tabs button {
+  border: 2px solid black;
+  border-radius: 30px;
+  padding: 12px 24px;
+  background: white;
+  font-weight: 700;
+}
+.platform-tabs button[aria-pressed='true'] {
+  background: black;
+  color: white;
+}
+.platform-section {
+  border-top: 2px solid black;
+  margin-top: 32px;
+  padding-top: 24px;
+}
+.platform-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+.platform-panel {
+  border: 2px solid black;
+  border-radius: 18px;
+  padding: 24px;
+  min-width: 0;
+}
+.platform-form {
+  display: grid;
+  gap: 16px;
+  max-width: 720px;
+}
+.platform-form label {
+  display: grid;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.platform input,
+.platform textarea,
+.platform select {
+  width: 100%;
+  min-width: 0;
+  border: 1.5px solid black;
+  border-radius: 8px;
+  padding: 11px;
+  background: white;
+  color: black;
+  font: inherit;
+}
+.platform textarea {
+  min-height: 96px;
+  resize: vertical;
+}
+.platform button {
+  cursor: pointer;
+}
+.platform button:disabled {
+  cursor: wait;
+  opacity: 0.5;
+}
+.platform button:focus-visible,
+.platform input:focus-visible,
+.platform textarea:focus-visible,
+.platform a:focus-visible,
+.platform select:focus-visible {
+  outline: 3px solid #315ad5;
+  outline-offset: 3px;
+}
+.platform-note {
+  background: #f0f2f6;
+  border-left: 4px solid black;
+  padding: 16px 20px;
+  border-radius: 0 8px 8px 0;
+  overflow-wrap: anywhere;
+}
+.platform-error {
+  border-left-color: #a31624;
+  background: #fff0f1;
+}
+.platform-row {
+  padding: 20px 0;
+  border-bottom: 1px solid #bbb;
+  overflow-wrap: anywhere;
+}
+.platform-row h3 {
+  margin: 0 0 8px;
+}
+.platform-muted {
+  color: #555;
+  font-size: 14px;
+}
+.platform-code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #f0f2f6;
+  padding: 16px;
+  border-radius: 8px;
+  font: 13px/1.6 monospace;
+}
+.platform-permissions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 0;
+  list-style: none;
+}
+.platform-permissions li {
+  border: 1px solid black;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.platform-consent {
+  max-width: 760px;
+}
+.platform-consent dl {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 14px;
+}
+.platform-consent dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.platform progress {
+  width: 100%;
+  accent-color: black;
+}
+@media (max-width: 700px) {
+  .platform {
+    padding: 20px 16px 60px;
+  }
+  .platform-grid {
+    grid-template-columns: 1fr;
+  }
+  .platform-panel {
+    padding: 18px;
+  }
+  .platform-consent dl {
+    grid-template-columns: 1fr;
+    gap: 7px;
+  }
+}
+
+.platform progress::-webkit-progress-bar {
+  background: #e9e9e9;
+}
+.platform progress::-webkit-progress-value {
+  background: #000;
+}
+.platform progress::-moz-progress-bar {
+  background: #000;
+}

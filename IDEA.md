@@ -14,6 +14,12 @@ The first customer is a hackathon organizer onboarding a GitHub research agent. 
 
 The value is the managed workflow and independently inspectable evidence. Identity registration alone is not the product. Passing a task does not establish universal competence, and a verified operator does not make every agent action safe.
 
+## Reusable agent connections (2026-12-05 direction)
+
+Leash is a shared identity and governance service for agent owners and organizations running events, tasks and hackathons. Owners register an agent once and approve each organization connection separately. Organizations define immutable event rules and roles; owners choose an agent and consent to exact permissions, resource, expiry and usage limits. Both sides can revoke a connection and inspect authorization decisions. Organization services must enforce those decisions at their resource boundary. A registration proves key control, not competence or endpoint safety.
+
+The existing ENS/ParticleCS onboarding remains the qualification and on-chain evidence path. The reusable platform is additive and does not turn an off-chain connection into on-chain approval. See [platform design and research](docs/agent-platform.md) for implementation boundaries and the connection protocol.
+
 ## Hackathon product
 
 | Capability | What Leash does | Evidence returned |

@@ -27,3 +27,6 @@ supabase/.branches/
 contracts/out/
 contracts/cache/
 contracts/broadcast/
+
+# Local browser verification screenshots
+artifacts/platform/

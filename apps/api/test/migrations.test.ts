@@ -15,9 +15,9 @@ describe('migration ledger compatibility', () => {
     { version: 2, checksum: 'b' },
   ];
 
-  it('ships 0001 and 0002 in order with stable checksums', () => {
+  it('ships 0001 through 0003 in order with stable checksums', () => {
     const migrations = bundledMigrations();
-    expect(migrations.map((item) => item.version)).toEqual([1, 2]);
+    expect(migrations.map((item) => item.version)).toEqual([1, 2, 3]);
     expect(migrations.every((item) => /^[0-9a-f]{64}$/.test(item.checksum))).toBe(true);
     expect(bundledMigrations()).toBe(migrations);
   });
@@ -69,10 +69,10 @@ describe.skipIf(!databaseUrl)('PostgreSQL migration upgrade', () => {
   });
 
   it('refuses a ledger with a migration this build does not ship', async () => {
-    await sql`INSERT INTO leash_migrations(version, checksum) VALUES (3, 'future')`;
+    await sql`INSERT INTO leash_migrations(version, checksum) VALUES (4, 'future')`;
     await expect(migrate(sql)).rejects.toThrow('does not ship');
     await expect(ready()).rejects.toThrow('Incompatible');
-    await sql`DELETE FROM leash_migrations WHERE version = 3`;
+    await sql`DELETE FROM leash_migrations WHERE version = 4`;
     await expect(ready()).resolves.toBeUndefined();
   });
 });

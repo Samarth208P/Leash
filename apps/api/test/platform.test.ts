@@ -1,0 +1,416 @@
+import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import { buildApp } from '../src/app.js';
+import { connectDatabase, createOrganization, migrate, type Database } from '../src/database.js';
+
+const databaseUrl = process.env.TEST_DATABASE_URL;
+describe.skipIf(!databaseUrl)('Reusable agent platform with real PostgreSQL', () => {
+  const schema = `test_${randomUUID().replaceAll('-', '')}`;
+  let admin: Database, sql: Database, app: ReturnType<typeof buildApp>;
+  let org: Awaited<ReturnType<typeof createOrganization>>, other: typeof org;
+  let ownerToken: string, strangerToken: string;
+  const operator = privateKeyToAccount(generatePrivateKey());
+  const base = '/v1/platform';
+  const headers = (token: string) => ({ authorization: `Bearer ${token}` });
+  const post = (path: string, token: string, payload: object, key?: string) =>
+    app.inject({
+      method: 'POST',
+      url: base + path,
+      headers: { ...headers(token), ...(key ? { 'idempotency-key': key } : {}) },
+      payload,
+    });
+  const get = (path: string, token: string) =>
+    app.inject({ method: 'GET', url: base + path, headers: headers(token) });
+  async function login(account = operator) {
+    const c = (await post('/auth/challenge', '', { address: account.address })).json();
+    const response = await post('/auth/verify', '', {
+      challenge_id: c.challenge_id,
+      signature: await account.signMessage({ message: c.message }),
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    return response.json().token as string;
+  }
+  async function agent() {
+    const keys = generateKeyPairSync('ed25519');
+    const input = {
+      name: 'Research agent',
+      description: 'Reads public repositories',
+      endpoint: 'https://agent.example',
+      public_key: keys.publicKey.export({ format: 'pem', type: 'spki' }).toString(),
+    };
+    const c = (await post('/agents/challenge', ownerToken, input)).json();
+    const proof = {
+      challenge_id: c.challenge_id,
+      signature: sign(null, Buffer.from(c.message), keys.privateKey).toString('base64url'),
+    };
+    const response = await post('/agents', ownerToken, proof);
+    expect(response.statusCode, response.body).toBe(201);
+    return { id: response.json().id as string, proof, input };
+  }
+  async function event() {
+    const input = {
+      name: 'Agent hackathon',
+      description: 'Research the approved repository',
+      kind: 'hackathon',
+      resource: 'event:repo-research',
+      expires_at: new Date(Date.now() + 86400000).toISOString(),
+      redirect_uri: 'https://organizer.example/callback',
+      roles: [
+        { name: 'Researcher', permissions: ['tasks:read', 'submissions:write'], max_calls: 2 },
+      ],
+    };
+    const response = await post('/events', org.api_key, input);
+    expect(response.statusCode, response.body).toBe(201);
+    return response.json();
+  }
+  async function connected() {
+    const a = await agent(),
+      e = await event();
+    const response = await post('/connections', ownerToken, {
+      agent_id: a.id,
+      event_id: e.id,
+      role: 'Researcher',
+      max_calls: 2,
+      consent: true,
+    });
+    expect(response.statusCode, response.body).toBe(201);
+    const id = response.json().connection_id as string;
+    const credential = await post(`/owner/connections/${id}/token`, ownerToken, {});
+    expect(credential.statusCode, credential.body).toBe(200);
+    return { id, a, e, token: credential.json().access_token as string };
+  }
+  const authorize = (c: { id: string; token: string }, key: string, extra: object = {}) =>
+    post(
+      '/authorize',
+      org.api_key,
+      {
+        connection_id: c.id,
+        access_token: c.token,
+        action: 'tasks:read',
+        resource: 'event:repo-research',
+        ...extra,
+      },
+      key,
+    );
+  beforeAll(async () => {
+    admin = connectDatabase(databaseUrl!);
+    await admin.unsafe(`CREATE SCHEMA ${schema}`);
+    sql = connectDatabase(databaseUrl!, schema);
+    await migrate(sql);
+  });
+  beforeEach(async () => {
+    await app?.close();
+    await sql`TRUNCATE organizations,platform_agents,platform_challenges,platform_sessions,rate_buckets CASCADE`;
+    org = await createOrganization(sql, 'Hackathon organizer');
+    other = await createOrganization(sql, 'Other organizer');
+    app = buildApp({
+      sql,
+      signingKey: generateKeyPairSync('ed25519')
+        .privateKey.export({ format: 'pem', type: 'pkcs8' })
+        .toString(),
+      setupSecret: 's'.repeat(48),
+      publicUrl: 'https://leash.example',
+      organizationRateLimit: 1000,
+    });
+    ownerToken = await login();
+    strangerToken = await login(privateKeyToAccount(generatePrivateKey()));
+  });
+  afterAll(async () => {
+    await app?.close();
+    await sql?.end();
+    await admin?.unsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+    await admin?.end();
+  });
+
+  it('binds sign-in to a one-use, expiring challenge and signs out the stored session', async () => {
+    const c = (await post('/auth/challenge', '', { address: operator.address })).json();
+    expect(c.message).toContain('Audience: https://leash.example');
+    const wrong = privateKeyToAccount(generatePrivateKey());
+    expect(
+      (
+        await post('/auth/verify', '', {
+          challenge_id: c.challenge_id,
+          signature: await wrong.signMessage({ message: c.message }),
+        })
+      ).statusCode,
+    ).toBe(403);
+    const payload = {
+      challenge_id: c.challenge_id,
+      signature: await operator.signMessage({ message: c.message }),
+    };
+    const responses = await Promise.all([
+      post('/auth/verify', '', payload),
+      post('/auth/verify', '', payload),
+    ]);
+    expect(responses.map((r) => r.statusCode).sort()).toEqual([200, 403]);
+    const expired = (await post('/auth/challenge', '', { address: operator.address })).json();
+    await sql`UPDATE platform_challenges SET expires_at=now()-interval '1 second' WHERE id=${expired.challenge_id}`;
+    expect(
+      (
+        await post('/auth/verify', '', {
+          challenge_id: expired.challenge_id,
+          signature: await operator.signMessage({ message: expired.message }),
+        })
+      ).statusCode,
+    ).toBe(403);
+    await post('/auth/logout', ownerToken, {});
+    expect((await get('/agents', ownerToken)).statusCode).toBe(401);
+  });
+  it('requires agent key proof, prevents reuse and keeps the registry owner-private', async () => {
+    const a = await agent();
+    expect((await post('/agents', ownerToken, a.proof)).statusCode).toBe(403);
+    expect((await get('/agents', strangerToken)).json().items).toEqual([]);
+    expect((await post(`/agents/${a.id}/disable`, strangerToken, {})).statusCode).toBe(404);
+    const c = (await post('/agents/challenge', ownerToken, a.input)).json();
+    const bad = sign(
+      null,
+      Buffer.from(c.message),
+      generateKeyPairSync('ed25519').privateKey,
+    ).toString('base64url');
+    expect(
+      (await post('/agents', ownerToken, { challenge_id: c.challenge_id, signature: bad }))
+        .statusCode,
+    ).toBe(403);
+    expect(
+      (await post('/agents', strangerToken, { challenge_id: c.challenge_id, signature: bad }))
+        .statusCode,
+    ).toBe(403);
+    const keys = generateKeyPairSync('ed25519');
+    expect(
+      (
+        await post('/agents/challenge', ownerToken, {
+          ...a.input,
+          public_key: keys.privateKey.export({ format: 'pem', type: 'pkcs8' }).toString(),
+        })
+      ).statusCode,
+    ).toBe(400);
+  });
+  it('isolates organizers, requires actual owner consent, and cannot enlarge event permissions', async () => {
+    const a = await agent(),
+      e = await event();
+    expect((await get('/events', other.api_key)).json().items).toEqual([]);
+    expect((await post(`/events/${e.id}/close`, other.api_key, {})).statusCode).toBe(404);
+    const input = {
+      agent_id: a.id,
+      event_id: e.id,
+      role: 'Researcher',
+      max_calls: 2,
+      consent: true,
+    };
+    expect((await post('/connections', strangerToken, input)).statusCode).toBe(404);
+    expect((await post('/connections', ownerToken, { ...input, consent: false })).statusCode).toBe(
+      400,
+    );
+    expect(
+      (await post('/connections', ownerToken, { ...input, role: 'Administrator' })).statusCode,
+    ).toBe(403);
+    expect((await post('/connections', ownerToken, { ...input, max_calls: 3 })).statusCode).toBe(
+      403,
+    );
+    expect(
+      (await post('/connections', ownerToken, { ...input, permissions: ['admin:write'] }))
+        .statusCode,
+    ).toBe(400);
+    expect((await post('/connections', ownerToken, input)).statusCode).toBe(201);
+    expect((await post('/connections', ownerToken, input)).statusCode).toBe(409);
+  });
+  it('protects the popup handoff with registered redirects, PKCE, organization binding and one-time exchange', async () => {
+    const a = await agent(),
+      e = await event(),
+      verifier = randomBytes(32).toString('base64url');
+    const input = {
+      event_id: e.id,
+      role: 'Researcher',
+      redirect_uri: e.redirect_uri,
+      state: randomBytes(32).toString('base64url'),
+      code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+      code_challenge_method: 'S256',
+    };
+    expect((await post('/connect-sessions', other.api_key, input)).statusCode).toBe(404);
+    expect(
+      (
+        await post('/connect-sessions', org.api_key, {
+          ...input,
+          redirect_uri: 'https://evil.example/callback',
+        })
+      ).statusCode,
+    ).toBe(403);
+    const s = (await post('/connect-sessions', org.api_key, input)).json();
+    const consent = {
+      event_id: e.id,
+      agent_id: a.id,
+      role: 'Researcher',
+      max_calls: 1,
+      consent: true,
+      session_id: s.id,
+    };
+    const response = await post('/connections', ownerToken, consent);
+    expect(response.statusCode, response.body).toBe(201);
+    const redirect = new URL(response.json().redirect_to);
+    expect(redirect.searchParams.get('state')).toBe(input.state);
+    expect(redirect.searchParams.get('iss')).toBe('https://leash.example');
+    expect((await post('/connections', ownerToken, consent)).statusCode).toBe(403);
+    const exchange = {
+      code: redirect.searchParams.get('code'),
+      code_verifier: verifier,
+      redirect_uri: e.redirect_uri,
+    };
+    expect((await post('/exchange', other.api_key, exchange)).statusCode).toBe(403);
+    expect(
+      (await post('/exchange', org.api_key, { ...exchange, code_verifier: 'x'.repeat(43) }))
+        .statusCode,
+    ).toBe(403);
+    expect(
+      (await post('/exchange', org.api_key, { ...exchange, redirect_uri: 'https://evil.example' }))
+        .statusCode,
+    ).toBe(403);
+    const responses = await Promise.all([
+      post('/exchange', org.api_key, exchange),
+      post('/exchange', org.api_key, exchange),
+    ]);
+    expect(responses.map((r) => r.statusCode).sort()).toEqual([200, 403]);
+  });
+  it('atomically enforces usage under concurrent requests and deduplicates retries', async () => {
+    const c = await connected();
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, (_, i) => authorize(c, `operation-${i}`)),
+    );
+    for (const r of responses) expect(r.statusCode, r.body).toBe(200);
+    expect(responses.filter((r) => r.json().allowed)).toHaveLength(2);
+    expect(responses.filter((r) => r.json().reason === 'limit_reached')).toHaveLength(3);
+    const first = responses.findIndex((r) => r.json().allowed);
+    expect((await authorize(c, `operation-${first}`)).json()).toMatchObject({
+      allowed: true,
+      replay: true,
+    });
+    expect(
+      (await authorize(c, `operation-${first}`, { action: 'submissions:write' })).statusCode,
+    ).toBe(409);
+    const view = (await get('/owner/connections', ownerToken)).json().items[0];
+    expect(view.used_calls).toBe(2);
+    expect((await get('/owner/activity', ownerToken)).json().items).toHaveLength(5);
+    expect((await get('/owner/activity', strangerToken)).json().items).toEqual([]);
+    expect((await get('/organization/activity', other.api_key)).json().items).toEqual([]);
+  });
+  it('reconnects an active grant without resetting usage or increasing consent', async () => {
+    const c = await connected();
+    await authorize(c, 'before-reconnect');
+    const verifier = randomBytes(32).toString('base64url');
+    const session = (
+      await post('/connect-sessions', org.api_key, {
+        event_id: c.e.id,
+        role: 'Researcher',
+        redirect_uri: c.e.redirect_uri,
+        state: randomBytes(32).toString('base64url'),
+        code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+        code_challenge_method: 'S256',
+      })
+    ).json();
+    const input = {
+      agent_id: c.a.id,
+      event_id: c.e.id,
+      role: 'Researcher',
+      max_calls: 2,
+      consent: true,
+      session_id: session.id,
+    };
+    const responses = await Promise.all([
+      post('/connections', ownerToken, input),
+      authorize(c, 'during-reconnect'),
+    ]);
+    expect(responses[0]!.statusCode, responses[0]!.body).toBe(201);
+    expect(responses[1]!.statusCode, responses[1]!.body).toBe(200);
+    expect(responses[0]!.json().connection_id).toBe(c.id);
+    const rows = (await get('/owner/connections', ownerToken)).json().items;
+    expect(rows).toHaveLength(1);
+    expect(rows[0].used_calls).toBe(2);
+    const code = new URL(responses[0]!.json().redirect_to).searchParams.get('code');
+    const exchanged = await post('/exchange', org.api_key, {
+      code,
+      code_verifier: verifier,
+      redirect_uri: c.e.redirect_uri,
+    });
+    expect(exchanged.statusCode, exchanged.body).toBe(200);
+    expect(
+      (
+        await authorize({ id: c.id, token: exchanged.json().access_token }, 'after-reconnect')
+      ).json().reason,
+    ).toBe('limit_reached');
+  });
+  it('checks token audience, exact resource and permissions before reserving usage', async () => {
+    const c = await connected();
+    expect(
+      (await authorize(c, 'permission-denied', { action: 'admin:write' })).json(),
+    ).toMatchObject({ allowed: false, reason: 'permission_denied' });
+    expect(
+      (await authorize(c, 'resource-denied', { resource: 'event:other' })).json(),
+    ).toMatchObject({ allowed: false, reason: 'resource_denied' });
+    expect(
+      (await authorize(c, 'bad-token', { access_token: randomBytes(32).toString('base64url') }))
+        .statusCode,
+    ).toBe(403);
+    expect(
+      (
+        await post(
+          '/authorize',
+          other.api_key,
+          {
+            connection_id: c.id,
+            access_token: c.token,
+            action: 'tasks:read',
+            resource: 'event:repo-research',
+          },
+          'other-org',
+        )
+      ).statusCode,
+    ).toBe(404);
+    expect((await get('/owner/connections', ownerToken)).json().items[0].used_calls).toBe(0);
+  });
+  it('lets only the owner reduce limits and rejects future work after either party revokes', async () => {
+    const c = await connected();
+    expect(
+      (await post(`/owner/connections/${c.id}/limit`, strangerToken, { max_calls: 1 })).statusCode,
+    ).toBe(409);
+    expect(
+      (await post(`/owner/connections/${c.id}/limit`, ownerToken, { max_calls: 3 })).statusCode,
+    ).toBe(409);
+    expect(
+      (await post(`/owner/connections/${c.id}/limit`, ownerToken, { max_calls: 1 })).statusCode,
+    ).toBe(200);
+    expect((await authorize(c, 'first-call')).json().allowed).toBe(true);
+    expect((await authorize(c, 'second-call')).json().reason).toBe('limit_reached');
+    expect(
+      (await post(`/organization/connections/${c.id}/revoke`, other.api_key, {})).statusCode,
+    ).toBe(404);
+    expect((await post(`/owner/connections/${c.id}/revoke`, ownerToken, {})).statusCode).toBe(200);
+    expect((await authorize(c, 'first-call')).json()).toMatchObject({
+      allowed: false,
+      reason: 'inactive',
+      replay: true,
+    });
+    expect((await authorize(c, 'after-revoke')).json().allowed).toBe(false);
+    expect((await post(`/owner/connections/${c.id}/token`, ownerToken, {})).statusCode).toBe(404);
+    const next = await connected();
+    expect(
+      (await post(`/organization/connections/${next.id}/revoke`, org.api_key, {})).statusCode,
+    ).toBe(200);
+    expect((await authorize(next, 'org-revoked')).json().allowed).toBe(false);
+  });
+  it.each(['event', 'agent', 'expiry', 'organization'])(
+    'fails closed after %s is disabled or expires',
+    async (kind) => {
+      const c = await connected();
+      if (kind === 'event') await post(`/events/${c.e.id}/close`, org.api_key, {});
+      if (kind === 'agent') await post(`/agents/${c.a.id}/disable`, ownerToken, {});
+      if (kind === 'expiry')
+        await sql`UPDATE platform_connections SET expires_at=now()-interval '1 second' WHERE id=${c.id}`;
+      if (kind === 'organization')
+        await sql`UPDATE organizations SET disabled=true WHERE id=${org.organization_id}`;
+      const r = await authorize(c, 'inactive-check');
+      if (kind === 'organization') expect(r.statusCode).toBe(401);
+      else expect(r.json()).toMatchObject({ allowed: false, reason: 'inactive' });
+      expect((await get('/owner/connections', ownerToken)).json().items[0].active).toBe(false);
+    },
+  );
+});

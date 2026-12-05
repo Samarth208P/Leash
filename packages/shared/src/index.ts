@@ -239,3 +239,5 @@ export function qualifiedDigest(
     throw Error('A fresh, passed repo-summary-v1 task and a single result digest are required');
   return evidence[0]!.ref as `0x${string}`;
 }
+
+export * from './platform.js';

@@ -86,7 +86,8 @@ export function Chrome({ children }: { children: ReactNode }) {
         <nav className="pills" aria-label="Main navigation">
           {[
             ['/', 'Home'],
-            ['/dashboard', 'Dashboard'],
+            ['/platform', 'Agent platform'],
+            ['/dashboard', 'Qualification'],
             ['/setup', 'Agent setup'],
             ['/guide', 'Guide'],
           ].map(([href, title]) => (

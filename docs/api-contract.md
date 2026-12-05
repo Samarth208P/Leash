@@ -85,3 +85,7 @@ Before admission, submit `request_id`, `run_id` and the envelope's `signature` t
 Webhooks POST another signed envelope whose payload contains `delivery_id`, `request_id`, `organization_id`, `created_at` and the signed `result`. `Leash-Delivery-Id` repeats the signed delivery ID; trust the signed value. Verify both envelopes, compare audience/request and deduplicate delivery IDs in the receiver's database. A 2xx acknowledges delivery. Network failures, 408/425/429/5xx retry up to eight total attempts with exponential backoff and jitter; other statuses, including redirects, are terminal. Every retry sends identical bytes and the same delivery ID. A crash after send and before acknowledgement may deliver twice.
 
 Webhook delivery allows public HTTPS hostnames on port 443 only. Every DNS address must be globally routable; the selected address is pinned to the TLS connection with the original SNI/Host. Redirects, private/link-local/loopback/mapped addresses and response-body buffering are disabled. DNS and connection timeouts are bounded. Service deployments should additionally enforce an egress firewall.
+
+## Reusable platform extension
+
+The additive `/v1/platform` contract is specified in [agent platform](agent-platform.md). It introduces owner sessions, reusable agent registrations, event role policies, consent grants, PKCE connection handoffs and authorization usage. Existing onboarding results do not automatically create platform grants or vice versa.

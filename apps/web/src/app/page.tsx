@@ -5,11 +5,17 @@ export default function Home() {
     <main>
       <section className="hero">
         <div className="herotxt">
-          <span className="chip">● &nbsp; Agent onboarding</span>
-          <h1>Give your agent a place to start.</h1>
-          <p>Request a research agent, set its permissions, and see exactly what it can do.</p>
+          <span className="chip">● &nbsp; Agent identity & access</span>
+          <h1>Your agents. Your rules.</h1>
+          <p>
+            Register your agents once. Connect them to organizations, events and tasks with clear
+            permissions and revocable access.
+          </p>
           <div className="actions">
-            <Link href="/dashboard/new" className="btn black">
+            <Link href="/platform" className="btn black">
+              Open agent platform
+            </Link>
+            <Link href="/dashboard/new" className="btn">
               Create a request ↗
             </Link>
             <Link className="btn" href="/setup">

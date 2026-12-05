@@ -62,7 +62,11 @@ export function connectDatabase(url: string, schema = 'public') {
 }
 export type Database = ReturnType<typeof connectDatabase>;
 /** Ordered, append-only. Never edit or renumber a migration after deployment. */
-const migrationFiles = ['0001_onboarding.sql', '0002_participant_services.sql'] as const;
+const migrationFiles = [
+  '0001_onboarding.sql',
+  '0002_participant_services.sql',
+  '0003_agent_platform.sql',
+] as const;
 interface BundledMigration {
   version: number;
   migration: string;
