@@ -34,6 +34,8 @@ Set the real PR link before merge when available. The PR's final merger comment 
 
 Current notes:
 
+- [2026-12-05 — djay — roster proposal](2026-12-05-djay-roster-proposal.md)
+
 - [2026-12-05 — djay — receipt tool proposal](2026-12-05-djay-receipt-tool-proposal.md)
 
 - [2026-12-05 — djay — M4 runtime metrics](2026-12-05-djay-runtime-metrics.md)
