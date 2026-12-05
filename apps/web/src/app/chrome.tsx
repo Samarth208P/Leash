@@ -60,7 +60,10 @@ export function Chrome({ children }: { children: ReactNode }) {
     const mm = gsap.matchMedia();
     mm.add('(prefers-reduced-motion: no-preference)', () => {
       const art = document.querySelector('.scout-art'),
-        band = document.querySelector('.band');
+        band = document.querySelector('.band'),
+        main = document.getElementById('main');
+      // Each page settles in after navigation instead of appearing at once.
+      if (main) gsap.from(main, { autoAlpha: 0, y: 10, duration: 0.45, ease: 'power3.out' });
       if (art)
         gsap.from(art, { scale: 0.965, rotation: -1.3, duration: 0.65, ease: 'back.out(1.3)' });
       if (band) gsap.from(band, { y: 7, duration: 0.25, ease: 'power3.out' });
@@ -71,8 +74,12 @@ export function Chrome({ children }: { children: ReactNode }) {
     <div className={`shell${path === '/' ? ' landing-shell' : ''}`}>
       <div className="brand-strip">
         <span>Agent identity. Connected on your terms.</span>
-        <span aria-hidden="true">Agent identity. Connected on your terms.</span>
-        <span aria-hidden="true">Agent identity. Connected on your terms.</span>
+        {/* Copies keep the scrolling loop seamless on wide screens; screen readers hear it once. */}
+        {[1, 2, 3, 4, 5, 6, 7].map((n) => (
+          <span aria-hidden="true" key={n}>
+            Agent identity. Connected on your terms.
+          </span>
+        ))}
       </div>
       <a className="skip" href="#main">
         Skip to content
