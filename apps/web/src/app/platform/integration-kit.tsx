@@ -79,7 +79,7 @@ export function IntegrationKit({ event, api }: { event: PlatformEvent; api: stri
         Check every additional protected operation on your server. Tokens last at most an hour;
         reconnect when expired. Event access ends {new Date(event.expires_at).toLocaleString()}.
       </p>
-      <a href="https://github.com/Samarth208P/Leash/blob/main/docs/organization-quickstart.md">
+      <a href="https://github.com/Samarth208P/Leash/blob/sam/docs/organization-quickstart.md">
         Integration guide and troubleshooting
       </a>
     </details>

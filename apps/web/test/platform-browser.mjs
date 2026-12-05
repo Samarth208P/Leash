@@ -180,7 +180,7 @@ try {
   await p.getByLabel('Organization API key').fill(org.api_key);
   await p.getByRole('button', { name: 'Open organization workspace' }).click();
   await expect(p.getByRole('heading', { name: 'Open research sprint', exact: true })).toBeVisible();
-  await p.getByText('Create an event or task', { exact: true }).click();
+  await expect(p.getByLabel('Name', { exact: true })).toBeVisible();
   await p.getByLabel('Name', { exact: true }).fill('Documentation task');
   await p.getByLabel('Rules and purpose').fill('Read documentation and return a summary.');
   await p.getByLabel('Exact resource identifier').fill('task:docs');
@@ -189,19 +189,77 @@ try {
     .fill(new Date(Date.now() + 86400000).toISOString().slice(0, 16));
   await p.getByRole('button', { name: 'Publish event rules' }).click();
   await expect(p.getByRole('heading', { name: 'Documentation task', exact: true })).toBeVisible();
+  const organizationCookie = (await context.cookies()).find(
+    (cookie) => cookie.name === 'leash-platform-org',
+  );
+  assert.ok(
+    organizationCookie && organizationCookie.httpOnly && organizationCookie.value !== org.api_key,
+  );
+  await p.goto(webOrigin + '/platform/organizations');
+  await expect(p.getByRole('heading', { name: 'Your events and tasks' })).toBeVisible();
+  const eventCard = p
+    .locator('article')
+    .filter({ has: p.getByRole('heading', { name: 'Open research sprint', exact: true }) });
+  await eventCard.getByText('Integrate this event', { exact: true }).click();
+  await expect(eventCard.locator('pre.platform-code')).toContainText(
+    'REPLACE_WITH_YOUR_PRIVATE_KEY',
+  );
+  await expect(eventCard.locator('pre.platform-code')).toContainText(event.id);
+  await expect(eventCard.locator('pre.platform-code')).toContainText(apiOrigin);
+  const output = fileURLToPath(new URL('../../../artifacts/platform', import.meta.url));
+  await mkdir(output, { recursive: true });
+  await p.screenshot({ path: join(output, 'organization-desktop.png'), fullPage: true });
   await p.setViewportSize({ width: 390, height: 844 });
   assert.ok(
     await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
     'Mobile layout overflows',
   );
+  await p.screenshot({ path: join(output, 'organization-mobile.png'), fullPage: true });
+  await p.getByRole('button', { name: 'Disconnect organization', exact: true }).click();
+  await expect(p.getByLabel('Organization API key')).toBeVisible();
+  assert.equal(
+    (
+      await globalThis.fetch(apiOrigin + '/v1/platform/events', {
+        headers: { authorization: 'Bearer ' + organizationCookie.value },
+      })
+    ).status,
+    401,
+  );
+  await p.goto(webOrigin + '/dashboard');
+  await p.getByText('Workspace connection', { exact: true }).click();
+  await p.getByLabel('Organization key', { exact: false }).fill(org.api_key);
+  await p.getByRole('button', { name: 'Connect workspace', exact: true }).click();
+  await expect(
+    p.getByText('No requests yet. Create your first request above.', { exact: true }),
+  ).toBeVisible();
+  const dashboardCookie = (await context.cookies()).find((cookie) => cookie.name === 'onleash-org');
+  assert.ok(dashboardCookie && dashboardCookie.httpOnly && dashboardCookie.value !== org.api_key);
+  assert.equal(
+    (
+      await globalThis.fetch(apiOrigin + '/v1/agent-requests', {
+        headers: { authorization: 'Bearer ' + dashboardCookie.value },
+      })
+    ).status,
+    200,
+  );
+  await p.getByRole('button', { name: 'Disconnect', exact: true }).click();
+  await expect
+    .poll(
+      async () =>
+        (
+          await globalThis.fetch(apiOrigin + '/v1/agent-requests', {
+            headers: { authorization: 'Bearer ' + dashboardCookie.value },
+          })
+        ).status,
+    )
+    .toBe(401);
+  await p.goto(webOrigin + '/platform');
   await p.getByRole('button', { name: 'For agent owners' }).click();
   await expect(p.getByRole('heading', { name: 'Your agents', exact: true })).toBeVisible();
   assert.ok(
     await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
     'Owner mobile layout overflows',
   );
-  const output = fileURLToPath(new URL('../../../artifacts/platform', import.meta.url));
-  await mkdir(output, { recursive: true });
   await p.screenshot({ path: join(output, 'owner-mobile.png'), fullPage: true });
   await p.setViewportSize({ width: 1440, height: 1000 });
   await p.screenshot({ path: join(output, 'owner-desktop.png'), fullPage: true });

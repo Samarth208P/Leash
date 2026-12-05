@@ -1,6 +1,6 @@
 /** Opt-in local EVM smoke. All signer traffic goes to a new loopback Anvil process. */
 import assert from 'node:assert/strict';
-import { randomUUID, randomInt } from 'node:crypto';
+import { randomUUID, randomInt, randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import process from 'node:process';
@@ -11,13 +11,17 @@ import {
   createPublicClient,
   createWalletClient,
   http,
-  keccak256,
   toHex,
   parseEther,
   getAddress,
+  encodeFunctionData,
+  hashTypedData,
 } from 'viem';
 import { sepolia } from 'viem/chains';
 import { buildMetaTxTypedData } from '@bloxchain/sdk';
+import { basicAccountAbi } from '@bloxchain/sdk/abi/BasicAccount';
+import { executorAccount, receiptJson, signRuntimeReceipt } from '../../agent/dist/receipt.js';
+import { attest, summarize, taskDigest } from '../../agent/dist/index.js';
 import {
   accountPolicyDigest,
   provisionGovernedAccount,
@@ -145,7 +149,26 @@ try {
     miner = setInterval(() => void client.request({ method: 'evm_mine' }).catch(() => {}), 2000);
     const requestId = randomUUID(),
       account = await predictGovernedAccount(client, requestId, policy.operator);
-    const resultHash = keccak256(toHex('local research report'));
+    const runtimeSeed = randomBytes(32).toString('hex'),
+      executorSeed = randomBytes(32).toString('hex');
+    const derived = executorAccount(executorSeed, requestId);
+    policy.executor = derived.address;
+    const proof = attest(
+      runtimeSeed,
+      {
+        request_id: requestId,
+        repo: 'Samarth208P/Leash',
+        nonce: randomUUID(),
+        expires_at: Date.now() + 30000,
+        operation: 'repo-summary-v1',
+        commit: 'a'.repeat(40),
+      },
+      summarize(
+        'a'.repeat(40),
+        '# Local fork fixture\n\nA labeled synthetic report for contract verification.',
+      ),
+    );
+    const resultHash = taskDigest(proof);
     const journal = new Map();
     const execute = Object.assign(
       async (intent) => {
@@ -227,9 +250,74 @@ try {
       organizer: organizer.address,
       expiresAt: (await client.getBlock()).timestamp + 3600n,
     });
+    let permittedMeta, domainVersion;
     const submit = () =>
-      submitGovernedReceipt({ ...common, resultHash, maxGasPrice, signReceipt: sign(executor) });
+      submitGovernedReceipt({
+        ...common,
+        resultHash,
+        maxGasPrice,
+        signReceipt: async (meta, version) => {
+          permittedMeta = globalThis.structuredClone(meta);
+          domainVersion = version;
+          return signRuntimeReceipt(
+            JSON.parse(
+              receiptJson({
+                operation: 'sign-receipt',
+                request_id: requestId,
+                nonce: randomUUID(),
+                expires_at: Date.now() + 30000,
+                version,
+                account,
+                proof,
+                meta,
+              }),
+            ),
+            { seed: runtimeSeed, executorSeed, receipt: contractAddress, maxGasPrice },
+          );
+        },
+      });
     assert.equal((await submit()).result, 'verified');
+    // Only on this disposable fork, deliberately bypass the runtime policy to prove the guard
+    // independently rejects the same executor's forbidden target. Never expose this via a runtime route.
+    const rejectedMeta = globalThis.structuredClone(permittedMeta);
+    rejectedMeta.params.nonce += 1n;
+    rejectedMeta.txRecord.params.target = operator.address;
+    rejectedMeta.message = hashTypedData(
+      buildMetaTxTypedData(rejectedMeta, account, 11155111, domainVersion),
+    );
+    await assert.rejects(() =>
+      signRuntimeReceipt(
+        JSON.parse(
+          receiptJson({
+            operation: 'sign-receipt',
+            request_id: requestId,
+            nonce: randomUUID(),
+            expires_at: Date.now() + 30000,
+            version: domainVersion,
+            account,
+            proof,
+            meta: rejectedMeta,
+          }),
+        ),
+        { seed: runtimeSeed, executorSeed, receipt: contractAddress, maxGasPrice },
+      ),
+    );
+    rejectedMeta.signature = await derived.signTypedData(
+      buildMetaTxTypedData(rejectedMeta, account, 11155111, domainVersion),
+    );
+    const rejection = await wallet(broadcaster).sendTransaction({
+      to: account,
+      data: encodeFunctionData({
+        abi: basicAccountAbi,
+        functionName: 'requestAndApproveExecution',
+        args: [rejectedMeta],
+      }),
+      gas: 8000000n,
+    });
+    assert.equal((await client.waitForTransactionReceipt({ hash: rejection })).status, 'reverted');
+    process.stdout.write(
+      'Derived runtime executor receipt mined; forbidden target refused by runtime and reverted on the local fork.\n',
+    );
     const count = journal.size;
     assert.equal((await submit()).result, 'verified');
     assert.equal(journal.size, count);

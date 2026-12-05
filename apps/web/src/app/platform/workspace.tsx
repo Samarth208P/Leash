@@ -397,7 +397,10 @@ export function OrganizationWorkspace({ apiOrigin }: { apiOrigin: string }) {
           the{' '}
           <a
             href={
-              process.env.NEXT_PUBLIC_RECEIVER_URL || 'https://onleash-portal.vercel.app/connect'
+              new URL(
+                '/connect',
+                process.env.NEXT_PUBLIC_RECEIVER_URL || 'https://onleash-portal.vercel.app',
+              ).href
             }
           >
             hosted connection demo

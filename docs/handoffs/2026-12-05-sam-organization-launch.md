@@ -31,4 +31,13 @@ Validation and final evidence will be appended as each step completes. Current s
 - `pnpm test` with isolated loopback PostgreSQL: 251 passed in 30 files. `pnpm typecheck`: passed. Web and portal production builds: passed.
 - Hosted browser smoke passed actual wallet/agent signatures using disposable test keys, popup consent, PKCE exchange, protected access, usage, revocation, disable cleanup and mobile layout. This is not a real installed-wallet test.
 
-Still in progress: final lint/format, organization browser checks, real outbox delivery, receipt fork validation and public-chain prerequisites. Reown ID and real wallet require account/wallet participation; user is available. No public receipt signature or chain transaction has been sent.
+## Deployment and integration evidence
+
+- API and worker deployment `dpl_DQyUaJMzK1mGyp5kLYxiBDxLYbx9` is READY from pushed commit `da00f15`; production `/health` returns 200.
+- Real worker/outbox delivery `4d530515-f572-475c-9ec6-62ab66a9f73a` for request `032c5edb-c18d-434f-bca3-8af337fe8629` reached the portal once with HTTP 200 at 2026-12-05T13:44:54Z. The challenge remains Locked as expected: this verifies signed delivery and denial, not qualified admission.
+- Disposable Sepolia fork passed request-derived runtime signing, mined allowed receipt, a forbidden target reverted on chain, journal retry and revoked readback. This is local-fork evidence, not a public Sepolia transaction or proof of a particular revert reason.
+- User supplied the Reown project ID; configured `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` in the existing web project's production environment. A fresh web deployment is required because this public configuration is compiled into the bundle. Never include private signing material in this variable.
+- Fixed runtime API-origin rendering on organization/platform pages and the hosted demo link. Quickstart links point to the pushed `sam` document until integration merge.
+- `pnpm lint`, web production build and diff checks passed. Browser coverage includes organization cookie sessions, configuration, logout revocation and dashboard connection, in addition to the existing owner flow.
+
+Remaining: installed-wallet user confirmation, public Sepolia qualification and separate operational authorities, GitHub/runtime production configuration, and djay review/merge. No public receipt signature or chain transaction has been sent. Admin access was verified; no new database password rotation was performed.

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { OrganizationWorkspace } from '../workspace';
+export const dynamic = 'force-dynamic';
 
 export const metadata = { title: 'Set up your organization · onleash' };
 export default function Organizations() {
@@ -74,7 +75,7 @@ export default function Organizations() {
           ENS and governed-account evidence. This requires additional setup and separate participant
           approvals.
         </p>
-        <a href="https://github.com/Samarth208P/Leash/blob/main/docs/organization-quickstart.md">
+        <a href="https://github.com/Samarth208P/Leash/blob/sam/docs/organization-quickstart.md">
           Read the integration quickstart
         </a>
       </section>

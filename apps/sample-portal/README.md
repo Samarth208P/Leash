@@ -24,7 +24,7 @@ It replies 503 only when a retry can help, and then records nothing, so Leash's 
 
 Earlier versions acknowledged a delivery that arrived without chain configuration as final and stored a `not_evaluated` decision, so Leash stopped retrying it. To recover such a request, set the configuration, then refresh the request in the Leash dashboard (or `POST /v1/agent-requests/{id}/refresh`). The new run is delivered under a new delivery ID and is evaluated normally.
 
-Decisions are stored in Postgres through `PORTAL_DATABASE_URL`. The portal creates its own schema (`PORTAL_DATABASE_SCHEMA`, default `portal`) with two tables, `deliveries` and `unlocks`. It connects once per instance, without prepared statements, so either Supabase pooler works. Without a URL, local development keeps decisions in memory; production refuses deliveries instead. The challenge page is public to anyone who knows the request ID, and its brief is demonstration content.
+Decisions are stored in Postgres through `PORTAL_DATABASE_URL`. Before production deployment, apply `supabase/portal.sql` as the database administrator and configure a dedicated `leash_portal` connection. Production checks the existing `portal.deliveries` and `portal.unlocks` tables without issuing DDL; its restricted role cannot access the Leash schema or create tables. Local development can initialize its own schema (`PORTAL_DATABASE_SCHEMA`, default `portal`). Connections disable prepared statements for pooler compatibility. Without a URL, local development keeps decisions in memory; production refuses deliveries instead. The challenge page is public to anyone who knows the request ID, and its brief is demonstration content.
 
 ## Hosted receiver
 
