@@ -34,4 +34,8 @@ To explicitly exercise the hosted connection flow from PowerShell, set `$env:LEA
 
 ## Visual system
 
-The SLUSH-inspired homepage uses oversized condensed Bowlby One lettering, Inter UI text, pastel sections, black outlined pills and original local ribbon/sticker artwork. `src/app/slush.css` styles the shared chrome and landing composition; `src/app/platform/platform.css` styles the workspace. The reference is [Refero Slush](https://styles.refero.design/style/8b6b547f-a357-4f1b-9842-4579c62dd42b). Its commercial Lateral/Aeonik fonts are not bundled: the existing locally hosted fallbacks remain. Stickers are decorative artwork; the former Stickers and Motion header controls are removed. Animation still respects the device reduced-motion preference.
+The interface follows the Slush style: a black page of large rounded panels, a floating navigation that folds into a plus button on scroll, condensed Anton display lettering (free, bundled with `@fontsource/anton`) over Inter text, pastel colour fields and small uppercase pill buttons.
+
+- `src/app/site.css` holds the shell, navigation, panels, app-page headers and footer. `src/app/home.css` and `src/app/home-motion.tsx` hold the home page. `src/app/motion.css` keeps control states and the reduced-motion rules. `src/app/platform/platform.css` styles the workspace.
+- Motion uses GSAP (ScrollTrigger, SplitText, Draggable and Inertia, all free in 3.13) and Lenis smooth scrolling. All of it is skipped when the device asks for reduced motion, and the pages are complete without it.
+- The 3D pieces in `public/art/` (leash, agent, shield and pass) are our own Blender renders. `art-src/leash_art.py` rebuilds them: `blender -b --factory-startup --python art-src/leash_art.py -- <out_dir> [leash|agent|shield|pass_card]`, then convert the PNGs to WebP. No Slush name, logo, artwork or commercial font is used.

@@ -1,0 +1,271 @@
+/*
+ * Motion and controls layer, loaded last. Slush motion is restrained: quick, springy feedback on
+ * things you touch, a moving marquee, and content that settles into place. Never gradients or
+ * shadows. Every animation here is switched off under prefers-reduced-motion.
+ */
+:root {
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --fast: 140ms;
+  --base: 220ms;
+  --slow: 420ms;
+  interpolate-size: allow-keywords;
+}
+
+/* Typography: Inter's alternate forms, as Slush sets them, and even figures where numbers line up. */
+body {
+  font-feature-settings:
+    'ss01' 1,
+    'cv11' 1;
+  letter-spacing: -0.01em;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+.stat b,
+.kv,
+.num,
+.status,
+.chip,
+code,
+time {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Touchable things: lift on hover, press in on click. */
+.btn,
+.pills a,
+.platform-tabs button,
+.info span,
+.bubble button {
+  transition:
+    background-color var(--base) var(--ease-out),
+    color var(--base) var(--ease-out),
+    translate var(--base) var(--ease-spring),
+    scale var(--fast) var(--ease-out);
+}
+.btn:not(:disabled):hover,
+.platform-tabs button:hover {
+  translate: 0 -2px;
+}
+.btn:not(:disabled):active,
+.pills a:active,
+.platform-tabs button:active,
+.bubble button:active {
+  translate: 0 0;
+  scale: 0.96;
+  transition-duration: 60ms;
+}
+.btn.black:not(:disabled):hover {
+  background: #1d1d1d;
+}
+.platform-tabs button:not([aria-pressed='true']):hover,
+.bubble button:hover {
+  background: var(--mist);
+  color: #000;
+}
+.pills a:not([aria-current='page']):hover {
+  background: var(--sky);
+}
+.info:hover span {
+  scale: 1.12;
+}
+
+/* Cards that respond to the pointer. */
+.request,
+.tile {
+  transition:
+    translate var(--base) var(--ease-spring),
+    background-color var(--base) var(--ease-out);
+}
+.request:hover {
+  translate: 4px 0;
+}
+
+/* Fields: the outline settles in instead of snapping. */
+input,
+textarea,
+select {
+  transition:
+    background-color var(--base) var(--ease-out),
+    outline-offset var(--base) var(--ease-spring);
+}
+input:not([type='checkbox']):hover,
+textarea:hover,
+select:hover {
+  background-color: #fafafa;
+}
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible {
+  outline-offset: 2px;
+}
+
+/* Toast: below the content, sliding up, never over the navigation. */
+.bubble {
+  top: auto;
+  bottom: 24px;
+  transform: translateX(-50%);
+  animation: bubble-in var(--slow) var(--ease-spring) both;
+}
+/* Animate transform itself: the build merges a separate translate into transform, which would stack. */
+@keyframes bubble-in {
+  from {
+    transform: translate(-50%, 24px);
+    opacity: 0;
+  }
+}
+
+/* Disclosure: a round outlined chevron that turns, and a body that opens smoothly. */
+summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-weight: 700;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary::after {
+  content: '';
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border: 1px solid #000;
+  border-radius: 50%;
+  background: #fff
+    url("data:image/svg+xml,%3Csvg width='14' height='14' viewBox='0 0 14 14' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='m3 5 4 4 4-4' stroke='%23000' fill='none' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center/14px no-repeat;
+  transition:
+    rotate var(--base) var(--ease-spring),
+    background-color var(--base) var(--ease-out);
+}
+summary:hover::after {
+  background-color: var(--sky);
+}
+details[open] > summary::after {
+  rotate: 180deg;
+}
+details::details-content {
+  height: 0;
+  overflow: clip;
+  transition:
+    height var(--slow) var(--ease-out),
+    content-visibility var(--slow) allow-discrete;
+}
+details[open]::details-content {
+  height: auto;
+}
+
+/* Checkbox: an outlined rounded square that fills black with a white tick. */
+input[type='checkbox'] {
+  appearance: none;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  margin: 1px 0 0;
+  border: 1px solid #000;
+  border-radius: 7px;
+  background: #fff center/14px no-repeat;
+  cursor: pointer;
+  transition:
+    background-color var(--fast) var(--ease-out),
+    scale var(--fast) var(--ease-out);
+}
+input[type='checkbox']:hover:not(:disabled) {
+  background-color: var(--sky);
+}
+input[type='checkbox']:checked {
+  background-color: #000;
+  background-image: url("data:image/svg+xml,%3Csvg width='14' height='14' viewBox='0 0 14 14' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='m3 7.5 2.6 2.6L11 4.5' stroke='%23fff' fill='none' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  animation: tick-pop var(--base) var(--ease-spring);
+}
+input[type='checkbox']:active:not(:disabled) {
+  scale: 0.9;
+}
+input[type='checkbox']:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.tick {
+  cursor: pointer;
+  align-items: center;
+}
+@keyframes tick-pop {
+  50% {
+    scale: 1.15;
+  }
+}
+
+/* Select: the chevron sits in a circle, like the disclosure. */
+select {
+  cursor: pointer;
+}
+@supports (appearance: base-select) {
+  select::picker(select) {
+    transition:
+      opacity var(--base) var(--ease-out),
+      translate var(--base) var(--ease-spring),
+      overlay var(--base) allow-discrete,
+      display var(--base) allow-discrete;
+  }
+  select:not(:open)::picker(select) {
+    opacity: 0;
+    translate: 0 -6px;
+  }
+  @starting-style {
+    select:open::picker(select) {
+      opacity: 0;
+      translate: 0 -6px;
+    }
+  }
+  select option {
+    transition: background-color var(--fast) var(--ease-out);
+  }
+  select option:hover {
+    background: var(--mist);
+  }
+}
+
+/* Content settles in as it scrolls into view, where the browser supports scroll timelines. */
+@supports (animation-timeline: view()) {
+  .card,
+  .stat,
+  .tile,
+  .platform-panel {
+    animation: settle linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 35%;
+  }
+}
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  /* Kept apart: a browser that doesn't know these pseudo-elements drops the whole rule. */
+  ::details-content {
+    transition: none !important;
+  }
+  ::picker(select) {
+    transition: none !important;
+  }
+  .btn:hover,
+  .platform-tabs button:hover,
+  .request:hover {
+    translate: none;
+  }
+}

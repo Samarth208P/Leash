@@ -1,0 +1,514 @@
+/*
+ * Site shell: a black page with big rounded panels running edge to edge, a floating navigation
+ * that folds away on scroll, a condensed display face and a tile footer. Loaded after scout.css.
+ */
+:root {
+  --display: Anton, 'Arial Narrow', Impact, sans-serif;
+  --page: #000;
+  --gap: 8px;
+  --panel-r: clamp(28px, 3.4vw, 48px);
+  --nav-h: 76px;
+}
+html {
+  scroll-behavior: auto;
+  background: var(--page);
+}
+body {
+  background: var(--page);
+}
+h1,
+h2,
+h3 {
+  font-family: var(--display);
+  font-weight: 400;
+  line-height: 0.9;
+  letter-spacing: 0;
+}
+h1 {
+  font-size: clamp(48px, 7vw, 112px);
+}
+h2 {
+  font-size: clamp(34px, 4.6vw, 72px);
+}
+h3 {
+  font-size: clamp(22px, 2vw, 28px);
+  line-height: 0.95;
+}
+/* Slanted display, set by skewing the condensed face. */
+.slant {
+  display: inline-block;
+  transform: skewX(-11deg);
+}
+/* A sentence heading: large, mixed case, in the text face. */
+.say {
+  font: 500 clamp(30px, 4.2vw, 64px) / 1.05 var(--ui);
+  letter-spacing: -0.035em;
+  text-transform: none;
+}
+.eyebrow {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Panels: the page is a stack of rounded sheets separated by thin black gaps. */
+.site {
+  min-height: 100svh;
+  padding: 0 var(--gap);
+}
+.panel {
+  position: relative;
+  isolation: isolate;
+  margin-top: var(--gap);
+  border-radius: var(--panel-r);
+  background: var(--paper);
+  overflow: clip;
+}
+.panel.first {
+  margin-top: 0;
+  border-radius: 0 0 var(--panel-r) var(--panel-r);
+}
+.panel.sky {
+  background: var(--sky);
+}
+/* App pages sit in one white sheet under the navigation. */
+.site:not(.is-home) > #main {
+  min-height: 70svh;
+  padding: calc(var(--nav-h) + 28px) clamp(12px, 3vw, 40px) 64px;
+  background: var(--paper);
+  border-radius: 0 0 var(--panel-r) var(--panel-r);
+}
+#main:focus {
+  outline: none;
+}
+
+/* Buttons: small capitals on a pill, with an arrow that nudges forward. */
+.btn,
+button.btn {
+  min-height: 46px;
+  padding: 12px 22px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.btn.go::after {
+  content: '';
+  width: 12px;
+  height: 12px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg viewBox='0 0 12 12' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M4 2l4 4-4 4' stroke='%23000' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  transition: translate var(--base, 220ms) var(--ease-spring, ease);
+}
+.btn.go:hover::after {
+  translate: 3px 0;
+}
+
+/* Navigation: logo on the left; on the right a menu toggle, the main action and the menu. */
+.nav {
+  position: fixed;
+  z-index: 50;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 16px calc(var(--gap) + 16px);
+  pointer-events: none;
+}
+.nav > * {
+  pointer-events: auto;
+}
+.nav-logo {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid #000;
+  border-radius: 50%;
+  background: #fff;
+  transition:
+    rotate 500ms var(--ease-spring, ease),
+    background-color 220ms;
+}
+.nav-logo:hover {
+  rotate: -14deg;
+  background: var(--sticker-sun);
+}
+.nav-logo svg {
+  width: 26px;
+  height: 20px;
+}
+.nav-right {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-items: end;
+  gap: 6px;
+}
+.nav-toggle,
+.nav-cta {
+  display: inline-grid;
+  place-items: center;
+  height: 40px;
+  border: 1px solid #000;
+  border-radius: 40px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.nav-toggle {
+  width: 40px;
+  padding: 0;
+  background: #fff;
+  transition:
+    rotate 360ms var(--ease-spring, ease),
+    background-color 220ms;
+}
+.nav-toggle:hover {
+  background: var(--sky);
+}
+.nav-toggle svg {
+  width: 14px;
+  height: 14px;
+}
+.nav[data-open='true'] .nav-toggle {
+  rotate: 45deg;
+}
+.nav-cta {
+  padding: 0 20px;
+  color: #fff;
+  background: #000;
+  transition:
+    background-color 220ms,
+    scale 140ms;
+}
+.nav-cta:hover {
+  background: #262626;
+}
+.nav-cta:active,
+.nav-toggle:active {
+  scale: 0.94;
+}
+.nav-menu {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 290px;
+  gap: 6px;
+  transform-origin: top right;
+  transition:
+    opacity 260ms var(--ease-out, ease),
+    transform 380ms var(--ease-spring, ease),
+    visibility 0s;
+}
+.nav-menu a {
+  display: grid;
+  place-items: center;
+  min-height: 36px;
+  padding: 0 18px;
+  border: 1px solid #000;
+  border-radius: 40px;
+  background: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: background-color 220ms;
+}
+.nav-menu a:hover {
+  background: var(--sky);
+}
+.nav-menu a[aria-current='page'] {
+  color: #fff;
+  background: #000;
+}
+.nav[data-open='false'] .nav-menu {
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(-10px) scale(0.92);
+  transition:
+    opacity 200ms var(--ease-out, ease),
+    transform 260ms var(--ease-out, ease),
+    visibility 0s 260ms;
+}
+
+/* Footer: a grid of tiles under the last panel. */
+.site-foot {
+  display: grid;
+  grid-template-columns: 1.6fr repeat(4, 1fr);
+  grid-template-rows: auto auto;
+  gap: var(--gap);
+  margin-top: var(--gap);
+  padding-bottom: var(--gap);
+}
+.foot-word {
+  grid-row: span 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 300px;
+  padding: 28px;
+  border-radius: var(--panel-r);
+  background: var(--sky);
+  overflow: hidden;
+  container-type: inline-size;
+}
+.foot-word b {
+  font: 400 26cqi / 0.82 var(--display);
+  text-transform: uppercase;
+}
+.foot-word p {
+  max-width: 30ch;
+  font-size: 15px;
+}
+.foot-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 28px;
+  min-height: 146px;
+  padding: 22px 24px;
+  border-radius: 28px;
+  font-weight: 700;
+  transition:
+    translate 300ms var(--ease-spring, ease),
+    border-radius 300ms var(--ease-out, ease);
+}
+.foot-tile:hover {
+  translate: 0 -4px;
+  border-radius: 40px;
+}
+.foot-tile span {
+  font: 400 clamp(24px, 2.3vw, 34px) / 0.92 var(--display);
+  text-transform: uppercase;
+}
+.foot-tile i {
+  align-self: flex-end;
+  font-style: normal;
+  font-size: 22px;
+  line-height: 1;
+  transition: rotate 300ms var(--ease-spring, ease);
+}
+.foot-tile:hover i {
+  rotate: 45deg;
+}
+.foot-tile.sun {
+  background: var(--sticker-sun);
+}
+.foot-tile.mint {
+  background: var(--sticker-mint);
+}
+.foot-tile.lav {
+  background: var(--sticker-lavender);
+}
+.foot-tile.blue {
+  background: var(--sticker-blue);
+}
+.foot-tile.white {
+  background: #fff;
+}
+.foot-tile.ink {
+  color: #fff;
+  background: #1a1a1a;
+}
+.foot-base {
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 6px 4px;
+  color: #bdbdbd;
+  font-size: 12px;
+}
+
+/* App pages ---------------------------------------------------------------------------------
+ * Each area opens with a big sky header panel carrying one of the rendered pieces, then its work
+ * surfaces in outlined cards. The art is chosen by area, so pages need no markup of their own. */
+.site:not(.is-home) > #main > main {
+  max-width: 1240px;
+  margin: 0 auto;
+}
+.band,
+main.platform {
+  position: relative;
+  isolation: isolate;
+  border: 0;
+  border-radius: var(--panel-r);
+  background: var(--sky);
+  overflow: clip;
+}
+.band {
+  display: grid;
+  justify-items: start;
+  align-content: end;
+  gap: 6px;
+  min-height: clamp(260px, 26vw, 380px);
+  padding: clamp(28px, 4vw, 60px);
+  padding-right: max(clamp(28px, 4vw, 60px), 30%);
+}
+.band.between {
+  display: flex;
+  align-items: flex-end;
+}
+.band h1,
+main.platform > h1 {
+  font-size: clamp(54px, 7.6vw, 124px);
+  line-height: 0.86;
+  margin: 12px 0 10px;
+}
+.band .intro {
+  font-size: clamp(16px, 1.4vw, 20px);
+}
+.band:before {
+  display: none;
+}
+.band::after,
+main.platform::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  right: 4%;
+  top: 50%;
+  width: min(30%, 340px);
+  height: 118%;
+  translate: 0 -50%;
+  rotate: 9deg;
+  border: 0;
+  border-radius: 0;
+  transform: none;
+  background: center / contain no-repeat;
+  pointer-events: none;
+}
+[data-area='dashboard'] .band::after {
+  background-image: url('/art/shield.webp');
+}
+[data-area='setup'] .band::after,
+[data-area='participant'] .band::after {
+  background-image: url('/art/pass.webp');
+}
+[data-area='guide'] .band::after {
+  width: min(40%, 520px);
+  rotate: -8deg;
+  background-image: url('/art/leash-hero.webp');
+}
+main.platform {
+  padding: clamp(32px, 4.5vw, 64px);
+}
+main.platform::after {
+  top: clamp(24px, 4vw, 60px);
+  height: clamp(200px, 22vw, 330px);
+  translate: none;
+  background-image: url('/art/agent.webp');
+}
+main.platform > h1 {
+  max-width: min(15ch, 62%);
+}
+main.platform > p:first-of-type {
+  max-width: min(56ch, 62%);
+  font-size: clamp(16px, 1.4vw, 20px);
+}
+.card,
+.stat,
+.platform-panel {
+  border-radius: clamp(22px, 2vw, 30px);
+}
+.card h2,
+.platform-panel h2 {
+  font-size: clamp(28px, 2.6vw, 40px);
+}
+.stat b {
+  font: 400 clamp(32px, 3vw, 44px) / 1 var(--display);
+}
+
+@media (max-width: 900px) {
+  :root {
+    --nav-h: 64px;
+  }
+  .band {
+    padding-right: clamp(28px, 4vw, 60px);
+    padding-top: 140px;
+  }
+  .band.between {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .band::after,
+  main.platform::after {
+    top: 18px;
+    right: 18px;
+    width: 120px;
+    height: 120px;
+    translate: none;
+  }
+  main.platform {
+    padding: 150px 16px 48px;
+  }
+  main.platform > h1,
+  main.platform > p:first-of-type {
+    max-width: none;
+  }
+  .nav {
+    padding: 12px calc(var(--gap) + 8px);
+  }
+  .nav-logo {
+    width: 44px;
+    height: 44px;
+  }
+  .nav-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    flex-direction: column;
+    align-items: stretch;
+    max-width: none;
+    min-width: 220px;
+    padding: 8px;
+    border: 1px solid #000;
+    border-radius: 26px;
+    background: #fff;
+  }
+  .nav-menu a {
+    min-height: 44px;
+    justify-content: start;
+    font-size: 12px;
+  }
+  .site-foot {
+    grid-template-columns: 1fr 1fr;
+  }
+  .foot-word {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    min-height: 220px;
+  }
+  .foot-base {
+    grid-column: 1 / -1;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+@media (max-width: 560px) {
+  :root {
+    --gap: 6px;
+  }
+  .nav-cta {
+    padding: 0 14px;
+  }
+  .foot-tile {
+    min-height: 120px;
+    padding: 18px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-menu,
+  .nav[data-open='false'] .nav-menu {
+    transform: none;
+    transition: none;
+  }
+}

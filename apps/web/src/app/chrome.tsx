@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, useId, type ReactNode } from 'react';
 import gsap from 'gsap';
+import { SmoothScroll } from './smooth';
 export function notify(text: string) {
   window.dispatchEvent(new CustomEvent('onleash-notice', { detail: text }));
 }
@@ -44,8 +45,137 @@ export function ErrorBubble({ text }: { text: string }) {
     </div>
   ) : null;
 }
+const links = [
+  ['/', 'Home'],
+  ['/platform', 'Agent platform'],
+  ['/dashboard', 'Qualification'],
+  ['/setup', 'Agent setup'],
+  ['/guide', 'Guide'],
+] as const;
+export function Logo() {
+  return (
+    <svg viewBox="0 0 76 56" aria-hidden>
+      <path d="M1 48C-1 35 26 1 44 1c17 0 29 27 31 43 3 22-21 5-34-9 3-10 5-20 5-25l-3 1C37 41 6 67 1 48Z" />
+    </svg>
+  );
+}
+/**
+ * Floating navigation. On wide screens the menu is open at the top of the page and folds into the
+ * plus button once the visitor scrolls; the button opens it again. On small screens it starts closed.
+ */
+function Nav({ path }: { path: string }) {
+  const [top, setTop] = useState(true),
+    [wide, setWide] = useState(false),
+    [choice, setChoice] = useState<boolean | null>(null);
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 901px)');
+    function measure() {
+      const atTop = window.scrollY < 80;
+      setTop((was) => {
+        if (was !== atTop) setChoice(null);
+        return atTop;
+      });
+    }
+    function size() {
+      setWide(mq.matches);
+      setChoice(null);
+    }
+    measure();
+    size();
+    window.addEventListener('scroll', measure, { passive: true });
+    mq.addEventListener('change', size);
+    return () => {
+      window.removeEventListener('scroll', measure);
+      mq.removeEventListener('change', size);
+    };
+  }, []);
+  useEffect(() => setChoice(null), [path]);
+  const open = choice ?? (top && wide);
+  return (
+    <header
+      className="nav"
+      data-open={open}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && open) setChoice(false);
+      }}
+    >
+      <Link href="/" className="nav-logo" aria-label="onleash home">
+        <Logo />
+      </Link>
+      <div className="nav-right">
+        <button
+          type="button"
+          className="nav-toggle"
+          aria-expanded={open}
+          aria-controls="nav-menu"
+          aria-label={open ? 'Close menu' : 'Open menu'}
+          onClick={() => setChoice(!open)}
+        >
+          <svg viewBox="0 0 14 14" aria-hidden>
+            <path
+              d="M7 1v12M1 7h12"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+            />
+          </svg>
+        </button>
+        <Link href="/platform" className="nav-cta">
+          Open platform
+        </Link>
+        <nav id="nav-menu" className="nav-menu" aria-label="Main navigation">
+          {links.map(([href, title]) => (
+            <Link
+              key={href}
+              href={href}
+              onClick={() => setChoice(null)}
+              aria-current={
+                (href === '/' ? path === '/' : path.startsWith(href)) ? 'page' : undefined
+              }
+            >
+              {title}
+            </Link>
+          ))}
+        </nav>
+      </div>
+    </header>
+  );
+}
+function Footer() {
+  return (
+    <footer className="site-foot">
+      <div className="foot-word">
+        <b>
+          <span className="slant">onleash</span>
+        </b>
+        <p>Agent identity and access. Register once, connect on your terms, revoke any time.</p>
+      </div>
+      <Link className="foot-tile sun" href="/platform">
+        <span>Agent platform</span>
+        <i aria-hidden>↗</i>
+      </Link>
+      <Link className="foot-tile mint" href="/dashboard">
+        <span>Qualification</span>
+        <i aria-hidden>↗</i>
+      </Link>
+      <Link className="foot-tile lav" href="/setup">
+        <span>Agent setup</span>
+        <i aria-hidden>↗</i>
+      </Link>
+      <Link className="foot-tile white" href="/guide">
+        <span>Guide</span>
+        <i aria-hidden>↗</i>
+      </Link>
+      <div className="foot-base">
+        <span>onleash · Agent identity &amp; access</span>
+        <span>Built for agents. Governed by you.</span>
+      </div>
+    </footer>
+  );
+}
 export function Chrome({ children }: { children: ReactNode }) {
   const path = usePathname(),
+    home = path === '/',
     [msg, set] = useState(''),
     [seq, bump] = useState(0);
   useEffect(() => {
@@ -57,63 +187,33 @@ export function Chrome({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('onleash-notice', hear);
   }, []);
   useEffect(() => {
+    if (home) return;
     const mm = gsap.matchMedia();
     mm.add('(prefers-reduced-motion: no-preference)', () => {
-      const art = document.querySelector('.scout-art'),
-        band = document.querySelector('.band');
-      if (art)
-        gsap.from(art, { scale: 0.965, rotation: -1.3, duration: 0.65, ease: 'back.out(1.3)' });
-      if (band) gsap.from(band, { y: 7, duration: 0.25, ease: 'power3.out' });
+      const main = document.getElementById('main');
+      // App pages settle in after navigation instead of appearing at once.
+      if (main)
+        gsap.from(main.children, {
+          autoAlpha: 0,
+          y: 24,
+          duration: 0.7,
+          stagger: 0.06,
+          ease: 'expo.out',
+        });
     });
     return () => mm.revert();
-  }, [path]);
+  }, [path, home]);
   return (
-    <div className={`shell${path === '/' ? ' landing-shell' : ''}`}>
-      <div className="brand-strip">
-        <span>Agent identity. Connected on your terms.</span>
-        <span aria-hidden="true">Agent identity. Connected on your terms.</span>
-        <span aria-hidden="true">Agent identity. Connected on your terms.</span>
-      </div>
+    <div className={`site${home ? ' is-home' : ''}`}>
+      <SmoothScroll />
       <a className="skip" href="#main">
         Skip to content
       </a>
-      <header className="top">
-        <Link href="/" className="brand" aria-label="onleash home">
-          <svg viewBox="0 0 76 56" aria-hidden>
-            <path d="M1 48C-1 35 26 1 44 1c17 0 29 27 31 43 3 22-21 5-34-9 3-10 5-20 5-25l-3 1C37 41 6 67 1 48Z" />
-          </svg>
-          onleash
-        </Link>
-        <nav className="pills" aria-label="Main navigation">
-          {[
-            ['/', 'Home'],
-            ['/platform', 'Agent platform'],
-            ['/dashboard', 'Qualification'],
-            ['/setup', 'Agent setup'],
-            ['/guide', 'Guide'],
-          ].map(([href, title]) => (
-            <Link
-              key={href}
-              href={href!}
-              aria-current={
-                (href === '/' ? path === '/' : path.startsWith(href!)) ? 'page' : undefined
-              }
-            >
-              {title}
-            </Link>
-          ))}
-        </nav>
-      </header>
-      <div id="main" tabIndex={-1}>
+      <Nav path={path} />
+      <div id="main" tabIndex={-1} data-area={path.split('/')[1] || 'home'}>
         {children}
       </div>
-      <footer className="foot">
-        <Link href="/" className="brand">
-          onleash
-        </Link>
-        <span>Agent identity & access</span>
-        <Link href="/guide">Help & guidance ↗</Link>
-      </footer>
+      <Footer />
       {msg && <ErrorBubble key={seq} text={msg} />}
     </div>
   );

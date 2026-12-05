@@ -34,6 +34,10 @@ Set the real PR link before merge when available. The PR's final merger comment 
 
 Current notes:
 
+- [2026-12-05 — djay — Slush-style redesign with our own 3D art](2026-12-05-djay-slush-redesign.md)
+
+- [2026-12-05 — djay — web motion and custom controls](2026-12-05-djay-motion-and-controls.md)
+
 - [2026-12-05 — djay — dashboard organization session](2026-12-05-djay-dashboard-session.md)
 
 - [2026-12-05 — djay — platform sessions and token revoke](2026-12-05-djay-platform-sessions.md)
