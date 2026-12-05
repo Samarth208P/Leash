@@ -10,6 +10,8 @@ Status: implemented locally; pending final review. Owner: sam; review: djay.
 
 
 
+The Google sign-in analogy describes the connection-window experience: choose an agent, review access, approve and return. Google authentication is outside the product target, not a missing feature.
+
 ## Research and design
 
 
@@ -100,4 +102,4 @@ With an expendable local `TEST_DATABASE_URL`, run `pnpm check`, `pnpm test`, `pn
 
 Migration 0003 adds tables without converting existing request-scoped agents. Existing ENS/Bloxchain approval remains independent. Old builds fail migration readiness after upgrade; roll back using a compatible build retaining the ledger, not by deleting grants or history.
 
-No hosted deployment, live wallet extension, new public identity, public-chain enforcement or sponsor acceptance is claimed. Google/OIDC login, smart-wallet signatures, organization self-service signup, automatic endpoint discovery, key recovery/rotation, token refresh, approval webhooks, full OAuth/MCP compliance and model-token/cost telemetry are not implemented. Lists are capped at 200; pagination, archival and retention require an operational follow-up. The example portal supports one pending connection per browser. Its disconnect clears only the browser cookie; revoke in Leash to stop all access.
+No hosted deployment, live wallet extension, new public identity, public-chain enforcement or sponsor acceptance is claimed. Smart-wallet signatures, organization self-service signup, automatic endpoint discovery, key recovery/rotation, token refresh, approval webhooks, full OAuth/MCP compliance and model-token/cost telemetry are not implemented. Lists are capped at 200; pagination, archival and retention require an operational follow-up. The example portal supports one pending connection per browser. Its disconnect clears only the browser cookie; revoke in Leash to stop all access.

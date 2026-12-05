@@ -20,6 +20,8 @@ Leash is a shared identity and governance service for agent owners and organizat
 
 The existing ENS/ParticleCS onboarding remains the qualification and on-chain evidence path. The reusable platform is additive and does not turn an off-chain connection into on-chain approval. See [platform design and research](docs/agent-platform.md) for implementation boundaries and the connection protocol.
 
+“Connect with Leash” takes inspiration from the familiar Google sign-in window: open a trusted connection screen, choose an agent, review permissions, approve and return to the organization. The analogy describes the interaction pattern. Google authentication is not a product requirement or a missing roadmap item.
+
 ## Hackathon product
 
 | Capability | What Leash does | Evidence returned |
