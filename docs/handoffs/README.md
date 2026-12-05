@@ -34,6 +34,8 @@ Set the real PR link before merge when available. The PR's final merger comment 
 
 Current notes:
 
+- [2026-12-05 — djay — djay.md trimmed to what is needed](2026-12-05-djay-trim-plan.md)
+
 - [2026-12-05 — djay — allowed and rejected onchain outcomes](2026-12-05-djay-onchain-outcomes.md)
 
 - [2026-12-05 — djay — djay.md status after PR #25](2026-12-05-djay-status-after-pr25.md)
