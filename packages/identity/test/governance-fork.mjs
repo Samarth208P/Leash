@@ -16,6 +16,7 @@ import {
   getAddress,
   encodeFunctionData,
   hashTypedData,
+  parseAbi,
 } from 'viem';
 import { sepolia } from 'viem/chains';
 import { buildMetaTxTypedData } from '@bloxchain/sdk';
@@ -31,6 +32,7 @@ import {
   readResearchReceipt,
   revokeResearchReceipt,
   predictGovernedAccount,
+  receiptRequestHash,
 } from '../dist/index.js';
 
 const port = randomInt(20000, 60000);
@@ -321,6 +323,80 @@ try {
     process.stdout.write(
       'Derived runtime executor receipt mined; forbidden target refused by runtime and reverted on the local fork.\n',
     );
+    if (process.argv.includes('--with-rejection-proof')) {
+      const { proveRejection } = await import('../scripts/prove-rejection.mjs');
+      let savedRejection;
+      const diagnostic = {
+        ...common,
+        resultHash,
+        maxFeePerGas: 2000000000n,
+        wallet: wallet(broadcaster),
+        signExecutor: (typed) => derived.signTypedData(typed),
+        broadcast: true,
+        journal: {
+          read: async () => savedRejection,
+          save: async (entry) => {
+            assert(!savedRejection);
+            savedRejection = entry;
+          },
+        },
+      };
+      // Revoke during the final wallet review. No diagnostic may be sent under stale authority.
+      const beforeRevocationTest = await client.request({ method: 'evm_snapshot' });
+      let staleSaved,
+        diagnosticSends = 0,
+        revokedDuringSigning = false;
+      const relay = wallet(broadcaster);
+      try {
+        await assert.rejects(
+          proveRejection({
+            ...diagnostic,
+            client: {
+              ...client,
+              sendRawTransaction: async () => {
+                diagnosticSends++;
+                throw Error('must not broadcast');
+              },
+            },
+            journal: {
+              read: async () => staleSaved,
+              save: async (entry) => {
+                staleSaved = entry;
+              },
+            },
+            wallet: {
+              ...relay,
+              signTransaction: async (transaction) => {
+                const signed = await relay.signTransaction(transaction);
+                const revoked = await wallet(organizer).writeContract({
+                  address: contractAddress,
+                  abi: parseAbi(['function revoke(bytes32)']),
+                  functionName: 'revoke',
+                  args: [receiptRequestHash(requestId)],
+                });
+                assert.equal(
+                  (await client.waitForTransactionReceipt({ hash: revoked })).status,
+                  'success',
+                );
+                revokedDuringSigning = true;
+                return signed;
+              },
+            },
+          }),
+        );
+        assert.equal(revokedDuringSigning, true);
+        assert.equal(diagnosticSends, 0);
+      } finally {
+        assert(await client.request({ method: 'evm_revert', params: [beforeRevocationTest] }));
+      }
+      const proof = await proveRejection(diagnostic);
+      assert.equal(proof.result, 'verified');
+      assert.equal(proof.decoded_error, 'TargetNotWhitelisted');
+      assert.equal((await proveRejection(diagnostic)).transaction_hash, proof.transaction_hash);
+      process.stdout.write(
+        'Passed exact named Bloxchain whitelist rejection before/after mining, same restricted executor, fee cap and durable retry on loopback.\n',
+      );
+    }
     const count = journal.size;
     assert.equal((await submit()).result, 'verified');
     assert.equal(journal.size, count);

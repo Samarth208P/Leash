@@ -18,7 +18,7 @@ Use one ignored root `.env`, based on the [root template](../.env.example). Pack
 
 Run `pnpm build:packages` followed by `pnpm chain:check` to verify the real ENS parent at a fresh block. `ONLEASH_SEPOLIA` in `packages/identity/src/onleash.ts` is the runtime deployment configuration; [deployment evidence](deployments/onleash-sepolia.json) records transactions. Addresses are public and do not belong in secret variables. Do not duplicate or override them in frontend environment files.
 
-The funded wallet is dedicated to Sepolia. Its key remains outside the repository, encrypted with Windows DPAPI and readable only by the same Windows profile. Do not put it in an application `.env`, send it in chat or mount it into an agent container. Current API code has no transaction signer. Separate operator approvals are stored in PostgreSQL. The operator-run CLI uses an external wallet RPC and journal. Production custody and public deployment remain unverified.
+The funded wallet is dedicated to Sepolia. Its key remains outside the repository, encrypted with Windows DPAPI and readable only by the same Windows profile. Do not put it in an application `.env`, send it in chat or mount it into an agent container. Current API code has no transaction signer. Separate operator approvals are stored in PostgreSQL. The operator-run CLI uses an external wallet RPC and journal. The [reviewed operational bootstrap](deployments/onleash-operations-live.json) is mined and verified: receipt deployment, one isolated resolver, registration-only issuer grant and faucet reserves. Per-agent identity, governed execution and production custody remain unverified.
 
 ## Integration settings
 
