@@ -86,6 +86,8 @@ Pinned integration packages: **`@bloxchain/sdk` 2.0.2** and **`@bloxchain/contra
 
 ### The boundary matters
 
+Verified public run on **5 December 2026, 21:24 IST**: [governed receipt transaction](https://sepolia.etherscan.io/tx/0x5d2929229026b8fd236e8959310955a380b0655de4114155d7de4c94beffd253), [governed account](https://sepolia.etherscan.io/address/0x2aB9A61374476420A5Af7b86FB0aFa5bF2CC6a81), and ERC-8004 token **11779** for `agent-fe2ea02d43364531b0b95b1cab09c8e7.onleash.eth`. The [public manifest](docs/deployments/onleash-qualified-agent.json) preserves all ten operational transactions, check timestamps and the observed portal admission. This receipt binds repository commit `c0a508e66636fd725f6351ce84836de691bfa0a3`; later default-branch revisions require a new request/receipt rather than overwriting this immutable result. Admission also requires fresh checks, so the historical unlocked result is not permanent access.
+
 Leash supplies authorization decisions; receiving apps enforce them before protected operations. Agent registration proves key control, not competence or endpoint safety. Bloxchain governs account execution, not every off-chain action an agent could take. Ordinary connections and on-chain qualification remain separate approvals.
 
 Connection usage counts authorized operations, not model tokens. The protocol is purpose-built and does not claim full OAuth/OIDC compliance. Hosted services run within free-tier limits; availability and remaining qualification setup are documented in the [deployment guide](docs/vercel-deployment.md).
