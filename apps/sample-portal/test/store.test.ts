@@ -7,7 +7,13 @@ const url = process.env.TEST_DATABASE_URL;
 describe.skipIf(!url)('portal store with real PostgreSQL', () => {
   const schema = `portal_test_${randomUUID().replaceAll('-', '')}`;
   afterAll(async () => {
-    const admin = postgres(url!, { max: 1, prepare: false, ssl: 'require', onnotice: () => {} });
+    const hosted = /\.(supabase\.co|pooler\.supabase\.com)$/.test(new URL(url!).hostname);
+    const admin = postgres(url!, {
+      max: 1,
+      prepare: false,
+      ...(hosted ? { ssl: 'require' as const } : {}),
+      onnotice: () => {},
+    });
     await admin.unsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
     await admin.end();
   });

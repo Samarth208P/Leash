@@ -1,8 +1,8 @@
 import { verifyEnvelope } from '@leash/identity';
 import { z } from 'zod';
-import { evaluateAdmission, verifyReport, type Verified } from './admission.js';
-import type { PortalStore } from './store.js';
-import { envelopeSchema, trustedKeys } from './trust.js';
+import { evaluateAdmission, verifyReport, type Verified } from './admission';
+import type { PortalStore } from './store';
+import { envelopeSchema, trustedKeys } from './trust';
 
 const deliverySchema = z
   .object({

@@ -7,7 +7,7 @@ import {
   verifyResult,
 } from '@leash/identity';
 import { z } from 'zod';
-import { apiUrl, type Envelope } from './trust.js';
+import { apiUrl, type Envelope } from './trust';
 
 /** The checks this receiver needs before it admits an agent. */
 export const requiredChecks: CheckName[] = [

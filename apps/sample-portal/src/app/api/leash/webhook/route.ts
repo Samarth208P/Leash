@@ -1,5 +1,5 @@
-import { portalStore } from '../../../../server/store.js';
-import { maxWebhookBytes, receiveWebhook } from '../../../../server/webhook.js';
+import { portalStore } from '../../../../server/store';
+import { maxWebhookBytes, receiveWebhook } from '../../../../server/webhook';
 
 export const dynamic = 'force-dynamic';
 
