@@ -241,3 +241,4 @@ export function qualifiedDigest(
 }
 
 export * from './platform.js';
+export * from './metrics.js';

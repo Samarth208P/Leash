@@ -1,4 +1,5 @@
 import { registerPlatform } from './platform.js';
+import { runtimeMetrics } from './metrics.js';
 import { acceptApproval, issueApproval, requireApproval } from './services/approvals.js';
 import { loadChainPlan, type ChainPlanConfig } from './services/chain-plan.js';
 import { approvalTypedData } from '@leash/identity';
@@ -413,6 +414,14 @@ export function buildApp(options: AppOptions) {
         : [];
     return { ...view, signed_result: run?.result ?? null };
   });
+  app.get<{ Params: { requestId: string } }>(
+    '/v1/agent-requests/:requestId/metrics',
+    async (request) =>
+      runtimeMetrics(
+        sql,
+        await owned(await authenticate(request.headers.authorization), request.params.requestId),
+      ),
+  );
   app.post<{ Params: { requestId: string } }>(
     '/v1/agent-requests/:requestId/refresh',
     async (request, reply) => {

@@ -25,6 +25,17 @@ Creation returns 201 only for the call that inserts the request; replays, includ
 
 `GET /v1/agent-requests?limit=25&before=<request-id>` returns `items` and `next_cursor`. The cursor is scoped to the organization. Limit is 1–100. `GET /v1/agent-requests/{id}` returns the latest view and `signed_result` when a finished run exists. Each view contains every check: omitted checks are `not_requested`. `failed_steps` names failed checks or `provision_agent`. Processing states are `participant_action_required`, `provisioning`, `completed`, `action_required`. Admission is the receiver's decision based on individual current outcomes.
 
+`GET /v1/agent-requests/{id}/metrics` returns runtime metrics for the organization's own request (schema `runtimeMetricsSchema` in `packages/shared`). All durations are milliseconds and are `null` until measured.
+- `participant_ms`: request created until the first check run was queued.
+- `setup_ms`: from then until the agent record was stored.
+- `health_check`: the latest `runtime` result, `latency_ms` and `observed_at`.
+- `run_ms`: the latest completed run, queue wait included.
+- `sample_task_ms`: the research job's own duration.
+- `runs_completed`: completed runs so far.
+- `cost`: `0` and `measured` for the managed runtime, which calls no model. For a connected existing agent it is `null` and `unknown`: Leash can't see that agent's costs and never takes self-reported values.
+
+Metrics are computed from Leash's own records, are not signed, and are not evidence.
+
 `POST /v1/agent-requests/{id}/refresh` requires a new `Idempotency-Key` and `{ "checks": ["runtime"] }`. Returns 202 with `request_id` and `run_id`. Repeating the key resumes that run; different content is 409. Only originally requested checks may be refreshed, one run may be active at a time, and expired requests cannot start new runs. Selected checks immediately become `pending`, hiding their earlier success until a new observation exists. Other observations retain their original timestamps. Resource creation remains keyed by request, never by refresh run.
 
 ## Participant capabilities

@@ -10,6 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { privateKeyToAccount, generatePrivateKey } from 'viem/accounts';
 import { createResultSigner, verifyEnvelope, verifyResult } from '@leash/identity';
 import type { DeliveryPayload, ResultPayload, CheckOutcome, CheckName } from '@leash/shared';
+import { runtimeMetricsSchema } from '@leash/shared';
 import { createRuntimeAdapters } from '../src/services/runtime.js';
 import { sqlParticipantStore } from '../src/participant-store.js';
 import { createAdapters } from '../src/integrations.js';
@@ -675,6 +676,50 @@ describe.skipIf(!databaseUrl)('PostgreSQL onboarding integration', () => {
     const payload = verifyEnvelope<ResultPayload>(view.signed_result, signer.jwks);
     expect(payload.organization_id).toBe(org.organization_id);
     expect(payload.state).toBe('action_required');
+  });
+  it('reports measured runtime metrics to the owning organization only', async () => {
+    adapters.check = vi.fn(async ({ name }) => ({
+      ...success(name),
+      ...(name === 'runtime' ? { detail: { latency_ms: 42 } } : {}),
+      ...(name === 'sample_task' ? { detail: { duration_ms: 1500 } } : {}),
+    }));
+    const created = await create(['operator_consent', 'runtime', 'sample_task']);
+    const metrics = async (key = org.api_key) =>
+      app.inject({
+        method: 'GET',
+        url: `/v1/agent-requests/${created.request_id}/metrics`,
+        headers: { authorization: `Bearer ${key}` },
+      });
+    const before = runtimeMetricsSchema.parse((await metrics()).json());
+    expect(before).toMatchObject({
+      agent_mode: null,
+      setup_ms: null,
+      health_check: null,
+      runs_completed: 0,
+      cost: null,
+    });
+    expect((await consent(created)).statusCode).toBe(200);
+    expect(await runOnce(sql, adapters, signer)).toBe(true);
+    const after = runtimeMetricsSchema.parse((await metrics()).json());
+    expect(after).toMatchObject({
+      request_id: created.request_id,
+      agent_mode: 'provisioned',
+      health_check: { result: 'reachable', latency_ms: 42 },
+      sample_task_ms: 1500,
+      runs_completed: 1,
+      cost: { amount_usd: 0, source: 'measured' },
+    });
+    for (const value of [after.participant_ms, after.setup_ms, after.run_ms])
+      expect(value).toEqual(expect.any(Number));
+    expect((await metrics(other.api_key)).statusCode).toBe(404);
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/v1/agent-requests/${created.request_id}/metrics`,
+        })
+      ).statusCode,
+    ).toBe(401);
   });
   it('requires the receiver audience, fresh evidence and all required checks for admission', async () => {
     const created = await create();

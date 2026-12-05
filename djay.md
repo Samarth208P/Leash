@@ -114,7 +114,7 @@ Creation/refresh require Idempotency-Key. Results use versioned Ed25519 envelope
 
 ## Milestones
 
-PR #4 landed the backend and local identity/contract tests. [PR #5](https://github.com/Samarth208P/Leash/pull/5) landed the first participant UI. PR #7 verified the GitHub App setup. PR #12 added request-bound consent and GitHub verification, and PR #16 RainbowKit. Sam's PR #11 added the organizer dashboard and PR #13 the managed agent runtime, ENS discovery and reusable agent connections. The portal webhook receiver landed next (row 3); it still needs hosted configuration and one real delivery for M2. Still open: the hosted Sepolia run, approval previews in the participant flow, the runtime receipt tool and the M4 metrics.
+PR #4 landed the backend and local identity/contract tests. [PR #5](https://github.com/Samarth208P/Leash/pull/5) landed the first participant UI. PR #7 verified the GitHub App setup. PR #12 added request-bound consent and GitHub verification, and PR #16 RainbowKit. Sam's PR #11 added the organizer dashboard and PR #13 the managed agent runtime, ENS discovery and reusable agent connections. The portal webhook receiver landed next (row 3); it still needs hosted configuration and one real delivery for M2. The two approval previews were already in the participant flow from PR #13 (`chain-approval.tsx`). M4's runtime metrics followed: `GET /v1/agent-requests/{id}/metrics` and a dashboard card. Still open: the hosted Sepolia run, the runtime receipt tool and the roster upload contract.
 
 | # | Part 1 (djay) | Together |
 | --- | --- | --- |
@@ -122,11 +122,11 @@ PR #4 landed the backend and local identity/contract tests. [PR #5](https://gith
 | **M1** | Participant flow and dashboard working against a mocked API. `provisionAgent`, `checkRuntime`, `runSampleTask` and the GitHub and operator checks working from a test script. | — |
 | **M2** | Sample organizer portal verifying real signed webhooks. | **Integration:** the real API calls the real functions. Run the full GitHub hackathon flow on Sepolia. |
 | **M3** | "Connect an existing agent" path in the participant UI. Declined-consent case with a clear "one action left". | The same request with an existing agent returns the same result shape. |
-| **M4** | Runtime metrics from your side: setup time, health-check latency, run duration, cost. | Demo run. |
+| **M4** | Runtime metrics from your side: setup time, health-check latency, run duration, cost. Done in code (2026-12-05): metrics endpoint and dashboard card. | Demo run. |
 
 ## Next identity and account work
 
-Request-bound consent and GitHub verification are done (PR #12). The receiving portal's webhook (row 3) is built; confirm it with a real delivery once the hosted portal is configured. Next: the two approval previews in the participant flow (coordinate with sam; `pnpm demo:review` shows them), then the runtime receipt tool. Portal discovery by ENS name has a first version from sam. Follow the [identity and governed-account plan](docs/identity-and-accounts/README.md) for dependencies, dated evidence and acceptance checks.
+Request-bound consent and GitHub verification are done (PR #12). The receiving portal's webhook (row 3) is built; confirm it with a real delivery once the hosted portal is configured. The approval previews (PR #13) and M4 runtime metrics are done. Next: the runtime receipt tool, which needs agreement with sam on where the executor key lives, plus faucet funds and approval for live signing. Portal discovery by ENS name has a first version from sam. Follow the [identity and governed-account plan](docs/identity-and-accounts/README.md) for dependencies, dated evidence and acceptance checks.
 
 ## How to work through it
 

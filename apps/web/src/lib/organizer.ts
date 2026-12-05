@@ -2,7 +2,12 @@
 import { createPublicKey } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { z } from 'zod';
-import { resultPayloadSchema, createRequestSchema, refreshSchema } from '@leash/shared';
+import {
+  resultPayloadSchema,
+  createRequestSchema,
+  refreshSchema,
+  runtimeMetricsSchema,
+} from '@leash/shared';
 import { setupTokenPattern } from './participant/schema';
 const view = resultPayloadSchema.omit({
   version: true,
@@ -106,6 +111,10 @@ export async function listRequests(cursor?: string) {
 export async function detail(id: string) {
   if (!uuid.safeParse(id).success) return fail('Invalid request identifier.');
   return api('/' + id, view.extend({ signed_result: envelope.nullable() }));
+}
+export async function metrics(id: string) {
+  if (!uuid.safeParse(id).success) return fail('Invalid request identifier.');
+  return api('/' + id + '/metrics', runtimeMetricsSchema);
 }
 export async function createRequest(input: unknown, key: string) {
   const parsed = createRequestSchema.safeParse(input);
