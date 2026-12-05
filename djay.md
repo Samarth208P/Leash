@@ -23,6 +23,17 @@ Part 1 is the work you run on your own machine and check by looking at it: the w
 | 5 | **Agent template and provisioning** (`packages/agent`) | One template: a GitHub research agent with a model and only read-only repo tools. It runs in a Docker container with CPU, memory, time and tool limits, and gets its own HTTP signing key. The agent's tools fetch the GitHub token at call time, so the token never enters the model's context. | `provisionAgent` returns a running agent with an endpoint and signing key. Calling it twice with the same `requestId` returns the same agent. The token never appears in prompts or logs. |
 | 6 | **Readiness and sample task** (`packages/agent`) | `checkRuntime`: ping the endpoint or container and record latency. `runSampleTask` with `repo-summary-v1`: the agent summarizes the approved repo and is scored against a known rubric, under resource limits. | `runtime` returns `reachable` or `unreachable` with its time and latency. `sample_task` returns `passed` or `failed` with the test version, run duration and cost (if the model provider reports it). |
 
+### Status (2026-12-05)
+
+| # | Status |
+| --- | --- |
+| 1 | Done: request-bound consent, GitHub App install and RainbowKit wallet connection (PRs #5, #12, #16). Still to confirm the "Done when" end to end with a real wallet and the GitHub App. |
+| 2 | Done in sam's Scout frontend (PR #11). |
+| 3 | Partial. The portal verifies a pasted signed result, discovers agents by ENS name and demonstrates "Connect with Leash" (sam, PR #13). It does not yet receive Leash's webhook, verify it and unlock the challenge. |
+| 4 | Done (PR #12), except `checkRoster`: it exists, but no roster upload contract exists, so `team_membership` stays `unavailable`. |
+| 5 | Done to sam's design (`packages/agent`, `apps/api/src/services/runtime.ts`), accepted by djay on 2026-12-05. One runtime process serves every agent, with a per-request A2A endpoint and an Ed25519 key derived from a runtime seed, so the same `requestId` always gives the same agent. It reads only the approved **public** repository's README, with no model and no GitHub token, so no token can reach a prompt or log. Bounds are request size, concurrency and time limits in the process, not a Docker container per agent. Private repositories, a model and per-agent containers are not built. |
+| 6 | Done to the same design. `runtime` returns `reachable` with latency, or `unreachable` with the reason when the probe fails. `sample_task` runs `repo-summary-v1` and is passed only when an independent reread of the README at the same commit matches the agent's signed summary. There is no model, so there is no cost to report. |
+
 ## Shared contract
 
 This section is identical in both docs. The v1 baseline landed in PR #4. Update both files together when changing the contract. Runtime schemas in packages/shared and docs/api-contract.md specify exact v1 fields. The tables below describe responsibilities; adapters.ts defines executable function signatures.
@@ -103,7 +114,7 @@ Creation/refresh require Idempotency-Key. Results use versioned Ed25519 envelope
 
 ## Milestones
 
-PR #4 landed the backend and local identity/contract tests. [PR #5](https://github.com/Samarth208P/Leash/pull/5) landed the first participant UI and its development mock. PR #7 verified the GitHub App setup. Request-bound consent and GitHub verification are implemented on `djay` (see the [handoff](docs/handoffs/2026-12-04-djay-consent-github.md)). The organizer dashboard, the receiving portal, and live agent/account provisioning remain pending.
+PR #4 landed the backend and local identity/contract tests. [PR #5](https://github.com/Samarth208P/Leash/pull/5) landed the first participant UI. PR #7 verified the GitHub App setup. PR #12 added request-bound consent and GitHub verification, and PR #16 RainbowKit. Sam's PR #11 added the organizer dashboard and PR #13 the managed agent runtime, ENS discovery and reusable agent connections. Still open: the portal webhook (M2), the hosted Sepolia run, approval previews in the participant flow, the runtime receipt tool and the M4 metrics.
 
 | # | Part 1 (djay) | Together |
 | --- | --- | --- |
@@ -115,7 +126,7 @@ PR #4 landed the backend and local identity/contract tests. [PR #5](https://gith
 
 ## Next identity and account work
 
-Build request-bound consent and GitHub verification next. Coordinate the two approval previews with sam, then deliver the runtime receipt tool and independent portal discovery. The organizer dashboard can proceed separately. Follow the [identity and governed-account plan](docs/identity-and-accounts/README.md) for dependencies, dated evidence and acceptance checks.
+Request-bound consent and GitHub verification are done (PR #12). Next: the receiving portal's webhook (row 3), then the two approval previews in the participant flow (coordinate with sam; `pnpm demo:review` shows them), then the runtime receipt tool. Portal discovery by ENS name has a first version from sam. Follow the [identity and governed-account plan](docs/identity-and-accounts/README.md) for dependencies, dated evidence and acceptance checks.
 
 ## How to work through it
 

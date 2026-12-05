@@ -61,3 +61,102 @@ it.each(['valid', 'bad-signature', 'wrong-summary', 'wrong-commit'])(
       });
   },
 );
+
+function probeContext(signal = new AbortController().signal): OperationContext {
+  return {
+    requestId: randomUUID(),
+    organizationId: randomUUID(),
+    operationId: 'op',
+    signal,
+    input: {
+      action: 'provision',
+      reference: 'repo',
+      checks: ['operator_consent', 'runtime'],
+      resource_scope: { repo: 'owner/project', permissions: ['contents:read'] },
+      deadline: new Date(Date.now() + 3600000).toISOString(),
+      template: 'github-research-v1',
+      test_id: 'repo-summary-v1',
+    },
+  };
+}
+
+it.each([
+  ['live', 'reachable'],
+  ['refused', 'unreachable'],
+  ['http-503', 'unreachable'],
+] as const)('reports the runtime probe as reachable or unreachable (%s)', async (variant, want) => {
+  const seed = 'x'.repeat(32),
+    context = probeContext(),
+    endpoint = 'https://runtime.example/agents/' + context.requestId;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url: string, init: RequestInit) => {
+      if (variant === 'refused') throw new TypeError('fetch failed');
+      if (variant === 'http-503') return new Response('busy', { status: 503 });
+      const wire = JSON.parse(String(init.body)),
+        job: Job = wire.params.message.parts[0].data;
+      return Response.json({
+        jsonrpc: '2.0',
+        id: wire.id,
+        result: {
+          kind: 'message',
+          role: 'agent',
+          parts: [{ kind: 'data', data: attest(seed, job, null) }],
+        },
+      });
+    }),
+  );
+  const result = await performRuntimeCheck(
+    endpoint,
+    'z'.repeat(32),
+    publicKey(seed, context.requestId),
+    context,
+    'runtime',
+  );
+  expect(result.result).toBe(want);
+  expect(result.detail?.latency_ms).toEqual(expect.any(Number));
+  if (variant === 'refused') expect(result.detail?.reason).toBe('connection_failed');
+  if (variant === 'http-503')
+    expect(result.detail).toMatchObject({ reason: 'http_error', http_status: 503 });
+});
+
+it('still throws when the operation itself is cancelled', async () => {
+  const controller = new AbortController(),
+    context = probeContext(controller.signal);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => {
+      controller.abort();
+      throw new DOMException('aborted', 'AbortError');
+    }),
+  );
+  await expect(
+    performRuntimeCheck(
+      'https://runtime.example/agents/' + context.requestId,
+      'z'.repeat(32),
+      publicKey('x'.repeat(32), context.requestId),
+      context,
+      'runtime',
+    ),
+  ).rejects.toThrow();
+});
+
+it('does not turn a failed sample task request into a runtime result', async () => {
+  const context = probeContext();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url.startsWith('https://api.github.com/')) return new Response('a'.repeat(40));
+      throw new TypeError('fetch failed');
+    }),
+  );
+  await expect(
+    performRuntimeCheck(
+      'https://runtime.example/agents/' + context.requestId,
+      'z'.repeat(32),
+      publicKey('x'.repeat(32), context.requestId),
+      context,
+      'sample_task',
+    ),
+  ).rejects.toThrow('fetch failed');
+});
