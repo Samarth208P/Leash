@@ -41,7 +41,7 @@ For rollback, promote a previous **migration-0003-compatible** deployment. API r
 
 ## Production configuration
 
-The connected workflow additionally uses API/worker `LEASH_RUNTIME_URL`, `LEASH_RUNTIME_SECRET`, `LEASH_AGENT_SEED`, `GITHUB_APP_ID`, inline `GITHUB_APP_PRIVATE_KEY` and `LEASH_GITHUB_STATE_SECRET`. The App access diagnostic and hosted research flow passed. Web `GITHUB_APP_CLIENT_ID`/`GITHUB_APP_CLIENT_SECRET` remain pending; its slug and matching state secret are configured. Never add the receipt executor seed to this API project. The portal now uses `research:run` and `github:Samarth208P/Leash` with the new consent event recorded in the [workflow handoff](handoffs/2026-12-05-sam-connected-workflows.md).
+The connected workflow additionally uses API/worker `LEASH_RUNTIME_URL`, `LEASH_RUNTIME_SECRET`, `LEASH_AGENT_SEED`, `GITHUB_APP_ID`, inline `GITHUB_APP_PRIVATE_KEY` and `LEASH_GITHUB_STATE_SECRET`. The App access diagnostic and hosted research flow passed. Web `GITHUB_APP_CLIENT_ID`/`GITHUB_APP_CLIENT_SECRET` remain configured for OAuth callbacks. Never add the receipt executor seed to this API project. The portal uses `research:run` and `github:Samarth208P/Leash`.
 
 - API: `DATABASE_URL` (restricted session-pooler login), `DATABASE_SCHEMA=leash`, `LEASH_SIGNING_KEY`, `LEASH_SETUP_SECRET`, `PUBLIC_API_URL=https://onleash-api.vercel.app`, read-only `LEASH_SEPOLIA_RPC_URL`.
 - Web: `LEASH_API_URL=https://onleash-api.vercel.app`, `NEXT_PUBLIC_RECEIVER_URL=https://onleash-portal.vercel.app`. Extension wallets work without a Reown project ID.

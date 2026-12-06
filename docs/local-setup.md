@@ -2,7 +2,7 @@
 
 Use Node **22.16.0 or newer within Node 22** and **pnpm 11.9.0**. The frozen lockfile is authoritative. The API uses hosted Supabase PostgreSQL; see [hosted setup](supabase-setup.md) for CLI linking, the private schema and restricted SQL credentials. Local PostgreSQL 17 / free-eligible Docker Compose remains optional for isolated tests and CI, bound to loopback with its named volume retained. Web shells run independently.
 
-Solidity tests require free Foundry **v1.10.1**, available from [official releases](https://github.com/foundry-rs/foundry/releases/tag/v1.10.1). Verify `forge --version` and PATH. First compilation downloads solc 0.8.35. No paid services are used. `onleash.eth` and its resolver/subregistry are deployed on Sepolia using a dedicated faucet-funded wallet; automatic chain provisioning remains unconfigured. See [required configuration](required-configuration.md) and [djay's fresh-PC guide](djay-local-setup.md).
+Solidity tests require free Foundry **v1.10.1**, available from [official releases](https://github.com/foundry-rs/foundry/releases/tag/v1.10.1). Verify `forge --version` and PATH. First compilation downloads solc 0.8.35. No paid services are used. `onleash.eth` and its resolver/subregistry are deployed on Sepolia using a dedicated faucet-funded wallet; automatic chain provisioning remains unconfigured. See [required configuration](required-configuration.md).
 
 ## Build and configure
 

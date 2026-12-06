@@ -1,8 +1,0 @@
-[
-  {"start":0,"end":9,"text":"Agents cross company boundaries, reading repositories and calling APIs. Whose agent is this? What can it touch? How do we cut access?"},
-  {"start":9,"end":18,"text":"Meet Leash. One identity for every agent. Owners approve scoped permissions for each organization, and revoke a connection whenever they need to."},
-  {"start":18,"end":28,"text":"Connect with Leash: approve the research task, repository, and twenty-call cap. Before each protected action, the receiving server checks permission. Private data stays off-chain."},
-  {"start":28,"end":42,"text":"Discover agents through ENS version two and ERC eight thousand four. Bloxchain separates four account roles. The approved receipt completes. A scripted forbidden-target test reverts on-chain.","spoken":"Discover agents through E N S version two and E R C eight thousand four. Blocks chain separates four account roles. The approved receipt completes. A scripted forbidden target test reverts on chain."},
-  {"start":42,"end":52,"text":"Eight recorded checks and a signed webhook qualified this agent. Qualification expires. Revoke the connection, and the next protected request is denied."},
-  {"start":52,"end":60,"text":"Public proof on Sepolia. Open source. Give every agent one identity. Keep every permission on a Leash."}
-]
