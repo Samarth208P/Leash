@@ -1,6 +1,6 @@
 # 2026-12-06 — sam — Leash short pitch
 
-Status: ready_for_review; branch `sam`; owner sam; next review owner djay. PR link will be added after creation.
+Status: ready_for_review; branch `sam`; owner sam; next review owner djay. Draft PR: https://github.com/Samarth208P/Leash/pull/42 (unmerged).
 
 **Please take note — significant change:** Added an optional isolated video toolchain in `media/leash-pitch`. **Impact:** contributors re-rendering the video need its Node/Python dependencies and local model downloads. **Action required:** follow the module README when editing the video; application setup is unchanged.
 
