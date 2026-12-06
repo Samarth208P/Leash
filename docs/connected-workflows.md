@@ -1,6 +1,6 @@
 # Connected research workflow
 
-Owner: sam. Status: deployed from `sam`, pending integration review; the [handoff](handoffs/2026-12-05-sam-connected-workflows.md) records deployment evidence. Organization onboarding, managed agents and durable public-repository research extend reusable connections. ENS/account qualification retains its own approvals and evidence.
+Organization onboarding, managed agents and durable public-repository research extend reusable connections. ENS/account qualification retains its own approvals and evidence.
 
 ## Current completion boundary
 
@@ -82,7 +82,7 @@ pnpm exec vitest run apps/api/test/platform-workflows.test.ts
 node apps/web/test/platform-browser.mjs
 ```
 
-The browser rehearsal uses disposable local data, software wallet signatures and real public GitHub research. It is not installed-wallet or hosted sponsor-qualification evidence. Configuration and live evidence stay separate in the [handoff](handoffs/2026-12-05-sam-connected-workflows.md).
+The browser rehearsal uses disposable local data, software wallet signatures and real public GitHub research. It is not installed-wallet or hosted sponsor-qualification evidence.
 
 ## Operating limits and rollback
 
