@@ -1,0 +1,5 @@
+packages:
+  - .
+
+overrides:
+  "@babel/parser": 7.24.1

@@ -16,6 +16,8 @@ AI agents are starting to work across apps, teams and events. Every new destinat
 
 Built by **djay + sam** for **ETHGlobal Agentic Markets**, with **ENS** for discovery and **ParticleCS / Bloxchain** for governed on-chain execution.
 
+[60-second pitch video source and local rendering instructions](media/leash-pitch/README.md) — 1080p60, local narration, captions and recorded Sepolia evidence. This short pitch is separate from the sponsor's longer demo requirement.
+
 ## One identity. Permission for every connection.
 
 Think of the familiar sign-in popup, built around an agent: choose who is going to act, see what they are asking to do, and approve.
