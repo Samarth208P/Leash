@@ -270,14 +270,32 @@ const options: CheckName[] = [
 export function NewRequest() {
   const [teamMembership, setTeamMembership] = useState(false);
   const [mode, modeSet] = useState('provision');
+  const [deadlineRange, setDeadlineRange] = useState({ min: '', max: '' });
   const [busy, wait] = useState(false),
     [created, set] = useState<{ id: string; path: string; expires: string } | null>(null);
   const retry = useRef({ input: '', key: '' });
+  useEffect(() => {
+    const now = Date.now();
+    const localMinute = (value: number) => {
+      const date = new Date(value);
+      return new Date(value - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+    };
+    setDeadlineRange({ min: localMinute(now + 60_000), max: localMinute(now + 30 * 86400_000) });
+  }, []);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     if (String(f.get('pubkey') ?? '').includes('PRIVATE KEY')) {
       notify('Only enter a public key.');
+      return;
+    }
+    const deadline = new Date(String(f.get('deadline')));
+    if (
+      !Number.isFinite(deadline.getTime()) ||
+      deadline.getTime() <= Date.now() ||
+      deadline.getTime() > Date.now() + 30 * 86400_000
+    ) {
+      notify('Choose a deadline within the next 30 days.');
       return;
     }
     const input = {
@@ -295,7 +313,7 @@ export function NewRequest() {
           }
         : {}),
       resource_scope: { repo: f.get('repo'), permissions: ['contents:read'] },
-      deadline: new Date(String(f.get('deadline'))).toISOString(),
+      deadline: deadline.toISOString(),
       checks: [
         'operator_consent',
         ...(mode === 'connect_existing' ? ['agent_control'] : []),
@@ -417,7 +435,14 @@ export function NewRequest() {
                 />
               </label>
               <label className="field">
-                Deadline <input required name="deadline" type="datetime-local" />
+                Deadline{' '}
+                <input
+                  required
+                  name="deadline"
+                  type="datetime-local"
+                  min={deadlineRange.min}
+                  max={deadlineRange.max}
+                />
               </label>
               <label className="field">
                 Webhook URL <small>(optional)</small>
