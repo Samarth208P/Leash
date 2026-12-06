@@ -2,7 +2,7 @@
 
 **Leash gets an AI agent ready for a platform to accept and use: create or connect it, establish its identity and permissions, test that it works, and return signed evidence.**
 
-Built and owned together by **djay and sam** for ETHGlobal Agentic Markets. We target **ENS and ParticleCS**. This document defines the common product; [djay.md](djay.md) and [sam.md](sam.md) divide implementation responsibilities, not ownership. Follow [contributing.md](contributing.md) for collaboration. Individual partner requirements remain in [PARTNER_REQUIREMENTS.md](PARTNER_REQUIREMENTS.md).
+Built and owned together by **djay and sam** for ETHGlobal Agentic Markets, targeting **ENS and ParticleCS / Bloxchain**. This document defines the shared product vision.
 
 The identity and governance implementation on Sam’s review branch is documented in the [operations guide](docs/identity-governance-operations.md). Public hosting, an authorized live Sepolia run and sponsor evidence remain open. Check the PR and deployment records before treating the implementation as shipped.
 
@@ -53,7 +53,7 @@ Use a public demo repository. The receipt contains a result hash, never private 
 
 ## API and shared behavior
 
-The API implements request creation, list/detail/refresh; participant details, consent, GitHub callback and wallet/agent challenges; and public signature-verification keys. Exact wire behavior and adapter requirements are in [API v1](docs/api-contract.md). Shared tables remain identical in [djay.md](djay.md) and [sam.md](sam.md); update both together. Routes needing absent real adapters report unavailable, not simulated success.
+The API implements request creation, list/detail/refresh; participant details, consent, GitHub callback and wallet/agent challenges; and public signature-verification keys. Exact wire behavior and adapter requirements are in [API v1](docs/api-contract.md). Routes needing absent real adapters report unavailable, not simulated success.
 
 Shared schemas now include `ens_resolution`, `account_policy` and governed-account operator/executor/broadcaster/recovery roles. Agent challenge endpoints support the existing-agent API boundary. These changes require djay's review before integration; the existing-agent UI and real endpoint verifier remain pending.
 
