@@ -34,6 +34,8 @@ Set the real PR link before merge when available. The PR's final merger comment 
 
 Current notes:
 
+- [2026-12-06 — djay — new logo: the strap-loop mark](2026-12-06-djay-logo.md)
+
 - [2026-12-06 — djay — README in the site's design](2026-12-06-djay-readme-design.md)
 
 - [2026-12-06 — djay — agent platform UI: wallet status, dialogs, buttons, selects](2026-12-06-djay-platform-ui.md)
