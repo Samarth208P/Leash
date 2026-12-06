@@ -429,6 +429,10 @@ main.platform > p:first-of-type {
 }
 
 @media (max-width: 900px) {
+  .band h1,
+  main.platform > h1 {
+    line-height: 1.05;
+  }
   :root {
     --nav-h: 64px;
   }

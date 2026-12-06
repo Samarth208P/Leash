@@ -559,6 +559,9 @@
   }
 }
 @media (max-width: 600px) {
+  .h-big {
+    line-height: 1.05;
+  }
   .h-title {
     font-size: 16.6vw;
   }

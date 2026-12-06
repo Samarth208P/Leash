@@ -11,7 +11,15 @@ export function Info({ label, children }: { label: string; children: ReactNode }
   const id = useId(),
     [open, set] = useState(false);
   return (
-    <span className="hint" onMouseEnter={() => set(true)} onMouseLeave={() => set(false)}>
+    <span
+      className="hint"
+      onPointerEnter={(e) => {
+        if (e.pointerType === 'mouse') set(true);
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType === 'mouse') set(false);
+      }}
+    >
       <button
         type="button"
         className="info"
@@ -20,8 +28,10 @@ export function Info({ label, children }: { label: string; children: ReactNode }
         onKeyDown={(e) => {
           if (e.key === 'Escape') set(false);
         }}
-        onClick={() => set(true)}
-        onFocus={() => set(true)}
+        onClick={() => set((was) => !was)}
+        onFocus={(e) => {
+          if (e.currentTarget.matches(':focus-visible')) set(true);
+        }}
         onBlur={() => set(false)}
       >
         <span>i</span>
@@ -101,6 +111,9 @@ function Nav({ path }: { path: string }) {
   }, []);
   useEffect(() => setChoice(null), [path]);
   const open = choice ?? (top && wide);
+  const current = links
+    .filter(([href]) => href === path || (href !== '/' && path.startsWith(href + '/')))
+    .sort(([a], [b]) => b.length - a.length)[0]?.[0];
   return (
     <header
       className="nav"
@@ -139,9 +152,7 @@ function Nav({ path }: { path: string }) {
               key={href}
               href={href}
               onClick={() => setChoice(null)}
-              aria-current={
-                (href === '/' ? path === '/' : path.startsWith(href)) ? 'page' : undefined
-              }
+              aria-current={href === current ? 'page' : undefined}
             >
               {title}
             </Link>
